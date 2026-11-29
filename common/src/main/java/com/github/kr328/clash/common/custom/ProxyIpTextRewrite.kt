@@ -37,6 +37,20 @@ object ProxyIpTextRewrite {
         return HostsTakeover(updated, current.originalEntry)
     }
 
+    /** Restores the original hosts entry at the managed block position, or removes an inserted block. */
+    fun restoreHostsBlock(text: String, marker: String, originalEntry: String): String? {
+        if (marker.isBlank() || marker.any { it == '\n' || it == '\r' }) return null
+        val lines = lines(text)
+        val begin = lines.indexOfFirst { it.content.trim() == "# BEGIN CUSTOM_IP_SOURCE:$marker" }
+        if (begin < 0) return null
+        val end = (begin + 1 until lines.size).firstOrNull {
+            lines[it].content.trim() == "# END CUSTOM_IP_SOURCE:$marker"
+        } ?: return null
+        val startOffset = lines[begin].start
+        val endOffset = lines[end].next
+        return text.substring(0, startOffset) + originalEntry + text.substring(endOffset)
+    }
+
     private fun replaceHostsBlockAtIndent(
         text: String,
         marker: String,
