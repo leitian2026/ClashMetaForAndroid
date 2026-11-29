@@ -6,6 +6,7 @@ import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
 import com.github.kr328.clash.common.custom.ProxyServerScanner
@@ -31,6 +32,7 @@ object ProxyIpSourceApplier {
     private val applyLock = Any()
 
     fun afterUpdateAsync(context: Context, sourceUuid: UUID) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         thread(name = "custom-proxy-ip-source") {
             synchronized(applyLock) {
                 try {
@@ -56,7 +58,9 @@ object ProxyIpSourceApplier {
     private data class Plan(val text: String, val rule: ProxyIpSourceRule, val result: String)
 
     private suspend fun applyRules(context: Context, sourceUuid: UUID) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }.forEach { rule ->
+            if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
             applyRule(context, rule)
         }
     }
@@ -103,8 +107,10 @@ object ProxyIpSourceApplier {
         val targetTime = targetFile.lastModified()
         val targetLength = targetFile.length()
         var preparedByUs = false
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         val applied = try {
             ProfileProcessor.applyCustom(context, targetUuid) {
+                if (!ProxyIpSourceEnabledStore.isEnabled(context)) return@applyCustom false
                 val currentSource = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
                 val currentTarget = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
                 if (currentSource.lastModified() != sourceTime || currentSource.length() != sourceLength ||
