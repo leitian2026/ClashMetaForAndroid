@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.Design
 import com.github.kr328.clash.design.R
@@ -45,7 +46,7 @@ class ProxyIpSourceDesign(
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         setSingleLine(true)
     }
-    private val countInput = EditText(context).apply {
+    private val hostsKeyButton = actionButton(R.string.proxy_ip_source_choose_hosts_key)\n    private val countInput = EditText(context).apply {
         hint = context.getString(R.string.proxy_ip_source_count)
         inputType = InputType.TYPE_CLASS_NUMBER
         setSingleLine(true)
@@ -62,7 +63,7 @@ class ProxyIpSourceDesign(
     private var source: Profile? = null
     private var target: Profile? = null
     private var sourceScan: ProxyServerScanner.Result? = null
-    private var targetScan: ProxyServerScanner.Result? = null
+    private var targetScan: ProxyServerScanner.Result? = null\n    private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()\n    private val selectedNodeCountries = LinkedHashMap<String, String>()
     private var currentRule: ProxyIpSourceRule? = null
     private var mode = ProxyIpSourceRule.Mode.Hosts
     private val selectedCountries = LinkedHashSet<String>()
@@ -97,7 +98,7 @@ class ProxyIpSourceDesign(
         targetButton.setOnClickListener { chooseProfile(targets, R.string.proxy_ip_source_choose_target) {
             requests.trySend(Request.SelectTarget(it))
         } }
-        modeButton.setOnClickListener { chooseMode() }
+        modeButton.setOnClickListener { chooseMode() }\n        hostsKeyButton.setOnClickListener {\n            ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString()) { key ->\n                domainInput.setText(key)\n                hostsKeyButton.text = key\n            }\n        }\n        domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->\n            domainInput.setText(key)\n            hostsKeyButton.text = key\n        } }
 
         val scroll = ScrollView(context)
         scroll.addView(body)
@@ -112,7 +113,7 @@ class ProxyIpSourceDesign(
         body.addView(targetButton, fullWidth())
         body.addView(section(R.string.proxy_ip_source_mode_section))
         body.addView(modeButton, fullWidth())
-        body.addView(domainInput, fullWidth())
+        body.addView(hostsKeyButton, fullWidth())\n        body.addView(domainInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_count_section))
         body.addView(countInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_countries_section))
@@ -148,7 +149,7 @@ class ProxyIpSourceDesign(
         }
     }
 
-    fun showTarget(profile: Profile, scan: ProxyServerScanner.Result?, rule: ProxyIpSourceRule?) {
+    fun showTarget(\n        profile: Profile,\n        scan: ProxyServerScanner.Result?,\n        rule: ProxyIpSourceRule?,\n        keys: List<ProxyHostsKeyScanner.Key> = emptyList(),\n    ) {\n        hostsKeys = keys
         target = profile
         targetScan = scan
         currentRule = rule
@@ -221,7 +222,7 @@ class ProxyIpSourceDesign(
             if (mode == ProxyIpSourceRule.Mode.Hosts) R.string.proxy_ip_source_mode_hosts
             else R.string.proxy_ip_source_mode_server,
         )
-        domainInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
+        hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE\n        domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server) View.VISIBLE else View.GONE
     }
@@ -262,17 +263,31 @@ class ProxyIpSourceDesign(
         val unknown = ArrayList<String>()
         scan.nodes.forEach { node ->
             val country = ProxyCountryMatcher.match(node.name).countryCode
-            if (country == null) {
-                unknown += node.name
-            } else {
-                nodeRows.addView(CheckBox(context).apply {
-                    text = context.getString(R.string.proxy_ip_source_node_country, node.name, country)
-                    isChecked = node.name in selectedNodes
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) selectedNodes.add(node.name) else selectedNodes.remove(node.name)
+            val effectiveCountry = country ?: selectedNodeCountries[node.name]
+            if (effectiveCountry == null) unknown += node.name
+            nodeRows.addView(CheckBox(context).apply {
+                text = context.getString(
+                    R.string.proxy_ip_source_node_country,
+                    node.name,
+                    effectiveCountry ?: context.getString(R.string.proxy_ip_source_select_country),
+                )
+                isChecked = node.name in selectedNodes
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) {
+                        selectedNodes.add(node.name)
+                        if (country == null && node.name !in selectedNodeCountries) {
+                            ProxyIpSourcePickers.chooseCountry(context, null) { selectedNodeCountries[node.name] = it; renderNodes() }
+                        }
+                    } else selectedNodes.remove(node.name)
+                }
+                setOnLongClickListener {
+                    ProxyIpSourcePickers.chooseCountry(context, effectiveCountry) {
+                        selectedNodeCountries[node.name] = it
+                        renderNodes()
                     }
-                })
-            }
+                    true
+                }
+            })
         }
         if (unknown.isNotEmpty()) {
             nodeRows.addView(TextView(context).apply {
@@ -313,7 +328,7 @@ class ProxyIpSourceDesign(
             selectedCountries = selectedCountries.toList(),
             countPerCountry = countInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1,
             hostsDomain = if (mode == ProxyIpSourceRule.Mode.Hosts) domain else "",
-            serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
+            serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),\n            serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
         )
         requests.trySend(Request.Save(rule))
     }
