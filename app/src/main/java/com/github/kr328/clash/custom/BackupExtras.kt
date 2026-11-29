@@ -19,6 +19,7 @@ internal object BackupExtras {
         "custom_saved_ip_ui",
         "custom_editor",
         "custom_errors",
+        "custom_ip_source",
         "app",
         "tips",
     )
