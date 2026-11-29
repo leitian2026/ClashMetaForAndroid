@@ -49,6 +49,9 @@ class ProxyIpSourceDesign(
         setSingleLine(true)
     }
     private val hostsKeyButton = actionButton(R.string.proxy_ip_source_choose_hosts_key)
+    private val applyPortCheck = CheckBox(context).apply {
+        setText(R.string.proxy_ip_source_apply_port)
+    }
     private val countInput = EditText(context).apply {
         hint = context.getString(R.string.proxy_ip_source_count)
         inputType = InputType.TYPE_CLASS_NUMBER
@@ -137,6 +140,7 @@ class ProxyIpSourceDesign(
         body.addView(section(R.string.proxy_ip_source_mode_section))
         body.addView(modeButton, fullWidth())
         body.addView(hostsKeyButton, fullWidth())
+        body.addView(applyPortCheck, fullWidth())
         body.addView(domainInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_count_section))
         body.addView(countInput, fullWidth())
@@ -196,6 +200,7 @@ class ProxyIpSourceDesign(
             domainInput.setText("")
             suppressRuleInvalidation = false
             countInput.setText("1")
+            applyPortCheck.isChecked = false
         } else {
             mode = rule.mode
             selectedCountries.clear()
@@ -206,6 +211,7 @@ class ProxyIpSourceDesign(
             domainInput.setText(rule.hostsDomain)
             suppressRuleInvalidation = false
             countInput.setText(rule.countPerCountry.toString())
+            applyPortCheck.isChecked = rule.applyPort
         }
         renderMode()
         renderCountries()
@@ -262,6 +268,7 @@ class ProxyIpSourceDesign(
             else R.string.proxy_ip_source_mode_server,
         )
         hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
+        applyPortCheck.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server) View.VISIBLE else View.GONE
@@ -372,6 +379,7 @@ class ProxyIpSourceDesign(
             selectedCountries = selectedCountries.toList(),
             countPerCountry = countInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1,
             hostsDomain = if (mode == ProxyIpSourceRule.Mode.Hosts) domain else "",
+            applyPort = mode == ProxyIpSourceRule.Mode.Hosts && applyPortCheck.isChecked,
             serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
             serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
         )
