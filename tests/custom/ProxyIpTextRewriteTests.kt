@@ -5,6 +5,12 @@ import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
 
 object ProxyIpTextRewriteTests {
     fun run() {
+        testManagedBlockInsertionAndFormatting()
+        testTakeoverRestoreAndLineEndings()
+        testTakeoverAcrossMultipleKeys()
+    }
+
+    private fun testManagedBlockInsertionAndFormatting() {
         val original = "mixed-port: 7890\nhosts:\n  old.example: 192.0.2.1\nrules:\n  - MATCH,DIRECT\n"
         val inserted = ProxyIpTextRewrite.replaceHostsBlock(
             original, "rule-1", linkedMapOf("new.example" to listOf("192.0.2.2", "192.0.2.3")),
@@ -61,7 +67,9 @@ object ProxyIpTextRewriteTests {
             ProxyIpTextRewrite.replaceHostsBlock("hosts: {a.example: 192.0.2.1}\n", "rule-3", emptyMap()) == null,
             "inline hosts mapping is rejected",
         )
+    }
 
+    private fun testTakeoverRestoreAndLineEndings() {
         val takeoverText = "hosts:\n  keep.example:\n    - 192.0.2.30\nrules:\n  - MATCH,DIRECT\n"
         val existingKey = ProxyHostsKeyScanner.scan(takeoverText).keys.single()
         val takeover = ProxyIpTextRewrite.takeOverHostsEntry(
@@ -116,7 +124,9 @@ object ProxyIpTextRewriteTests {
                 ProxyIpTextRewrite.restoreHostsBlock(eofTakeover.text, "eof", eofTakeover.originalEntry) == eofText,
             "EOF takeover restores the original text byte-for-byte",
         )
+    }
 
+    private fun testTakeoverAcrossMultipleKeys() {
         val sample = listOf(
             "hosts:",
             "  # description",
