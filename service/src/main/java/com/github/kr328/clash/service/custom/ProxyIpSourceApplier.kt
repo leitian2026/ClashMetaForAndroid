@@ -280,7 +280,7 @@ object ProxyIpSourceApplier {
                     if (rule.applyPort && selection == null && candidates.ips[country].orEmpty().isNotEmpty()) {
                         return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
                     }
-                    val chosen = if (rule.applyPort) selection?.selected.orEmpty() else {
+                    val chosen = if (rule.applyPort) selection?.selected ?: previous else {
                         val normal = ProxyIpSelection.selectCountry(previous, candidates.ips[country].orEmpty(), rule.countPerCountry)
                         if (!normal.hasCandidates) {
                             noCandidates++
