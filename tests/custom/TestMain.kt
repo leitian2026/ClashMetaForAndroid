@@ -21,6 +21,7 @@ fun main() {
     RestoreCarrierSwitchTests.run()
     BackupExtrasRestoreTests.run()
     CarrierSwitchMatcherTests.run()
+    ProxyCountryMatcherTests.run()
     CarrierOperatorConsensusTests.run()
     CarrierSwitchTargetCheckTests.run()
     YamlRenameTests.run()
