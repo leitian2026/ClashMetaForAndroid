@@ -181,4 +181,4 @@
 #177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选并逐项用 YamlLint 验证；应用前后核对全文，整段替换形成单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt，UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt；EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
 #178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选择地址族，IPv6 独立最多显示 4 个且不测速；域名解析并发查询 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数；按 1024 进位显示 B / KiB / MiB / GiB / TiB；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
-#180｜IP 来源 hosts/server：标记边界修复、异常标记拒绝、国家 hosts IP 轮换、IPv4 域名误判修复；hosts 模式可选同时应用来源端口：先按轮换第一个 IP 定端口，只在同端口候选里选，不足时写入全部同端口候选；恢复原配置不还原 port。新增 applyPort、ProxyIpPortPlan.kt；测试：ProxyHostsKeyScannerTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt。
+#180｜hosts/server IP 来源：修复标记边界/异常标记、国家轮换及 IPv4 域名误判；hosts 按首个 IP 端口筛选，不足时写入同端口 IP；恢复不还原 port。新增 ProxyIpPortPlan.kt、ProxyIpSourceActivity.kt、ProxyIpSourceDesign.kt；测试：ProxyHostsKeyScannerTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt。
