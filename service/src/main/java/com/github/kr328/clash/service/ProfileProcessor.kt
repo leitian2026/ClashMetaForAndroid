@@ -33,76 +33,84 @@ object ProfileProcessor {
     private val profileLock = Mutex()
     private val processLock = Mutex()
 
-    suspend fun apply(context: Context, uuid: UUID, callback: IFetchObserver? = null) {
+    suspend fun apply(
+        context: Context,
+        uuid: UUID,
+        callback: IFetchObserver? = null,
+        keepHistory: Boolean = true,
+    ) {
         withContext(NonCancellable) {
             processLock.withLock {
-                val snapshot = profileLock.withLock {
-                    val pending =
-                        PendingDao().queryByUUID(uuid) ?: throw IllegalArgumentException("profile $uuid not found")
+                applyLocked(context, uuid, callback, keepHistory)
+            }
+        }
+    }
 
-                    pending.enforceFieldValid()
-
-                    context.processingDir.deleteRecursively()
-                    context.processingDir.mkdirs()
-
-                    context.pendingDir.resolve(pending.uuid.toString())
-                        .copyRecursively(context.processingDir, overwrite = true)
-
-                    pending
-                }
-
-                Clash.setAgeSecretKey(snapshot.ageSecretKey?.takeIf { it.isNotBlank() })
-
-                val force = snapshot.type != Profile.Type.File
-                val subscriptionInfo = try {
-                    fetchProfile(context, snapshot.source, force, callback)
-                } catch (e: Exception) {
-                    // CUSTOM (CUSTOM.md #27): say which line of config.yaml the core refused
-                    throw ConfigErrorText.explain(context, context.processingDir, e)
-                }
-
-                var replaced = false
-                profileLock.withLock {
-                    if (PendingDao().queryByUUID(snapshot.uuid) == snapshot) {
-                        if (snapshot.type == Profile.Type.File) ConfigHistory.keep(context, snapshot.uuid) // CUSTOM (CUSTOM.md #28 #56): keep the version being replaced and the new one (only self-edited profiles have a history)
-                        else ConfigUpdateSnapshot.keep(context, snapshot.uuid) // CUSTOM (CUSTOM.md #170): one previous subscription config
-                        context.importedDir.resolve(snapshot.uuid.toString()).deleteRecursively()
-                        context.processingDir.copyRecursively(context.importedDir.resolve(snapshot.uuid.toString()))
-
-                        val old = ImportedDao().queryByUUID(snapshot.uuid)
-                        // CUSTOM: Auto-update disabled by default; ignore subscription-provided interval on first import.
-                        val updateInterval = snapshot.interval
-                        val new = Imported(
-                            snapshot.uuid,
-                            snapshot.name,
-                            snapshot.type,
-                            snapshot.source,
-                            updateInterval,
-                            subscriptionInfo?.subUpload ?: 0,
-                            subscriptionInfo?.subDownload ?: 0,
-                            subscriptionInfo?.subTotal ?: 0,
-                            subscriptionInfo?.subExpire ?: 0,
-                            old?.createdAt ?: System.currentTimeMillis(),
-                            ageSecretKey = snapshot.ageSecretKey
-                        )
-                        if (old != null) {
-                            ImportedDao().update(new)
-                        } else {
-                            ImportedDao().insert(new)
-                        }
-
-                        PendingDao().remove(snapshot.uuid)
-
-                        context.pendingDir.resolve(snapshot.uuid.toString()).deleteRecursively()
-
-                        replaced = true
-                        context.sendProfileChanged(snapshot.uuid)
-                    }
-                }
-                if (replaced && snapshot.type != Profile.Type.File) {
-                    UpdateGuard.afterUpdateAsync(context, snapshot.uuid) // CUSTOM:
+    /** Prepare and apply a custom replacement while holding the same profile/process locks as normal commits. */
+    suspend fun applyCustom(context: Context, uuid: UUID, prepare: suspend () -> Boolean): Boolean {
+        return withContext(NonCancellable) {
+            processLock.withLock {
+                val ready = profileLock.withLock { prepare() }
+                if (!ready) false else {
+                    applyLocked(context, uuid, null, keepHistory = false)
+                    true
                 }
             }
+        }
+    }
+
+    private suspend fun applyLocked(
+        context: Context,
+        uuid: UUID,
+        callback: IFetchObserver?,
+        keepHistory: Boolean,
+    ) {
+        val snapshot = profileLock.withLock {
+            val pending =
+                PendingDao().queryByUUID(uuid) ?: throw IllegalArgumentException("profile $uuid not found")
+            pending.enforceFieldValid()
+            context.processingDir.deleteRecursively()
+            context.processingDir.mkdirs()
+            context.pendingDir.resolve(pending.uuid.toString())
+                .copyRecursively(context.processingDir, overwrite = true)
+            pending
+        }
+
+        Clash.setAgeSecretKey(snapshot.ageSecretKey?.takeIf { it.isNotBlank() })
+        val force = snapshot.type != Profile.Type.File
+        val subscriptionInfo = try {
+            fetchProfile(context, snapshot.source, force, callback)
+        } catch (e: Exception) {
+            // CUSTOM (CUSTOM.md #27): say which line of config.yaml the core refused
+            throw ConfigErrorText.explain(context, context.processingDir, e)
+        }
+
+        var replaced = false
+        profileLock.withLock {
+            if (PendingDao().queryByUUID(snapshot.uuid) == snapshot) {
+                if (keepHistory && snapshot.type == Profile.Type.File) ConfigHistory.keep(context, snapshot.uuid) // CUSTOM (CUSTOM.md #28 #56)
+                else if (snapshot.type != Profile.Type.File) ConfigUpdateSnapshot.keep(context, snapshot.uuid) // CUSTOM (CUSTOM.md #170)
+                context.importedDir.resolve(snapshot.uuid.toString()).deleteRecursively()
+                context.processingDir.copyRecursively(context.importedDir.resolve(snapshot.uuid.toString()))
+
+                val old = ImportedDao().queryByUUID(snapshot.uuid)
+                val updateInterval = snapshot.interval
+                val new = Imported(
+                    snapshot.uuid, snapshot.name, snapshot.type, snapshot.source, updateInterval,
+                    subscriptionInfo?.subUpload ?: 0, subscriptionInfo?.subDownload ?: 0,
+                    subscriptionInfo?.subTotal ?: 0, subscriptionInfo?.subExpire ?: 0,
+                    old?.createdAt ?: System.currentTimeMillis(),
+                    ageSecretKey = snapshot.ageSecretKey,
+                )
+                if (old != null) ImportedDao().update(new) else ImportedDao().insert(new)
+                PendingDao().remove(snapshot.uuid)
+                context.pendingDir.resolve(snapshot.uuid.toString()).deleteRecursively()
+                replaced = true
+                context.sendProfileChanged(snapshot.uuid)
+            }
+        }
+        if (replaced && snapshot.type != Profile.Type.File) {
+            UpdateGuard.afterUpdateAsync(context, snapshot.uuid) // CUSTOM:
         }
     }
 

@@ -15,8 +15,8 @@ object ProxyIpSourceStore {
         readFile(file(context, targetUuid))
 
     fun write(context: Context, rule: ProxyIpSourceRule): Boolean {
-        val target = file(context, UUID.fromString(rule.targetUuid))
         return try {
+            val target = file(context, UUID.fromString(rule.targetUuid))
             target.parentFile?.mkdirs()
             val temporary = target.resolveSibling(target.name + ".tmp")
             temporary.writeText(encode(rule.normalized()).toString(), Charsets.UTF_8)
@@ -75,17 +75,20 @@ object ProxyIpSourceStore {
     private fun file(context: Context, uuid: UUID): File =
         context.filesDir.resolve(PREFIX + uuid + SUFFIX)
 
-    private fun readFile(file: File): ProxyIpSourceRule? = try {
-        if (!file.isFile || file.length() <= 0L) return null
-        decode(JSONObject(file.readText(Charsets.UTF_8)))
-    } catch (_: Exception) {
-        null
+    private fun readFile(file: File): ProxyIpSourceRule? {
+        return try {
+            if (!file.isFile || file.length() <= 0L) null
+            else decode(JSONObject(file.readText(Charsets.UTF_8)))
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun encode(rule: ProxyIpSourceRule): JSONObject = JSONObject().apply {
         put("sourceUuid", rule.sourceUuid)
         put("targetUuid", rule.targetUuid)
         put("mode", rule.mode.name)
+        put("selectedCountries", JSONArray(rule.selectedCountries))
         put("countPerCountry", rule.countPerCountry)
         put("hostsDomain", rule.hostsDomain)
         put("serverNodeNames", JSONArray(rule.serverNodeNames))
@@ -105,12 +108,15 @@ object ProxyIpSourceStore {
         while (ipKeys.hasNext()) {
             val key = ipKeys.next()
             val values = ipObject.optJSONArray(key) ?: JSONArray()
-            ips[key] = (0 until values.length()).mapNotNull { values.optString(it).takeIf(String::isNotBlank) }
+            ips[key] = (0 until values.length()).map { values.optString(it) }.filter { it.isNotBlank() }
         }
         return ProxyIpSourceRule(
             sourceUuid = UUID.fromString(json.getString("sourceUuid")).toString(),
             targetUuid = UUID.fromString(json.getString("targetUuid")).toString(),
             mode = ProxyIpSourceRule.Mode.valueOf(json.getString("mode")),
+            selectedCountries = json.optJSONArray("selectedCountries").let { array ->
+                if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }
+            },
             countPerCountry = json.optInt("countPerCountry", 1).coerceAtLeast(1),
             hostsDomain = json.optString("hostsDomain"),
             serverNodeNames = json.optJSONArray("serverNodeNames").let { array ->

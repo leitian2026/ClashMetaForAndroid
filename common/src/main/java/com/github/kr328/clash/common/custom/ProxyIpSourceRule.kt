@@ -5,6 +5,7 @@ data class ProxyIpSourceRule(
     val sourceUuid: String,
     val targetUuid: String,
     val mode: Mode,
+    val selectedCountries: List<String> = emptyList(),
     val countPerCountry: Int = 1,
     val hostsDomain: String = "",
     val serverNodeNames: List<String> = emptyList(),
