@@ -91,6 +91,12 @@ object ProxyHostsKeyScanner {
         return Result(keys, true, keys.all { it.supported })
     }
 
+    /** Returns duplicate hosts key names, including keys whose value format is unsupported. */
+    fun duplicateKeyNames(result: Result): Set<String> =
+        result.keys.groupingBy { it.name }.eachCount()
+            .filterValues { it > 1 }
+            .keys
+
     /** Uses ProxyServerScanner's offsets and node parsing; only filters literal IP addresses here. */
     fun nonIpServerValues(text: String): List<ProxyServerScanner.Node> =
         nonIpServerValues(ProxyServerScanner.scan(text))
