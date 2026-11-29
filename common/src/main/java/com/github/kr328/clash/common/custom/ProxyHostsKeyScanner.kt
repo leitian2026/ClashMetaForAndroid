@@ -118,7 +118,7 @@ object ProxyHostsKeyScanner {
         for (index in value.indices) {
             val char = value[index]
             if (quote != null) {
-                if (quote == '"' && char == '\\\\' && !escaped) {
+                if (quote == '"' && char == '\\' && !escaped) {
                     escaped = true
                     continue
                 }
@@ -156,7 +156,7 @@ object ProxyHostsKeyScanner {
         for (index in indices) {
             val char = this[index]
             if (quote != null) {
-                if (quote == '"' && char == '\\\\' && !escaped) {
+                if (quote == '"' && char == '\\' && !escaped) {
                     escaped = true
                     continue
                 }
@@ -177,9 +177,9 @@ object ProxyHostsKeyScanner {
         var number = 1
         while (start < text.length) {
             var end = start
-            while (end < text.length && text[end] != '\\n' && text[end] != '\\r') end++
+            while (end < text.length && text[end] != '\n' && text[end] != '\r') end++
             var next = end
-            if (next < text.length) next += if (text[next] == '\\r' && next + 1 < text.length && text[next + 1] == '\\n') 2 else 1
+            if (next < text.length) next += if (text[next] == '\r' && next + 1 < text.length && text[next + 1] == '\n') 2 else 1
             result += Line(number++, start, next, text.substring(start, end))
             start = next
         }
