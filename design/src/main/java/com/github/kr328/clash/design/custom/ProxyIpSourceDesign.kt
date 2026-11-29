@@ -12,6 +12,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Switch
 import android.widget.Toast
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -33,12 +34,16 @@ class ProxyIpSourceDesign(
         data class SelectSource(val profile: Profile) : Request()
         data class SelectTarget(val profile: Profile) : Request()
         data class Save(val rule: ProxyIpSourceRule) : Request()
+        data class SetEnabled(val enabled: Boolean) : Request()
     }
 
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val body = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(8), dp(16), dp(16))
+    }
+    private val enabledSwitch = Switch(context).apply {
+        text = context.getString(R.string.proxy_ip_source_enabled)
     }
     private val sourceButton = actionButton(R.string.proxy_ip_source_choose_source)
     private val sourceUpdatedText = TextView(context).apply {
@@ -105,6 +110,9 @@ class ProxyIpSourceDesign(
             LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
         )
 
+        enabledSwitch.setOnCheckedChangeListener { _, checked ->
+            requests.trySend(Request.SetEnabled(checked))
+        }
         sourceButton.setOnClickListener { chooseProfile(sources, R.string.proxy_ip_source_choose_source) {
             requests.trySend(Request.SelectSource(it))
         } }
@@ -136,6 +144,7 @@ class ProxyIpSourceDesign(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f,
         ))
 
+        body.addView(enabledSwitch, fullWidth())
         body.addView(note(R.string.proxy_ip_source_note))
         body.addView(section(R.string.proxy_ip_source_source_section))
         body.addView(sourceButton, fullWidth())
@@ -163,6 +172,14 @@ class ProxyIpSourceDesign(
             setMargins(dp(16), dp(8), dp(16), surface.insets.bottom + dp(12))
         })
         renderMode()
+    }
+
+    fun showEnabled(enabled: Boolean) {
+        enabledSwitch.setOnCheckedChangeListener(null)
+        enabledSwitch.isChecked = enabled
+        enabledSwitch.setOnCheckedChangeListener { _, checked ->
+            requests.trySend(Request.SetEnabled(checked))
+        }
     }
 
     fun showSource(profile: Profile, scan: ProxyServerScanner.Result?) {
