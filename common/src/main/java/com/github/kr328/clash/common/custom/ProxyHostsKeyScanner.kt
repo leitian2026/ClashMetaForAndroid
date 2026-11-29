@@ -11,6 +11,7 @@ object ProxyHostsKeyScanner {
         val indent: Int,
         val originalEntry: String,
         val supported: Boolean,
+        val managed: Boolean,
     )
 
     data class Result(
@@ -34,9 +35,21 @@ object ProxyHostsKeyScanner {
 
         val keys = ArrayList<Key>()
         var index = hostsIndex + 1
+        var managed = false
         while (index < lines.size) {
             val line = lines[index]
             val raw = line.text
+            val comment = raw.trim()
+            if (comment.startsWith("# BEGIN CUSTOM_IP_SOURCE:")) {
+                managed = true
+                index++
+                continue
+            }
+            if (comment.startsWith("# END CUSTOM_IP_SOURCE:")) {
+                managed = false
+                index++
+                continue
+            }
             if (raw.isBlank() || raw.trimStart().startsWith("#")) {
                 index++
                 continue
@@ -71,6 +84,7 @@ object ProxyHostsKeyScanner {
                 indent = indent,
                 originalEntry = original,
                 supported = !unsupported,
+                managed = managed,
             )
             index = endIndex
         }
