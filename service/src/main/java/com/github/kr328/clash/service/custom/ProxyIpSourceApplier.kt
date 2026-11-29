@@ -274,9 +274,12 @@ object ProxyIpSourceApplier {
                     val hosts = ProxyIpSourcePlan.hosts(
                         targetText, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
                     )
+                    if (hosts.duplicate) return Plan(targetText, rule, "检测到重复的 hosts 键，未修改")
                     if (hosts.unsupported) return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
+                    val rewritten = hosts.text
+                        ?: return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
                     nextHostsOriginalEntry = hosts.originalEntry
-                    hosts.text ?: return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
+                    rewritten
                 }
             }
             ProxyIpSourceRule.Mode.Server -> {
