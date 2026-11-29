@@ -76,13 +76,13 @@ object ProxyIpTextRewrite {
     ): String {
         val pad = " ".repeat(indent)
         return buildString {
-            append(pad).append("# BEGIN CUSTOM_IP_SOURCE:").append(marker).append(nl)
+            append("# BEGIN CUSTOM_IP_SOURCE:").append(marker).append(nl)
             entries.forEach { (domain, ips) ->
                 if (domain.isBlank() || ips.isEmpty()) return@forEach
                 append(pad).append(quoteKey(domain)).append(':').append(nl)
                 append(pad).append("  - ").append(ips.joinToString(", ")).append(nl)
             }
-            append(pad).append("# END CUSTOM_IP_SOURCE:").append(marker)
+            append("# END CUSTOM_IP_SOURCE:").append(marker)
         }
     }
 
