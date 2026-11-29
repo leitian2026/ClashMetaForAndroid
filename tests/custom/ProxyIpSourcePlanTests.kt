@@ -49,18 +49,18 @@ object ProxyIpSourcePlanTests {
         check(unsupported.unsupported && unsupported.text == null, "unsupported hosts key format is not modified")
 
         val markerCases = listOf(
-            "# BEGIN CUSTOM_IP_SOURCE:$targetUuid\\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\\n# END CUSTOM_IP_SOURCE:$targetUuid\\n" to "duplicate begin",
-            "# BEGIN CUSTOM_IP_SOURCE:$targetUuid\\n# END CUSTOM_IP_SOURCE:$targetUuid\\n# END CUSTOM_IP_SOURCE:$targetUuid\\n" to "duplicate end",
-            "# BEGIN CUSTOM_IP_SOURCE:$targetUuid\\n" to "missing end",
-            "# END CUSTOM_IP_SOURCE:$targetUuid\\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\\n" to "end before begin",
+            "# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n# END CUSTOM_IP_SOURCE:$targetUuid\n" to "duplicate begin",
+            "# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n# END CUSTOM_IP_SOURCE:$targetUuid\n# END CUSTOM_IP_SOURCE:$targetUuid\n" to "duplicate end",
+            "# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n" to "missing end",
+            "# END CUSTOM_IP_SOURCE:$targetUuid\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n" to "end before begin",
         )
         markerCases.forEach { (markers, label) ->
-            val result = ProxyIpSourcePlan.hosts("hosts:\\n$markers  chosen.example: 1.1.1.1\\n", rule(targetUuid, "chosen.example", "saved"), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
+            val result = ProxyIpSourcePlan.hosts("hosts:\n$markers  chosen.example: 1.1.1.1\n", rule(targetUuid, "chosen.example", "saved"), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
             check(result.badMarkers && result.text == null && result.originalEntry == "saved", "$label markers reject without altering backup")
         }
-        val noMarkers = ProxyIpSourcePlan.hosts("hosts:\\n  chosen.example: 1.1.1.1\\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
+        val noMarkers = ProxyIpSourcePlan.hosts("hosts:\n  chosen.example: 1.1.1.1\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
         check(!noMarkers.badMarkers && noMarkers.text != null, "zero marker pairs are accepted")
-        val onePair = ProxyIpSourcePlan.hosts("hosts:\\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\\n  chosen.example: 1.1.1.1\\n# END CUSTOM_IP_SOURCE:$targetUuid\\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
+        val onePair = ProxyIpSourcePlan.hosts("hosts:\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  chosen.example: 1.1.1.1\n# END CUSTOM_IP_SOURCE:$targetUuid\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
         check(!onePair.badMarkers && onePair.text != null, "one valid marker pair is accepted")
     }
 

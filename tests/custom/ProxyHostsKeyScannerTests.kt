@@ -12,15 +12,15 @@ object ProxyHostsKeyScannerTests {
     }
 
     private fun testManagedMarkersBoundEntries() {
-        val text = "hosts:\\n  prior.example: 192.0.2.1\\n# BEGIN CUSTOM_IP_SOURCE:test\\n  managed.example:\\n    - 192.0.2.2\\n# END CUSTOM_IP_SOURCE:test\\n  after.example: 192.0.2.3\\n"
+        val text = "hosts:\n  prior.example: 192.0.2.1\n# BEGIN CUSTOM_IP_SOURCE:test\n  managed.example:\n    - 192.0.2.2\n# END CUSTOM_IP_SOURCE:test\n  after.example: 192.0.2.3\n"
         val scan = ProxyHostsKeyScanner.scan(text)
         check(scan.keys.map { it.name } == listOf("prior.example", "managed.example", "after.example"), "marker comments stop entry range scanning")
         check(!scan.keys.first().managed && scan.keys[1].managed && !scan.keys.last().managed, "managed state toggles around marker-delimited entry")
         check(scan.keys[1].originalEntry.contains("192.0.2.2") && !scan.keys[1].originalEntry.contains("END CUSTOM"), "managed entry range excludes marker comments")
 
-        val direct = ProxyHostsKeyScanner.scan("hosts:\\n# BEGIN CUSTOM_IP_SOURCE:direct\\n  managed.example:\\n    - 192.0.2.4\\n# END CUSTOM_IP_SOURCE:direct\\n")
+        val direct = ProxyHostsKeyScanner.scan("hosts:\n# BEGIN CUSTOM_IP_SOURCE:direct\n  managed.example:\n    - 192.0.2.4\n# END CUSTOM_IP_SOURCE:direct\n")
         check(direct.keys.single().managed, "markers immediately after hosts header still toggle managed state")
-        val ordinary = ProxyHostsKeyScanner.scan("hosts:\\n  ordinary.example:\\n  # ordinary comment\\n    - 192.0.2.5\\n  next.example: 192.0.2.6\\n")
+        val ordinary = ProxyHostsKeyScanner.scan("hosts:\n  ordinary.example:\n  # ordinary comment\n    - 192.0.2.5\n  next.example: 192.0.2.6\n")
         check(ordinary.keys.first().originalEntry.contains("# ordinary comment") && ordinary.keys.first().originalEntry.contains("192.0.2.5"), "ordinary comments between key and list are retained")
     }
 

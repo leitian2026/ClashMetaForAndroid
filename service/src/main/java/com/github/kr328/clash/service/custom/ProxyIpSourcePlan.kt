@@ -22,7 +22,7 @@ internal object ProxyIpSourcePlan {
         val marker = rule.targetUuid
         val beginMarker = "# BEGIN CUSTOM_IP_SOURCE:$marker"
         val endMarker = "# END CUSTOM_IP_SOURCE:$marker"
-        if (targetText.contains(beginMarker)) {
+        if (targetText.contains(beginMarker) || targetText.contains(endMarker)) {
             var begins = 0
             var ends = 0
             var beginLine = -1
