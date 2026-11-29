@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="proxy_ip_source_apply_port">同时应用端口</string>
     <string name="ip_delay_timeout">超时</string>
     <string name="geosite_download_button">下载并安装</string>
     <string name="geosite_download_cancel">取消</string>
