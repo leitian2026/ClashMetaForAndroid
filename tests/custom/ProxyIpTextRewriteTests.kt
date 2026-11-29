@@ -34,7 +34,7 @@ object ProxyIpTextRewriteTests {
             "inline hosts mapping is rejected",
         )
 
-        val takeoverText = "hosts:\\n  keep.example:\\n    - 9.9.9.9\\nrules:\\n  - MATCH,DIRECT\\n"
+        val takeoverText = "hosts:\n  keep.example:\n    - 9.9.9.9\nrules:\n  - MATCH,DIRECT\n"
         val existingKey = ProxyHostsKeyScanner.scan(takeoverText).keys.single()
         val takeover = ProxyIpTextRewrite.takeOverHostsEntry(
             takeoverText, "rule-4", existingKey, linkedMapOf("keep.example" to listOf("4.4.4.4")),
