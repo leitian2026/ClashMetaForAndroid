@@ -9,6 +9,8 @@ data class ProxyIpSourceRule(
     val countPerCountry: Int = 1,
     val hostsDomain: String = "",
     val hostsOriginalEntry: String = "",
+    /** Apply source ports together with hosts IPs; disabled by default. */
+    val applyPort: Boolean = false,
     val serverNodeNames: List<String> = emptyList(),
     /** Explicit country overrides keyed by target node name. */
     val serverNodeCountries: Map<String, String> = emptyMap(),
