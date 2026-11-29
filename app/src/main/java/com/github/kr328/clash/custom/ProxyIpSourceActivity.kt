@@ -24,6 +24,23 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val page = ProxyIpSourceDesign(this, sources, targets)
         setContentDesign(page)
 
+        val recentRule = withContext(Dispatchers.IO) {
+            ProxyIpSourceStore.mostRecentlySaved(this@ProxyIpSourceActivity)
+        }
+        val recentSource = recentRule?.let { saved ->
+            sources.firstOrNull { it.uuid.toString() == saved.sourceUuid }
+        }
+        val recentTarget = recentRule?.let { saved ->
+            targets.firstOrNull { it.uuid.toString() == saved.targetUuid }
+        }
+        if (recentRule != null && recentSource != null && recentTarget != null) {
+            page.showSource(recentSource, scan(recentSource))
+            val target = scanTarget(recentTarget)
+            page.showTarget(
+                recentTarget, target?.first, recentRule, target?.second?.keys.orEmpty(),
+            )
+        }
+
         while (isActive) {
             select<Unit> {
                 events.onReceive {
