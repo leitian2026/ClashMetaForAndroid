@@ -1,5 +1,6 @@
 package com.github.kr328.clash.design.custom.editor
 
+import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
 
 object ProxyIpTextRewriteTests {
@@ -32,5 +33,15 @@ object ProxyIpTextRewriteTests {
             ProxyIpTextRewrite.replaceHostsBlock("hosts: {a.example: 1.1.1.1}\n", "rule-3", emptyMap()) == null,
             "inline hosts mapping is rejected",
         )
+
+        val takeoverText = "hosts:\\n  keep.example:\\n    - 9.9.9.9\\nrules:\\n  - MATCH,DIRECT\\n"
+        val existingKey = ProxyHostsKeyScanner.scan(takeoverText).keys.single()
+        val takeover = ProxyIpTextRewrite.takeOverHostsEntry(
+            takeoverText, "rule-4", existingKey, linkedMapOf("keep.example" to listOf("4.4.4.4")),
+        )
+        check(takeover != null, "existing hosts key can be taken over")
+        check(takeover!!.originalEntry.contains("9.9.9.9"), "takeover stores the original entry")
+        check(takeover.text.contains("# BEGIN CUSTOM_IP_SOURCE:rule-4"), "takeover marks the managed block")
+
     }
 }
