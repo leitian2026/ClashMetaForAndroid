@@ -45,6 +45,7 @@ object ProxyIpSourceApplier {
     private data class SourceEntry(val node: ProxyServerScanner.Node, val country: String, val domain: String?)
     private data class CandidateData(
         val ips: Map<String, List<String>>,
+        val sourcePorts: Map<String, Set<String>>,
         val nodeCountries: Map<String, String>,
         val unknownCount: Int,
         val mismatchCount: Int,
@@ -163,6 +164,7 @@ object ProxyIpSourceApplier {
         val entries = ArrayList<SourceEntry>()
         val domains = LinkedHashSet<String>()
         val nodeCountries = LinkedHashMap<String, String>()
+        val sourcePorts = LinkedHashMap<String, LinkedHashSet<String>>()
         var unknown = 0
         var mismatch = 0
         scan.nodes.forEach { node ->
@@ -212,10 +214,16 @@ object ProxyIpSourceApplier {
                 else -> emptyList()
             }
             val pool = pools.getOrPut(entry.country) { LinkedHashSet() }
-            values.forEach(pool::add)
+            values.forEach { ip ->
+                pool.add(ip)
+                entry.node.port?.takeIf { it.toIntOrNull() != null }?.let { port ->
+                    sourcePorts.getOrPut(ip) { LinkedHashSet() }.add(port)
+                }
+            }
         }
         return CandidateData(
             pools.mapValues { it.value.toList() },
+            sourcePorts.mapValues { it.value.toSet() },
             nodeCountries,
             unknown,
             mismatch,
@@ -254,25 +262,60 @@ object ProxyIpSourceApplier {
             ProxyIpSourceRule.Mode.Hosts -> {
                 if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, "hosts 域名为空")
                 val combined = LinkedHashSet<String>()
+                val portReplacements = ArrayList<ProxyIpTextRewrite.Replacement>()
                 selectedCountries.forEach { country ->
-                    val selection = ProxyIpSelection.selectCountry(
-                        rule.lastWrittenIps[country].orEmpty(),
-                        candidates.ips[country].orEmpty(),
-                        rule.countPerCountry,
-                    )
-                    if (selection.hasCandidates) {
-                        nextWritten[country] = selection.selected
+                    val previous = rule.lastWrittenIps[country].orEmpty()
+                    val selection = if (rule.applyPort) {
+                        val decision = ProxyIpPortPlan.select(
+                            previous, candidates.ips[country].orEmpty(),
+                            candidates.sourcePorts, rule.countPerCountry,
+                        )
+                        decision.error?.let { return Plan(targetText, rule, it) }
+                        decision.result
+                    } else null
+                    if (rule.applyPort && selection == null && candidates.ips[country].orEmpty().isNotEmpty()) {
+                        return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
+                    }
+                    val chosen = if (rule.applyPort) selection?.selected.orEmpty() else {
+                        val normal = ProxyIpSelection.selectCountry(previous, candidates.ips[country].orEmpty(), rule.countPerCountry)
+                        if (!normal.hasCandidates) {
+                            noCandidates++
+                            previous
+                        } else {
+                            shortage += normal.shortage
+                            normal.selected
+                        }
+                    }
+                    if (rule.applyPort && selection == null) noCandidates++
+                    if (rule.applyPort && selection != null) {
                         shortage += selection.shortage
-                        selection.selected.forEach(combined::add)
-                    } else {
-                        noCandidates++
-                        rule.lastWrittenIps[country].orEmpty().forEach(combined::add)
+                        if (selection.message.isNotEmpty()) noCandidates += 0
+                    }
+                    if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
+                        nextWritten[country] = chosen
+                    }
+                    chosen.forEach(combined::add)
+                    if (rule.applyPort && selection != null) {
+                        val targetScan = ProxyServerScanner.scan(targetText)
+                        val matching = targetScan.nodes.filter {
+                            it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
+                        }
+                        matching.forEach { node ->
+                            if (node.port == null || node.portStart < 0 || node.portEnd <= node.portStart) {
+                                return Plan(targetText, rule, "目标节点 ${node.name} 没有可改写的 port，未修改")
+                            }
+                            if (node.port != selection.port) {
+                                portReplacements += ProxyIpTextRewrite.Replacement(node.portStart, node.portEnd, selection.port)
+                            }
+                        }
                     }
                 }
-                if (combined.isEmpty()) targetText
+                val portUpdated = ProxyIpTextRewrite.replaceServerValues(targetText, portReplacements)
+                    ?: return Plan(targetText, rule, "目标 port 文本位置无效，未修改")
+                if (combined.isEmpty()) portUpdated
                 else {
                     val hosts = ProxyIpSourcePlan.hosts(
-                        targetText, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
+                        portUpdated, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
                     )
                     if (hosts.duplicate) return Plan(targetText, rule, "检测到重复的 hosts 键，未修改")
                     if (hosts.badMarkers) return Plan(targetText, rule, "检测到重复或不成对的 IP 来源标记，未修改，请手动清理")
