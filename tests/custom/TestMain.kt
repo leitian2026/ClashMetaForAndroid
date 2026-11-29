@@ -25,6 +25,7 @@ fun main() {
     ProxyIpSelectionTests.run()
     ProxyServerScannerTests.run()
     ProxyIpTextRewriteTests.run()
+    ProxyHostsKeyScannerTests.run()
     CarrierOperatorConsensusTests.run()
     CarrierSwitchTargetCheckTests.run()
     YamlRenameTests.run()
