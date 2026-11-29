@@ -1,6 +1,7 @@
 package com.github.kr328.clash.custom
 
 import com.github.kr328.clash.BaseActivity
+import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
@@ -41,7 +42,8 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 sources.firstOrNull { it.uuid.toString() == saved.sourceUuid }
                             }
                             if (savedSource != null) page.showSource(savedSource, scan(savedSource))
-                            page.showTarget(request.profile, scan(request.profile), rule)
+                            val target = scanTarget(request.profile)
+                            page.showTarget(request.profile, target?.first, rule, target?.second?.keys.orEmpty())
                         }
                         is ProxyIpSourceDesign.Request.Save -> {
                             val saved = withContext(Dispatchers.IO) {
@@ -56,10 +58,21 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     }
 
     private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
+        readConfig(profile)?.let(ProxyServerScanner::scan)
+    }
+
+    private suspend fun scanTarget(
+        profile: Profile,
+    ): Pair<ProxyServerScanner.Result, ProxyHostsKeyScanner.Result>? = withContext(Dispatchers.IO) {
+        val text = readConfig(profile) ?: return@withContext null
+        ProxyServerScanner.scan(text) to ProxyHostsKeyScanner.scan(text)
+    }
+
+    private fun readConfig(profile: Profile): String? {
         val file = importedDir.resolve(profile.uuid.toString()).resolve("config.yaml")
-        if (!file.isFile || file.length() <= 0L || file.length() > ConfigUpdateSnapshot.MAX_BYTES) return@withContext null
-        try {
-            ProxyServerScanner.scan(file.readText(Charsets.UTF_8))
+        if (!file.isFile || file.length() <= 0L || file.length() > ConfigUpdateSnapshot.MAX_BYTES) return null
+        return try {
+            file.readText(Charsets.UTF_8)
         } catch (_: Exception) {
             null
         }
