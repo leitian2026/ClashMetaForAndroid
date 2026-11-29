@@ -67,6 +67,9 @@
 ## 本版没做的（决定不做）
 网络切换自动改模式仍不做，按运营商切节点见 #169；按应用统计流量排行、节点历史用量与延迟趋势、GeoSite 只在不计费网络下更新：不做。网络切换后自动重测（#24）本来就有。
 
+## 新增文件
+- #180：`app/src/main/java/com/github/kr328/clash/custom/ProxyIpSourceActivity.kt`、`design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpSourceDesign.kt`
+
 ## 功能一览（每个编号一行；详情文件见最后一列）
 
 | # | 内容 | 详情 |
@@ -240,6 +243,7 @@
 | 169 | 按运营商自动切换节点：每个运营商只配置一个节点；自定义项支持关键词与省市组合匹配；节点选择和新增按钮为细边框，修改 / 删除为无边框文字按钮，保存为实心主按钮；网络识别完成或设置页保存命中当前网络时触发，代理页顶部提供入口；首页显示最近一次成功切换结果；映射随订阅备份恢复；删除订阅时清理映射文件，保存失败明确提示，代理页与编辑页图标支持长按提示 | [169.md](docs/custom/169.md) |
 | 170 | 订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数 | [170.md](docs/custom/170.md) |
 | 171 | 编辑器纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug | [171.md](docs/custom/171.md) |
+| 180 | 国家 IP 自动应用页显示订阅最近成功更新时间 | [180.md](docs/custom/180.md) |
 | 157 | 文档分层：CUSTOM.md 改成索引，详情按编号拆开，加大小和引用检查（r282；提交方式见 `AGENTS.md`） | [157.md](docs/custom/157.md) |
 
 ## 修改记录（#156 起的分步流水，按原文顺序，只读）
