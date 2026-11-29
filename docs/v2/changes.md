@@ -181,4 +181,4 @@
 #177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选并逐项用 YamlLint 验证；应用前后核对全文，整段替换形成单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt，UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt；EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
 #178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选择地址族，IPv6 独立最多显示 4 个且不测速；域名解析并发查询 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数；按 1024 进位显示 B / KiB / MiB / GiB / TiB；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
-#180｜订阅成功后按国家写入本地配置 hosts 或选定节点 server；规则随目标配置备份。核心未载入时跳过域名解析。节点名识别国旗、ISO 代码/别名、多语言国家名及 Unicode 兼容字符。页面：ProxyIpSourceActivity.kt、ProxyIpSourceDesign.kt。测试：ProxyCountryMatcherTests.kt、ProxyIpSelectionTests.kt、ProxyServerScannerTests.kt、ProxyIpTextRewriteTests.kt
+#180｜订阅成功后按国家写入 hosts 或节点 server；规则随目标配置备份。核心未载入时不解析域名。识别国旗、ISO 代码/别名、多语言国家名，兼容 Unicode 格式及全角字符。页面：ProxyIpSourceActivity.kt、ProxyIpSourceDesign.kt。测试：ProxyCountryMatcherTests.kt、ProxyIpSelectionTests.kt、ProxyServerScannerTests.kt、ProxyIpTextRewriteTests.kt
