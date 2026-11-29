@@ -148,6 +148,9 @@ internal object BackupExtras {
         // BACKUP-EXPORT file:custom_carrier_switch_*.json
         context.filesDir.listFiles { f -> f.isFile && f.name.startsWith("custom_carrier_switch_") && f.name.endsWith(".json") }
             ?.forEach { add(it) }
+        // BACKUP-EXPORT file:custom_ip_source_*.json
+        context.filesDir.listFiles { f -> f.isFile && f.name.startsWith("custom_ip_source_") && f.name.endsWith(".json") }
+            ?.forEach { add(it) }
 
         // BACKUP-EXPORT file:logs/clash-*.log
         context.logsDir.listFiles { f -> f.isFile && f.name.startsWith("clash-") && f.name.endsWith(".log") }

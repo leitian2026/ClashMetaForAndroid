@@ -1,0 +1,137 @@
+package com.github.kr328.clash.common.custom
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** Per-target-profile JSON persistence for country-based subscription IP rules. */
+object ProxyIpSourceStore {
+    private const val PREFIX = "custom_ip_source_"
+    private const val SUFFIX = ".json"
+
+    fun read(context: Context, targetUuid: UUID): ProxyIpSourceRule? =
+        readFile(file(context, targetUuid))
+
+    fun write(context: Context, rule: ProxyIpSourceRule): Boolean {
+        val target = file(context, UUID.fromString(rule.targetUuid))
+        return try {
+            target.parentFile?.mkdirs()
+            val temporary = target.resolveSibling(target.name + ".tmp")
+            temporary.writeText(encode(rule.normalized()).toString(), Charsets.UTF_8)
+            if (temporary.renameTo(target)) true else {
+                temporary.delete()
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun delete(context: Context, targetUuid: UUID) {
+        runCatching { file(context, targetUuid).delete() }
+    }
+
+    fun list(context: Context): List<ProxyIpSourceRule> {
+        return context.filesDir.listFiles { item ->
+            item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
+        }.orEmpty().mapNotNull(::readFile)
+    }
+
+    /**
+     * Rewrites both profile UUIDs after backup restoration. Rules with a missing source or target
+     * are discarded rather than left pointing at unrelated profiles.
+     */
+    fun remapRestored(context: Context, uuidMap: Map<String, UUID>): List<String> {
+        val failed = ArrayList<String>()
+        val files = context.filesDir.listFiles { item ->
+            item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
+        }.orEmpty()
+        files.forEach { sourceFile ->
+            val rule = readFile(sourceFile)
+            if (rule == null) {
+                sourceFile.delete()
+                failed += sourceFile.name
+                return@forEach
+            }
+            val source = uuidMap[rule.sourceUuid]
+            val target = uuidMap[rule.targetUuid]
+            if (source == null || target == null) {
+                sourceFile.delete()
+                failed += sourceFile.name
+                return@forEach
+            }
+            val remapped = rule.copy(sourceUuid = source.toString(), targetUuid = target.toString())
+            if (!write(context, remapped)) {
+                failed += sourceFile.name
+            } else if (sourceFile.name != file(context, target).name) {
+                sourceFile.delete()
+            }
+        }
+        return failed
+    }
+
+    private fun file(context: Context, uuid: UUID): File =
+        context.filesDir.resolve(PREFIX + uuid + SUFFIX)
+
+    private fun readFile(file: File): ProxyIpSourceRule? = try {
+        if (!file.isFile || file.length() <= 0L) return null
+        decode(JSONObject(file.readText(Charsets.UTF_8)))
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun encode(rule: ProxyIpSourceRule): JSONObject = JSONObject().apply {
+        put("sourceUuid", rule.sourceUuid)
+        put("targetUuid", rule.targetUuid)
+        put("mode", rule.mode.name)
+        put("countPerCountry", rule.countPerCountry)
+        put("hostsDomain", rule.hostsDomain)
+        put("serverNodeNames", JSONArray(rule.serverNodeNames))
+        put("lastWrittenIps", JSONObject().apply {
+            rule.lastWrittenIps.forEach { (key, values) -> put(key, JSONArray(values)) }
+        })
+        put("originalServers", JSONObject(rule.originalServers))
+        put("lastNodeCountries", JSONObject(rule.lastNodeCountries))
+        put("lastAppliedAt", rule.lastAppliedAt)
+        put("lastResult", rule.lastResult)
+    }
+
+    private fun decode(json: JSONObject): ProxyIpSourceRule {
+        val ips = LinkedHashMap<String, List<String>>()
+        val ipObject = json.optJSONObject("lastWrittenIps") ?: JSONObject()
+        val ipKeys = ipObject.keys()
+        while (ipKeys.hasNext()) {
+            val key = ipKeys.next()
+            val values = ipObject.optJSONArray(key) ?: JSONArray()
+            ips[key] = (0 until values.length()).mapNotNull { values.optString(it).takeIf(String::isNotBlank) }
+        }
+        return ProxyIpSourceRule(
+            sourceUuid = UUID.fromString(json.getString("sourceUuid")).toString(),
+            targetUuid = UUID.fromString(json.getString("targetUuid")).toString(),
+            mode = ProxyIpSourceRule.Mode.valueOf(json.getString("mode")),
+            countPerCountry = json.optInt("countPerCountry", 1).coerceAtLeast(1),
+            hostsDomain = json.optString("hostsDomain"),
+            serverNodeNames = json.optJSONArray("serverNodeNames").let { array ->
+                if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }
+            },
+            lastWrittenIps = ips,
+            originalServers = stringMap(json.optJSONObject("originalServers")),
+            lastNodeCountries = stringMap(json.optJSONObject("lastNodeCountries")),
+            lastAppliedAt = json.optLong("lastAppliedAt"),
+            lastResult = json.optString("lastResult"),
+        )
+    }
+
+    private fun stringMap(json: JSONObject?): Map<String, String> {
+        if (json == null) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            result[key] = json.optString(key)
+        }
+        return result
+    }
+}

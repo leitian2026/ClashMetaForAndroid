@@ -3,6 +3,7 @@ package com.github.kr328.clash.custom
 import android.content.Context
 import android.content.pm.PackageManager
 import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.common.custom.ProxyIpSourceStore // CUSTOM: #180
 import com.github.kr328.clash.design.store.UiStore.Companion.mainActivityAlias
 import com.github.kr328.clash.service.PreferenceProvider
 import com.github.kr328.clash.service.custom.ProfileBackupRow
@@ -32,6 +33,7 @@ internal object BackupExtrasRestore {
         restoreSelections(backup, manifest, uuidMap, failed)
         restorePendingMetadata(manifest, failed)
         restoreExtraFiles(context, backup, manifest, failed)
+        ProxyIpSourceStore.remapRestored(context, uuidMap).forEach { failed.add("国家 IP 规则：$it") }
         return settings
     }
 

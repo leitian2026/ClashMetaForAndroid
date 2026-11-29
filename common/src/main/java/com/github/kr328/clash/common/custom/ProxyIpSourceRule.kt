@@ -1,0 +1,23 @@
+package com.github.kr328.clash.common.custom
+
+/** Persisted configuration for applying country-matched subscription IPs to one local profile. */
+data class ProxyIpSourceRule(
+    val sourceUuid: String,
+    val targetUuid: String,
+    val mode: Mode,
+    val countPerCountry: Int = 1,
+    val hostsDomain: String = "",
+    val serverNodeNames: List<String> = emptyList(),
+    /** Last applied IPs, keyed by country in hosts mode and by target node name in server mode. */
+    val lastWrittenIps: Map<String, List<String>> = emptyMap(),
+    /** Original server values captured before the first managed replacement. */
+    val originalServers: Map<String, String> = emptyMap(),
+    /** Last observed node-name to ISO country-code mapping. */
+    val lastNodeCountries: Map<String, String> = emptyMap(),
+    val lastAppliedAt: Long = 0L,
+    val lastResult: String = "",
+) {
+    enum class Mode { Hosts, Server }
+
+    fun normalized(): ProxyIpSourceRule = copy(countPerCountry = countPerCountry.coerceAtLeast(1))
+}
