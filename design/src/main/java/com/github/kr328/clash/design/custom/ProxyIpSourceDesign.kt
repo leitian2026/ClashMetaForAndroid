@@ -108,6 +108,8 @@ class ProxyIpSourceDesign(
         domainInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                hostsKeyButton.text = s?.toString()?.takeIf { it.isNotBlank() }
+                    ?: context.getString(R.string.proxy_ip_source_choose_hosts_key)
                 if (!suppressRuleInvalidation) currentRule = currentRule?.copy(lastResult = "")
             }
             override fun afterTextChanged(s: Editable?) = Unit
@@ -115,12 +117,10 @@ class ProxyIpSourceDesign(
         hostsKeyButton.setOnClickListener {
             ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString()) { key ->
                 domainInput.setText(key)
-                hostsKeyButton.text = key
             }
         }
         domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->
             domainInput.setText(key)
-            hostsKeyButton.text = key
         } }
 
         val scroll = ScrollView(context)
