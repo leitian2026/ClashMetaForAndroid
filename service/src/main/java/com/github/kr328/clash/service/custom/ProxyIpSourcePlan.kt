@@ -11,6 +11,7 @@ internal object ProxyIpSourcePlan {
         val originalEntry: String = "",
         val unsupported: Boolean = false,
         val duplicate: Boolean = false,
+        val badMarkers: Boolean = false,
     )
 
     fun hosts(
@@ -19,6 +20,26 @@ internal object ProxyIpSourcePlan {
         entries: Map<String, List<String>>,
     ): HostsResult {
         val marker = rule.targetUuid
+        val beginMarker = "# BEGIN CUSTOM_IP_SOURCE:$marker"
+        val endMarker = "# END CUSTOM_IP_SOURCE:$marker"
+        if (targetText.contains(beginMarker)) {
+            var begins = 0
+            var ends = 0
+            var beginLine = -1
+            var endLine = -1
+            targetText.lineSequence().forEachIndexed { index, line ->
+                if (line.trim() == beginMarker) {
+                    begins++
+                    if (beginLine < 0) beginLine = index
+                } else if (line.trim() == endMarker) {
+                    ends++
+                    if (endLine < 0) endLine = index
+                }
+            }
+            if (!(begins == 0 && ends == 0) &&
+                !(begins == 1 && ends == 1 && beginLine < endLine)
+            ) return HostsResult(null, rule.hostsOriginalEntry, badMarkers = true)
+        }
         var workingText = targetText
         var originalEntry = if (targetText.contains("# BEGIN CUSTOM_IP_SOURCE:$marker")) rule.hostsOriginalEntry else ""
         var scan = ProxyHostsKeyScanner.scan(workingText)
