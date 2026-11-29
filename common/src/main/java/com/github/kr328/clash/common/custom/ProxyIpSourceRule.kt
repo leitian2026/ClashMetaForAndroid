@@ -8,7 +8,10 @@ data class ProxyIpSourceRule(
     val selectedCountries: List<String> = emptyList(),
     val countPerCountry: Int = 1,
     val hostsDomain: String = "",
+    val hostsOriginalEntry: String = "",
     val serverNodeNames: List<String> = emptyList(),
+    /** Explicit country overrides keyed by target node name. */
+    val serverNodeCountries: Map<String, String> = emptyMap(),
     /** Last applied IPs, keyed by country in hosts mode and by target node name in server mode. */
     val lastWrittenIps: Map<String, List<String>> = emptyMap(),
     /** Original server values captured before the first managed replacement. */
