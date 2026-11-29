@@ -77,7 +77,7 @@ object ProxyIpPortPlanTests {
         check(conflictingOther.selected == listOf("A", "C"), "other IPs with conflicting ports are excluded")
 
         val rotateBack = ProxyIpPortPlan.select(
-            previous = listOf("A", "B"),
+            previous = listOf("D", "A"),
             candidates = listOf("A", "B", "C", "D"),
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("2980"), "C" to setOf("443"), "D" to setOf("2980")),
             count = 1,
