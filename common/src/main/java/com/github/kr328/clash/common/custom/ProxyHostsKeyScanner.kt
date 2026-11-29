@@ -93,7 +93,10 @@ object ProxyHostsKeyScanner {
 
     /** Uses ProxyServerScanner's offsets and node parsing; only filters literal IP addresses here. */
     fun nonIpServerValues(text: String): List<ProxyServerScanner.Node> =
-        ProxyServerScanner.scan(text).nodes.filterNot { isIpAddress(it.server) }
+        nonIpServerValues(ProxyServerScanner.scan(text))
+
+    fun nonIpServerValues(scan: ProxyServerScanner.Result): List<ProxyServerScanner.Node> =
+        scan.nodes.filterNot { isIpAddress(it.server) }
 
     private fun isIpAddress(value: String): Boolean {
         val host = value.removePrefix("[").removeSuffix("]")
