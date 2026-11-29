@@ -1,0 +1,61 @@
+package com.github.kr328.clash.design.custom.editor
+
+import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
+import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
+import com.github.kr328.clash.service.custom.ProxyIpSourcePlan
+
+object ProxyIpSourcePlanTests {
+    fun run() {
+        val targetUuid = "target-plan-test"
+        val oldHosts = "hosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
+        val oldKey = ProxyHostsKeyScanner.scan(oldHosts).keys.single()
+        val takeover = ProxyIpTextRewrite.takeOverHostsEntry(
+            oldHosts, targetUuid, oldKey, linkedMapOf("old.example" to listOf("2.2.2.2")),
+        )!!
+        val changedKey = ProxyIpSourcePlan.hosts(
+            takeover.text,
+            rule(targetUuid, "new.example", takeover.originalEntry),
+            linkedMapOf("new.example" to listOf("3.3.3.3")),
+        )
+        check(changedKey.text?.contains("old.example: 1.1.1.1") == true, "changing hosts key restores old original entry")
+        check(changedKey.text?.contains("new.example:") == true, "changing hosts key inserts the newly selected key")
+        check(changedKey.originalEntry.isEmpty(), "newly inserted key has no original entry backup")
+
+        val manuallyDeleted = "hosts:\n  chosen.example: 9.9.9.9\nrules:\n  - MATCH,DIRECT\n"
+        val reTaken = ProxyIpSourcePlan.hosts(
+            manuallyDeleted,
+            rule(targetUuid, "chosen.example", "  stale.example: 8.8.8.8\n"),
+            linkedMapOf("chosen.example" to listOf("4.4.4.4")),
+        )
+        check(reTaken.text?.contains("# BEGIN CUSTOM_IP_SOURCE:$targetUuid") == true, "missing managed block is recreated")
+        check(reTaken.originalEntry.contains("9.9.9.9"), "missing managed block takes over the current file entry")
+        check(!reTaken.originalEntry.contains("stale.example"), "missing managed block ignores stale rule backup")
+
+        val laterOriginal = "hosts:\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  old.example:\n    - 2.2.2.2\n# END CUSTOM_IP_SOURCE:$targetUuid\n  later.example: 7.7.7.7\nrules:\n  - MATCH,DIRECT\n"
+        val movedKey = ProxyIpSourcePlan.hosts(
+            laterOriginal,
+            rule(targetUuid, "later.example", ""),
+            linkedMapOf("later.example" to listOf("5.5.5.5")),
+        )
+        check(movedKey.text?.contains("old.example:") == false, "old inserted managed block is removed when changing key")
+        check(movedKey.originalEntry.contains("7.7.7.7"), "user entry after managed block is captured as original")
+
+        val unsupported = ProxyIpSourcePlan.hosts(
+            "hosts:\n  unsupported.example: *shared\n",
+            rule(targetUuid, "unsupported.example", ""),
+            linkedMapOf("unsupported.example" to listOf("6.6.6.6")),
+        )
+        check(unsupported.unsupported && unsupported.text == null, "unsupported hosts key format is not modified")
+    }
+
+    private fun rule(targetUuid: String, domain: String, original: String) =
+        ProxyIpSourceRule(
+            sourceUuid = "source-plan-test",
+            targetUuid = targetUuid,
+            mode = ProxyIpSourceRule.Mode.Hosts,
+            selectedCountries = listOf("US"),
+            hostsDomain = domain,
+            hostsOriginalEntry = original,
+        )
+}
