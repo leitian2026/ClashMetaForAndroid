@@ -78,8 +78,12 @@ object ProxyHostsKeyScannerTests {
             "last content line ends the entry while trailing comments remain outside",
         )
         check(
-            scan.keys.last().end < text.indexOf("  # trailing end comment"),
+            scan.keys.last().end <= text.indexOf("  # trailing end comment"),
             "trailing comments are not included in the replacement range",
+        )
+        check(
+            text.substring(scan.keys.last().end).startsWith("  # trailing end comment"),
+            "trailing comment begins immediately after the entry replacement range",
         )
 
         val directList = ProxyHostsKeyScanner.scan("hosts:\n  direct.example:\n  - 192.0.2.20\n")
