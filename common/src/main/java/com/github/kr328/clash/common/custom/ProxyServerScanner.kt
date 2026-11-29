@@ -170,7 +170,7 @@ object ProxyServerScanner {
         if (q == '"' || q == '\'') {
             if (end - start < 2 || value[end - 1] != q) return null
             val inner = value.substring(start + 1, end - 1)
-            val decoded = if (q == '"') inner.replace("\\"", """).replace("\\\\", "\\") else inner.replace("''", "'")
+            val decoded = if (q == '"') inner.replace("\\\"", "\"").replace("\\\\", "\\") else inner.replace("''", "'")
             return Scalar(decoded, absolute + start + 1, absolute + end - 1)
         }
         if (quote != null) return null
