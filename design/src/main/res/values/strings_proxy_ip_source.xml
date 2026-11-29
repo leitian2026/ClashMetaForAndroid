@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="proxy_ip_source_title">Country IP application</string>
+    <string name="proxy_ip_source_enabled">Enable country IP application</string>
     <string name="proxy_ip_source_note">After a subscription updates successfully, selected country IPs are applied to the chosen local profile.</string>
     <string name="proxy_ip_source_source_section">Subscription source</string>
     <string name="proxy_ip_source_last_success_age">Last successful update: %1$d hours %2$d minutes ago</string>
