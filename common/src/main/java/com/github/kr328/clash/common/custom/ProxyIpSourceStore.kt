@@ -99,7 +99,9 @@ object ProxyIpSourceStore {
         put("selectedCountries", JSONArray(rule.selectedCountries))
         put("countPerCountry", rule.countPerCountry)
         put("hostsDomain", rule.hostsDomain)
+        put("hostsOriginalEntry", rule.hostsOriginalEntry)
         put("serverNodeNames", JSONArray(rule.serverNodeNames))
+        put("serverNodeCountries", JSONObject(rule.serverNodeCountries))
         put("lastWrittenIps", JSONObject().apply {
             rule.lastWrittenIps.forEach { (key, values) -> put(key, JSONArray(values)) }
         })
@@ -127,10 +129,12 @@ object ProxyIpSourceStore {
             },
             countPerCountry = json.optInt("countPerCountry", 1).coerceAtLeast(1),
             hostsDomain = json.optString("hostsDomain"),
+            hostsOriginalEntry = json.optString("hostsOriginalEntry"),
             serverNodeNames = json.optJSONArray("serverNodeNames").let { array ->
                 if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }
             },
             lastWrittenIps = ips,
+            serverNodeCountries = stringMap(json.optJSONObject("serverNodeCountries")),
             originalServers = stringMap(json.optJSONObject("originalServers")),
             lastNodeCountries = stringMap(json.optJSONObject("lastNodeCountries")),
             lastAppliedAt = json.optLong("lastAppliedAt"),
