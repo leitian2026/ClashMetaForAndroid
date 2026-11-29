@@ -41,6 +41,10 @@ class ProxyIpSourceDesign(
         setPadding(dp(16), dp(8), dp(16), dp(16))
     }
     private val sourceButton = actionButton(R.string.proxy_ip_source_choose_source)
+    private val sourceUpdatedText = TextView(context).apply {
+        textSize = 15f
+        setPadding(0, dp(4), 0, dp(8))
+    }
     private val targetButton = actionButton(R.string.proxy_ip_source_choose_target)
     private val modeButton = actionButton(R.string.proxy_ip_source_mode_hosts)
     private val domainInput = EditText(context).apply {
@@ -135,6 +139,7 @@ class ProxyIpSourceDesign(
         body.addView(note(R.string.proxy_ip_source_note))
         body.addView(section(R.string.proxy_ip_source_source_section))
         body.addView(sourceButton, fullWidth())
+        body.addView(sourceUpdatedText, fullWidth())
         body.addView(section(R.string.proxy_ip_source_target_section))
         body.addView(targetButton, fullWidth())
         body.addView(section(R.string.proxy_ip_source_mode_section))
@@ -178,6 +183,21 @@ class ProxyIpSourceDesign(
                 scan.unreadable.size,
             )
         }
+    }
+
+    fun showSourceUpdatedAt(timestamp: Long) {
+        if (timestamp <= 0L) {
+            sourceUpdatedText.setText(R.string.proxy_ip_source_last_success_never)
+            return
+        }
+        val elapsedMinutes = ((System.currentTimeMillis() - timestamp).coerceAtLeast(0L) / 60_000L)
+        val hours = elapsedMinutes / 60L
+        val minutes = elapsedMinutes % 60L
+        sourceUpdatedText.text = context.getString(
+            R.string.proxy_ip_source_last_success_age,
+            hours,
+            minutes,
+        )
     }
 
     fun showTarget(
