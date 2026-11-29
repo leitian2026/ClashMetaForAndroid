@@ -37,6 +37,12 @@ object ProxyCountryMatcher {
             Locale.TRADITIONAL_CHINESE,
             Locale.JAPANESE,
             Locale.KOREAN,
+            Locale.forLanguageTag("ru"),
+            Locale.FRENCH,
+            Locale.GERMAN,
+            Locale.forLanguageTag("es"),
+            Locale.forLanguageTag("pt"),
+            Locale.forLanguageTag("ar"),
         )
         buildMap {
             for (code in isoCountries) {
