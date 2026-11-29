@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="proxy_ip_source_enabled">启用国家 IP 应用</string>
     <string name="proxy_ip_source_last_success_age">最近成功更新时间 %1$d小时%2$d分钟前</string>
     <string name="proxy_ip_source_last_success_never">最近成功更新时间 暂无</string>
 </resources>
