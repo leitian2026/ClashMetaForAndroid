@@ -21,18 +21,13 @@ object ProxyIpSelection {
         if (available.isEmpty()) return CountrySelection(emptyList(), 0, false)
 
         val limit = count.coerceAtLeast(1)
-        val selected = LinkedHashSet<String>()
-        previous.forEach { ip ->
-            if (selected.size < limit && ip in available) selected.add(ip)
+        if (available.size <= limit) {
+            return CountrySelection(available, (limit - available.size).coerceAtLeast(0), true)
         }
-        available.forEach { ip ->
-            if (selected.size < limit) selected.add(ip)
-        }
-        return CountrySelection(
-            selected = selected.toList(),
-            shortage = (limit - selected.size).coerceAtLeast(0),
-            hasCandidates = true,
-        )
+        val previousLast = previous.lastOrNull()?.let(available::indexOf)?.takeIf { it >= 0 }
+        val start = previousLast?.let { (it + 1) % available.size } ?: 0
+        val selected = List(limit) { offset -> available[(start + offset) % available.size] }
+        return CountrySelection(selected, 0, true)
     }
 
     /**
