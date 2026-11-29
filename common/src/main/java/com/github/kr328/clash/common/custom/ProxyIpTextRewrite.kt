@@ -33,7 +33,9 @@ object ProxyIpTextRewrite {
         } ?: return null
         val nl = if ("\r\n" in text) "\r\n" else "\n"
         val block = hostsBlock(marker, entries, nl, current.indent)
-        val updated = text.substring(0, current.start) + block + text.substring(current.end)
+        val replaced = text.substring(current.start, current.end)
+        val replacement = appendRangeLineEnding(block, replaced)
+        val updated = text.substring(0, current.start) + replacement + text.substring(current.end)
         return HostsTakeover(updated, current.originalEntry)
     }
 
@@ -66,7 +68,11 @@ object ProxyIpTextRewrite {
         val beginIndex = lines.indexOfFirst { it.content.trim() == begin }
         if (beginIndex >= 0) {
             val endIndex = (beginIndex + 1 until lines.size).firstOrNull { lines[it].content.trim() == end } ?: return null
-            return text.substring(0, lines[beginIndex].start) + block + text.substring(lines[endIndex].next)
+            val rangeStart = lines[beginIndex].start
+            val rangeEnd = lines[endIndex].next
+            val replaced = text.substring(rangeStart, rangeEnd)
+            val replacement = appendRangeLineEnding(block, replaced)
+            return text.substring(0, rangeStart) + replacement + text.substring(rangeEnd)
         }
         val hostsIndex = lines.indexOfFirst { rootKey(it.content, "hosts") }
         if (hostsIndex < 0) {
@@ -80,6 +86,13 @@ object ProxyIpTextRewrite {
         val prefix = if (insertAt == hostsLine.start + hostsLine.content.length) nl else ""
         val suffix = if (insertAt < text.length) nl else ""
         return text.substring(0, insertAt) + prefix + block + suffix + text.substring(insertAt)
+    }
+
+    private fun appendRangeLineEnding(block: String, replaced: String): String = when {
+        replaced.endsWith("\r\n") -> block + "\r\n"
+        replaced.endsWith("\n") -> block + "\n"
+        replaced.endsWith("\r") -> block + "\r"
+        else -> block
     }
 
     private fun hostsBlock(
