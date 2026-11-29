@@ -275,6 +275,7 @@ object ProxyIpSourceApplier {
                         targetText, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
                     )
                     if (hosts.duplicate) return Plan(targetText, rule, "检测到重复的 hosts 键，未修改")
+                    if (hosts.badMarkers) return Plan(targetText, rule, "检测到重复或不成对的 IP 来源标记，未修改，请手动清理")
                     if (hosts.unsupported) return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
                     val rewritten = hosts.text
                         ?: return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
