@@ -31,6 +31,7 @@
     <string name="proxy_ip_source_need_nodes">至少选择一个目标节点</string>
     <string name="proxy_ip_source_save">保存规则</string>
     <string name="proxy_ip_source_saved">规则已保存</string>
+    <string name="proxy_ip_source_saved_pending">规则已保存,将在下次订阅更新后应用</string>
     <string name="proxy_ip_source_save_failed">规则保存失败</string>
     <string name="proxy_ip_source_home_result">国家 IP 更新：%1$s</string>
 </resources>
