@@ -254,6 +254,7 @@ object ProxyIpSourceApplier {
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
         var shortage = 0
         var noCandidates = 0
+        val portShortageNotes = ArrayList<String>()
         var missingTargets = 0
         var unknownTargets = 0
         var unreadableTargets = 0
@@ -262,7 +263,10 @@ object ProxyIpSourceApplier {
             ProxyIpSourceRule.Mode.Hosts -> {
                 if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, "hosts 域名为空")
                 val combined = LinkedHashSet<String>()
-                val portReplacements = ArrayList<ProxyIpTextRewrite.Replacement>()
+                val targetPortNodes = if (rule.applyPort) ProxyServerScanner.scan(targetText).nodes.filter {
+                    it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
+                } else emptyList()
+                val targetPortValues = LinkedHashMap<String, String>()
                 selectedCountries.forEach { country ->
                     val previous = rule.lastWrittenIps[country].orEmpty()
                     val selection = if (rule.applyPort) {
@@ -288,27 +292,25 @@ object ProxyIpSourceApplier {
                     }
                     if (rule.applyPort && selection == null) noCandidates++
                     if (rule.applyPort && selection != null) {
-                        shortage += selection.shortage
-                        if (selection.message.isNotEmpty()) noCandidates += 0
+                        if (selection.message.isNotEmpty()) portShortageNotes += selection.message
+                        targetPortNodes.forEach { node ->
+                            if (node.port == null || node.portStart < 0 || node.portEnd <= node.portStart) {
+                                return Plan(targetText, rule, "目标节点 ${node.name} 没有可改写的 port，未修改")
+                            }
+                            val previousPort = targetPortValues.put(node.name, selection.port)
+                            if (previousPort != null && previousPort != selection.port) {
+                                return Plan(targetText, rule, "目标节点 ${node.name} 对应多个来源端口，未修改")
+                            }
+                        }
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
                         nextWritten[country] = chosen
                     }
                     chosen.forEach(combined::add)
-                    if (rule.applyPort && selection != null) {
-                        val targetScan = ProxyServerScanner.scan(targetText)
-                        val matching = targetScan.nodes.filter {
-                            it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
-                        }
-                        matching.forEach { node ->
-                            if (node.port == null || node.portStart < 0 || node.portEnd <= node.portStart) {
-                                return Plan(targetText, rule, "目标节点 ${node.name} 没有可改写的 port，未修改")
-                            }
-                            if (node.port != selection.port) {
-                                portReplacements += ProxyIpTextRewrite.Replacement(node.portStart, node.portEnd, selection.port)
-                            }
-                        }
-                    }
+                }
+                val portReplacements = targetPortNodes.mapNotNull { node ->
+                    val port = targetPortValues[node.name] ?: return@mapNotNull null
+                    if (node.port == port) null else ProxyIpTextRewrite.Replacement(node.portStart, node.portEnd, port)
                 }
                 val portUpdated = ProxyIpTextRewrite.replaceServerValues(targetText, portReplacements)
                     ?: return Plan(targetText, rule, "目标 port 文本位置无效，未修改")
@@ -360,6 +362,7 @@ object ProxyIpSourceApplier {
             if (unreadableTargets > 0) add(unreadableTargets.toString() + " 个目标节点未读取")
             if (noCandidates > 0) add(noCandidates.toString() + " 个国家没有可用新 IP，保留上次值")
             if (shortage > 0) add("IP 数量不足 " + shortage + " 个，未匹配项保留原值")
+            portShortageNotes.forEach(::add)
         }
         val result = if (notes.isEmpty()) "应用完成" else "应用完成；" + notes.joinToString("；")
         return Plan(updatedText, nextRule, result)
