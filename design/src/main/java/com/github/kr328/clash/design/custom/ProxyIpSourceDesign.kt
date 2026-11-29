@@ -2,7 +2,9 @@ package com.github.kr328.clash.design.custom
 
 import android.app.Activity
 import android.graphics.Color
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.widget.CheckBox
@@ -68,6 +70,7 @@ class ProxyIpSourceDesign(
     private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()
     private val selectedNodeCountries = LinkedHashMap<String, String>()
     private var currentRule: ProxyIpSourceRule? = null
+    private var suppressRuleInvalidation = false
     private var mode = ProxyIpSourceRule.Mode.Hosts
     private val selectedCountries = LinkedHashSet<String>()
     private val selectedNodes = LinkedHashSet<String>()
@@ -102,6 +105,13 @@ class ProxyIpSourceDesign(
             requests.trySend(Request.SelectTarget(it))
         } }
         modeButton.setOnClickListener { chooseMode() }
+        domainInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!suppressRuleInvalidation) currentRule = currentRule?.copy(lastResult = "")
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         hostsKeyButton.setOnClickListener {
             ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString()) { key ->
                 domainInput.setText(key)
@@ -147,6 +157,9 @@ class ProxyIpSourceDesign(
     }
 
     fun showSource(profile: Profile, scan: ProxyServerScanner.Result?) {
+        if (source != null && source?.uuid != profile.uuid) {
+            currentRule = currentRule?.copy(lastResult = "")
+        }
         source = profile
         sourceScan = scan
         sourceButton.text = profile.name
@@ -169,16 +182,19 @@ class ProxyIpSourceDesign(
         rule: ProxyIpSourceRule?,
         keys: List<ProxyHostsKeyScanner.Key> = emptyList(),
     ) {
+        val targetChanged = target != null && target?.uuid != profile.uuid
         hostsKeys = keys
         target = profile
         targetScan = scan
-        currentRule = rule
+        currentRule = if (targetChanged) rule?.copy(lastResult = "") else rule
         targetButton.text = profile.name
         if (rule == null) {
             mode = ProxyIpSourceRule.Mode.Hosts
             selectedCountries.clear()
             selectedNodes.clear()
+            suppressRuleInvalidation = true
             domainInput.setText("")
+            suppressRuleInvalidation = false
             countInput.setText("1")
         } else {
             mode = rule.mode
@@ -186,7 +202,9 @@ class ProxyIpSourceDesign(
             selectedCountries.addAll(rule.selectedCountries)
             selectedNodes.clear()
             selectedNodes.addAll(rule.serverNodeNames)
+            suppressRuleInvalidation = true
             domainInput.setText(rule.hostsDomain)
+            suppressRuleInvalidation = false
             countInput.setText(rule.countPerCountry.toString())
         }
         renderMode()
@@ -197,8 +215,8 @@ class ProxyIpSourceDesign(
 
     fun showSaved(rule: ProxyIpSourceRule) {
         currentRule = rule
-        statusText.text = rule.lastResult
-        Toast.makeText(context, R.string.proxy_ip_source_saved, Toast.LENGTH_SHORT).show()
+        statusText.setText(R.string.proxy_ip_source_saved_pending)
+        Toast.makeText(context, R.string.proxy_ip_source_saved_pending, Toast.LENGTH_SHORT).show()
     }
 
     fun showSaveFailed() {
@@ -230,6 +248,7 @@ class ProxyIpSourceDesign(
             .setTitle(R.string.proxy_ip_source_mode_section)
             .setItems(labels) { _, index ->
                 mode = if (index == 0) ProxyIpSourceRule.Mode.Hosts else ProxyIpSourceRule.Mode.Server
+                currentRule = currentRule?.copy(lastResult = "")
                 renderMode()
                 renderNodes()
             }
@@ -342,7 +361,11 @@ class ProxyIpSourceDesign(
         }
         val base = currentRule?.takeIf { it.targetUuid == targetProfile.uuid.toString() }
             ?: ProxyIpSourceRule(sourceProfile.uuid.toString(), targetProfile.uuid.toString(), mode)
+        val changed = base.sourceUuid != sourceProfile.uuid.toString() ||
+            base.targetUuid != targetProfile.uuid.toString() || base.mode != mode ||
+            (mode == ProxyIpSourceRule.Mode.Hosts && base.hostsDomain != domain)
         val rule = base.copy(
+            lastResult = if (changed) "" else base.lastResult,
             sourceUuid = sourceProfile.uuid.toString(),
             targetUuid = targetProfile.uuid.toString(),
             mode = mode,
