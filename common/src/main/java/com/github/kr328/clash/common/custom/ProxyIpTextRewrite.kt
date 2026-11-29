@@ -94,7 +94,9 @@ object ProxyIpTextRewrite {
             entries.forEach { (domain, ips) ->
                 if (domain.isBlank() || ips.isEmpty()) return@forEach
                 append(pad).append(quoteKey(domain)).append(':').append(nl)
-                append(pad).append("  - ").append(ips.joinToString(", ")).append(nl)
+                ips.forEach { ip ->
+                    append(pad).append("  - ").append(ip).append(nl)
+                }
             }
             append("# END CUSTOM_IP_SOURCE:").append(marker)
         }
