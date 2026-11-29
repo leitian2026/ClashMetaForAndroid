@@ -113,6 +113,7 @@ object ProfileProcessor {
         }
         if (replaced && snapshot.type != Profile.Type.File) {
             UpdateGuard.afterUpdateAsync(context, snapshot.uuid) // CUSTOM:
+            ProxyIpSourceApplier.afterUpdateAsync(context, snapshot.uuid) // CUSTOM #180
         }
     }
 

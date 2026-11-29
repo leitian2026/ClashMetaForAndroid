@@ -11,6 +11,7 @@ import com.github.kr328.clash.core.model.TunnelState
 import com.github.kr328.clash.common.custom.CarrierSwitchEnabledStore
 import com.github.kr328.clash.common.custom.UpdateGuardRecord
 import com.github.kr328.clash.common.custom.UpdateGuardStore
+import com.github.kr328.clash.common.custom.ProxyIpSourceStore // CUSTOM #180
 import java.util.UUID
 import com.github.kr328.clash.common.custom.NetworkIdentitySnapshot
 import com.github.kr328.clash.core.custom.IssuesSnapshot
@@ -74,6 +75,8 @@ class MainCustomCards(
         val summary = state as? IssuesDisplayState.Summary ?: return
         val active = summary.snapshot?.items.orEmpty().filter { !it.ignored && !it.resolved }
         val updateGuard = updateGuard()
+        val proxyIpStatus = ProxyIpSourceStore.list(context).maxByOrNull { it.lastAppliedAt }
+            ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }?.lastResult
         val identity = summary.identity
         val networkError = identity?.takeIf { it.hasNetworkError }
         val total = active.size + (if (networkError != null) 1 else 0) + (if (updateGuard != null) 1 else 0)
@@ -89,11 +92,12 @@ class MainCustomCards(
                 (total == 0 && summary.readFailed == null && switchResult.isNotEmpty()) ||
                 onlyMissingSwitchTarget
             )
+        val showProxyIpEntry = proxyIpStatus != null && total == 0 && summary.readFailed == null && !showSwitchEntry
         card.setOnClickListener {
-            val target = if (showSwitchEntry) {
-                "com.github.kr328.clash.custom.CarrierSwitchActivity"
-            } else {
-                "com.github.kr328.clash.custom.ErrorsActivity"
+            val target = when {
+                showProxyIpEntry -> "com.github.kr328.clash.custom.ProxyIpSourceActivity"
+                showSwitchEntry -> "com.github.kr328.clash.custom.CarrierSwitchActivity"
+                else -> "com.github.kr328.clash.custom.ErrorsActivity"
             }
             context.startActivity(Intent().setClassName(context, target))
         }
@@ -107,6 +111,7 @@ class MainCustomCards(
                 ?: context.getString(if (identity == null) R.string.network_identity_pending else R.string.network_identity_unknown)
             card.subtext = buildList {
                 add(location)
+                proxyIpStatus?.let { add(context.getString(R.string.proxy_ip_source_home_result, it)) }
                 if (!automaticEnabled) {
                     add(context.getString(R.string.carrier_switch_home_disabled))
                 } else {
@@ -144,6 +149,7 @@ class MainCustomCards(
                 lines += context.getString(R.string.main_issues_card_more)
             }
             identityLine?.let { lines += it }
+            proxyIpStatus?.let { lines += context.getString(R.string.proxy_ip_source_home_result, it) }
             if (automaticEnabled) identity?.switchNotice?.takeIf { it.isNotEmpty() }?.let { lines += it }
             val subtext = SpannableStringBuilder()
             lines.forEachIndexed { index, line ->

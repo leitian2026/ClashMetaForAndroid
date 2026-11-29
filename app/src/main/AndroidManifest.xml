@@ -162,6 +162,12 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:label="@string/carrier_switch_title" />
+        <!-- CUSTOM #180: subscription country IP application. -->
+        <activity
+            android:name=".custom.ProxyIpSourceActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/proxy_ip_source_title" />
         <!-- CUSTOM (CUSTOM.md #21) -->
         <activity
             android:name=".custom.ErrorsActivity"

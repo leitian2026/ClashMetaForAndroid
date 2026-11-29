@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proxy_ip_source_title">国家 IP 自动应用</string>
+    <string name="proxy_ip_source_note">订阅更新成功后，把选定国家的 IP 应用到指定的本地配置。</string>
+    <string name="proxy_ip_source_source_section">订阅来源</string>
+    <string name="proxy_ip_source_target_section">目标本地配置</string>
+    <string name="proxy_ip_source_choose_source">选择订阅配置</string>
+    <string name="proxy_ip_source_choose_target">选择本地配置</string>
+    <string name="proxy_ip_source_mode_section">应用方式</string>
+    <string name="proxy_ip_source_mode_hosts">写入 hosts</string>
+    <string name="proxy_ip_source_mode_server">替换选定节点的 server</string>
+    <string name="proxy_ip_source_domain">目标 hosts 域名</string>
+    <string name="proxy_ip_source_count_section">每个国家的 IP 数量</string>
+    <string name="proxy_ip_source_count">每国 IP 数量（最少 1）</string>
+    <string name="proxy_ip_source_countries_section">选择国家</string>
+    <string name="proxy_ip_source_nodes_section">选择目标节点</string>
+    <string name="proxy_ip_source_country_count">%1$s · 来源节点 %2$d 个</string>
+    <string name="proxy_ip_source_node_country">%1$s · %2$s</string>
+    <string name="proxy_ip_source_unclassified">未识别（不可勾选）：%1$s</string>
+    <string name="proxy_ip_source_scan_summary">读取节点 %1$d 个；未读取 %2$d 个</string>
+    <string name="proxy_ip_source_scan_failed">无法读取 config.yaml，或文件超过大小限制。</string>
+    <string name="proxy_ip_source_profile_empty">没有符合条件的配置</string>
+    <string name="proxy_ip_source_choose_profiles_first">请先选择来源和目标配置</string>
+    <string name="proxy_ip_source_need_country">至少选择一个国家</string>
+    <string name="proxy_ip_source_need_domain">请输入 hosts 域名</string>
+    <string name="proxy_ip_source_need_nodes">至少选择一个目标节点</string>
+    <string name="proxy_ip_source_save">保存规则</string>
+    <string name="proxy_ip_source_saved">规则已保存</string>
+    <string name="proxy_ip_source_save_failed">规则保存失败</string>
+    <string name="proxy_ip_source_home_result">国家 IP 更新：%1$s</string>
+</resources>
