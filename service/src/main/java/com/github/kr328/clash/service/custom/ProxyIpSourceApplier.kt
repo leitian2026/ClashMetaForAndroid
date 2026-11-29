@@ -241,6 +241,7 @@ object ProxyIpSourceApplier {
     ): Plan {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
+        var nextHostsOriginalEntry = rule.hostsOriginalEntry
         val selectedCountries = rule.selectedCountries.distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
         var shortage = 0
@@ -269,11 +270,14 @@ object ProxyIpSourceApplier {
                     }
                 }
                 if (combined.isEmpty()) targetText
-                else ProxyIpTextRewrite.replaceHostsBlock(
-                    targetText,
-                    rule.targetUuid,
-                    linkedMapOf(rule.hostsDomain to combined.toList()),
-                ) ?: return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
+                else {
+                    val hosts = ProxyIpSourcePlan.hosts(
+                        targetText, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
+                    )
+                    if (hosts.unsupported) return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
+                    nextHostsOriginalEntry = hosts.originalEntry
+                    hosts.text ?: return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
+                }
             }
             ProxyIpSourceRule.Mode.Server -> {
                 val targetScan = ProxyServerScanner.scan(targetText)
@@ -294,6 +298,7 @@ object ProxyIpSourceApplier {
 
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
+            hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,
         )
@@ -328,7 +333,12 @@ object ProxyIpSourceApplier {
         val countryByName = LinkedHashMap(rule.lastNodeCountries)
         countryByName.putAll(candidates.nodeCountries)
         val targetCountries = targets.mapNotNull { node ->
-            val country = ProxyCountryMatcher.match(node.name).countryCode ?: countryByName[node.name]
+            val country = ProxyIpSourcePlan.targetCountry(
+                node.name,
+                rule.serverNodeCountries,
+                ProxyCountryMatcher.match(node.name).countryCode,
+                countryByName,
+            )
             if (country == null) {
                 unknownTargets++
                 null
