@@ -8,7 +8,7 @@
     <string name="proxy_ip_source_choose_target">Choose local profile</string>
     <string name="proxy_ip_source_mode_section">Application mode</string>
     <string name="proxy_ip_source_mode_hosts">Write to hosts</string>
-    <string name="proxy_ip_source_mode_server">Replace selected nodes' server</string>
+    <string name="proxy_ip_source_mode_server">Replace server values of selected nodes</string>
     <string name="proxy_ip_source_domain">Target hosts domain</string>
     <string name="proxy_ip_source_count_section">IPs per country</string>
     <string name="proxy_ip_source_count">Number of IPs per country (minimum 1)</string>
