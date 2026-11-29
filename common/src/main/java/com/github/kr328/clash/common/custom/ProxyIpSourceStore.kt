@@ -33,6 +33,12 @@ object ProxyIpSourceStore {
         runCatching { file(context, targetUuid).delete() }
     }
 
+    fun deleteBySource(context: Context, sourceUuid: UUID) {
+        list(context).filter { it.sourceUuid == sourceUuid.toString() }.forEach { rule ->
+            runCatching { file(context, UUID.fromString(rule.targetUuid)).delete() }
+        }
+    }
+
     fun list(context: Context): List<ProxyIpSourceRule> {
         return context.filesDir.listFiles { item ->
             item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
@@ -49,6 +55,8 @@ object ProxyIpSourceStore {
             item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
         }.orEmpty()
         files.forEach { sourceFile ->
+            val oldTargetUuid = sourceFile.name.removePrefix(PREFIX).removeSuffix(SUFFIX)
+            if (oldTargetUuid !in uuidMap) return@forEach
             val rule = readFile(sourceFile)
             if (rule == null) {
                 sourceFile.delete()

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.custom.CarrierSwitchStore // CUSTOM (CUSTOM.md #169)
+import com.github.kr328.clash.common.custom.ProxyIpSourceStore // CUSTOM #180
 import com.github.kr328.clash.common.custom.UpdateGuardStore // CUSTOM:
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.FetchStatus
@@ -16,6 +17,7 @@ import com.github.kr328.clash.service.custom.ConfigErrorText
 import com.github.kr328.clash.service.custom.ConfigHistory
 import com.github.kr328.clash.service.custom.ConfigUpdateSnapshot // CUSTOM (CUSTOM.md #170)
 import com.github.kr328.clash.service.custom.UpdateGuard // CUSTOM:
+import com.github.kr328.clash.service.custom.ProxyIpSourceApplier // CUSTOM #180
 import com.github.kr328.clash.service.remote.IFetchObserver
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
@@ -160,6 +162,7 @@ object ProfileProcessor {
                 }
                 if (replaced && snapshot.type != Profile.Type.File) {
                     UpdateGuard.afterUpdateAsync(context, snapshot.uuid) // CUSTOM:
+                    ProxyIpSourceApplier.afterUpdateAsync(context, snapshot.uuid) // CUSTOM #180
                 }
             }
         }
