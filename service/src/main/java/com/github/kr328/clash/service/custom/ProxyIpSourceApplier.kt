@@ -380,7 +380,7 @@ object ProxyIpSourceApplier {
     private fun isDomain(value: String): Boolean {
         if (value.length !in 3..253 || value.contains(':') || value.contains('/') || value.contains(' ')) return false
         val labels = value.trimEnd('.').split('.')
-        if (labels.size < 2) return false
+        if (labels.size < 2 || labels.last().all(Char::isDigit)) return false
         return labels.all { label ->
             label.isNotEmpty() && label.length <= 63 && label.first() != '-' && label.last() != '-' &&
                 label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
