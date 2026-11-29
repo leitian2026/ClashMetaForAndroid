@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.custom.ProxyIpSourceDesign
@@ -62,6 +63,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val targets = all.filter { it.imported && !it.pending && it.type == Profile.Type.File }
         val page = ProxyIpSourceDesign(this, sources, targets)
         setContentDesign(page)
+        page.showEnabled(ProxyIpSourceEnabledStore.isEnabled(this))
 
         val recentRule = withContext(Dispatchers.IO) {
             ProxyIpSourceStore.mostRecentlySaved(this@ProxyIpSourceActivity)
@@ -93,6 +95,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                 }
                 page.requests.onReceive { request ->
                     when (request) {
+                        is ProxyIpSourceDesign.Request.SetEnabled -> {
+                            ProxyIpSourceEnabledStore.setEnabled(this@ProxyIpSourceActivity, request.enabled)
+                            page.showEnabled(request.enabled)
+                        }
                         is ProxyIpSourceDesign.Request.SelectSource -> {
                             selectedSource = request.profile
                             page.showSource(request.profile, scan(request.profile))
