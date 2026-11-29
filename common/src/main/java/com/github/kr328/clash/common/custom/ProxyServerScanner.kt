@@ -3,12 +3,12 @@ package com.github.kr328.clash.common.custom
 /** Small single-pass scanner for root proxies: entries; offsets address the original UTF-16 string. */
 object ProxyServerScanner {
     const val MAX_LINE = 4000
-    data class Node(val name: String, val server: String, val serverStart: Int, val serverEnd: Int, val line: Int)
+    data class Node(val name: String, val server: String, val serverStart: Int, val serverEnd: Int, val line: Int, val port: String?, val portStart: Int, val portEnd: Int)
     data class Unreadable(val line: Int, val reason: String)
     data class Result(val nodes: List<Node>, val unreadable: List<Unreadable>, val hasProxiesSection: Boolean)
     private data class Line(val number: Int, val start: Int, val value: String)
     private data class Scalar(val value: String, val start: Int, val end: Int)
-    private data class Block(var line: Int, var indent: Int, var name: String? = null, var server: Scalar? = null, var error: String? = null)
+    private data class Block(var line: Int, var indent: Int, var name: String? = null, var server: Scalar? = null, var port: Scalar? = null, var error: String? = null)
 
     fun scan(text: String): Result {
         val nodes = ArrayList<Node>()
@@ -28,7 +28,7 @@ object ProxyServerScanner {
                 else -> null
             }
             if (reason != null) unreadable += Unreadable(item.line, reason)
-            else nodes += Node(name!!, server!!.value, server.start, server.end, item.line)
+            else nodes += Node(name!!, server!!.value, server.start, server.end, item.line, item.port?.value, item.port?.start ?: -1, item.port?.end ?: -1)
         }
 
         for (line in lines(text)) {
@@ -79,6 +79,7 @@ object ProxyServerScanner {
                         if (field.first == "name") block.name = field.second?.value
                         if (field.first == "server") block.server = field.second
                         if (field.first == "server" && field.second == null) block.error = "empty server"
+                        if (field.first == "port") block.port = field.second
                     }
                 }
                 continue
@@ -97,6 +98,7 @@ object ProxyServerScanner {
                     block.server = field.second
                     if (field.second == null) block.error = "empty server"
                 }
+                "port" -> if (block.port != null) block.error = "duplicate port" else block.port = field.second
             }
         }
         finish()
@@ -168,7 +170,7 @@ object ProxyServerScanner {
         if (q == '"' || q == '\'') {
             if (end - start < 2 || value[end - 1] != q) return null
             val inner = value.substring(start + 1, end - 1)
-            val decoded = if (q == '"') inner.replace("\\\"", "\"").replace("\\\\", "\\") else inner.replace("''", "'")
+            val decoded = if (q == '"') inner.replace("\\"", """).replace("\\\\", "\\") else inner.replace("''", "'")
             return Scalar(decoded, absolute + start + 1, absolute + end - 1)
         }
         if (quote != null) return null
@@ -183,6 +185,7 @@ object ProxyServerScanner {
         if (stripComment(value.substring(close + 1)).isNotBlank()) return null to "trailing flow content is unsupported"
         var name: String? = null
         var server: Scalar? = null
+        var port: Scalar? = null
         var start = 1
         var quote: Char? = null
         var escaped = false
@@ -201,13 +204,14 @@ object ProxyServerScanner {
                     val field = keyValue(value.substring(start, i), absolute + start)
                     if (field?.first == "name") name = field.second?.value
                     if (field?.first == "server") server = field.second
+                    if (field?.first == "port") port = field.second
                     start = i + 1
                 }
             }
         }
         if (name.isNullOrBlank()) return null to "missing name"
         if (server == null) return null to "missing server"
-        return Node(name!!, server!!.value, server!!.start, server!!.end, line) to null
+        return Node(name!!, server!!.value, server!!.start, server!!.end, line, port?.value, port?.start ?: -1, port?.end ?: -1) to null
     }
 
     private fun flowClose(value: String): Int {
