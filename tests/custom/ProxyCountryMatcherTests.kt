@@ -35,6 +35,15 @@ object ProxyCountryMatcherTests {
         val traditionalChinese = ProxyCountryMatcher.match("日本東京節點")
         check(traditionalChinese.countryCode == "JP", "Traditional Chinese/Japanese country name is recognized")
 
+        val russianName = ProxyCountryMatcher.match("Япония Tokyo")
+        check(russianName.countryCode == "JP", "Russian country name is recognized")
+
+        val frenchName = ProxyCountryMatcher.match("Allemagne Frankfurt")
+        check(frenchName.countryCode == "DE", "French country name is recognized")
+
+        val spanishName = ProxyCountryMatcher.match("Japón Tokio")
+        check(spanishName.countryCode == "JP", "Spanish country name is recognized")
+
         val alias = ProxyCountryMatcher.match("USA Premium")
         check(alias.countryCode == "US", "common three-letter country alias is recognized")
 
