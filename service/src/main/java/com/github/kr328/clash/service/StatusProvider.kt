@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.service.custom.ServiceUptimeClock // CUSTOM: changes.md #174
+import com.github.kr328.clash.service.custom.CoreLoadedState // CUSTOM #180
 
 class StatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -69,6 +70,7 @@ class StatusProvider : ContentProvider() {
                 field = value
 
                 ServiceUptimeClock.onRunningChanged(value) // CUSTOM: changes.md #174
+                if (!value) CoreLoadedState.clear() // CUSTOM #180: service stopped; currentProfile semantics unchanged
                 shouldStartClashOnBoot = value
             }
         var shouldStartClashOnBoot: Boolean

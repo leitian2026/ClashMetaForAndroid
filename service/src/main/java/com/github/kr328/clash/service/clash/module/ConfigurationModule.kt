@@ -5,6 +5,7 @@ import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.service.StatusProvider
+import com.github.kr328.clash.service.custom.CoreLoadedState // CUSTOM #180
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.store.ServiceStore
@@ -66,6 +67,7 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
                 SelectionDao().removeSelections(active.uuid, remove)
 
                 StatusProvider.currentProfile = active.name
+                CoreLoadedState.markLoaded() // CUSTOM #180: Clash.load completed successfully
 
                 service.sendProfileLoaded(current)
 

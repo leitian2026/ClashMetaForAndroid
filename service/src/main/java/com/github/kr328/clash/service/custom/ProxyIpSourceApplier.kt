@@ -12,7 +12,7 @@ import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.IpTestReport
 import com.github.kr328.clash.service.ProfileProcessor
-import com.github.kr328.clash.service.StatusProvider
+import com.github.kr328.clash.service.custom.CoreLoadedState
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.Pending
 import com.github.kr328.clash.service.data.PendingDao
@@ -184,7 +184,7 @@ object ProxyIpSourceApplier {
         var skippedDomains = 0
         var failedDomains = 0
         if (domains.isNotEmpty()) {
-            if (!StatusProvider.serviceRunning) {
+            if (!CoreLoadedState.isLoaded) {
                 skippedDomains = domains.size
             } else {
                 try {
@@ -298,7 +298,7 @@ object ProxyIpSourceApplier {
             lastNodeCountries = candidates.nodeCountries,
         )
         val notes = buildList {
-            if (candidates.skippedDomains > 0) add("核心未运行，跳过 " + candidates.skippedDomains + " 个域名节点")
+            if (candidates.skippedDomains > 0) add("核心尚未成功载入配置，跳过 " + candidates.skippedDomains + " 个域名节点")
             if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
             if (candidates.unknownCount > 0) add(candidates.unknownCount.toString() + " 个节点未识别国家")
             if (candidates.mismatchCount > 0) add(candidates.mismatchCount.toString() + " 个旗帜与文字国家不一致（以旗帜为准）")

@@ -17,8 +17,9 @@
 |`core/src/main/java/com/github/kr328/clash/core/model/TunnelState.kt`|#7 #37 #147|低|重加 current* 参数（currentNode / currentIp / currentCountry / currentIps / currentMore）、CurrentI详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`|#1 #12 #55 #151|高|以上游新版为底，按 #1 表格的描述重做 IP 行的高度和绘制，再按 #12 加最后一行"N 分钟前测速"，不要硬合|
 |`design/src/main/res/layout/design_main.xml`|#7 #8 #20 #21 #22 #32 #53 #168 #174|中|详见下方“细节”。|
-|`design/src/main/res/layout/design_proxy.xml`|#169|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；返回栏的 layout_toStartOf 改为指向新图标；底部悬浮测速按钮不变。|
-|`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174|低|重加 3 处 CUSTOM 挂钩（import、call() 分支、serviceRunning setter）|
+|`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
+|`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 的停止分支清除 CoreLoadedState，不改变 currentProfile 语义。|
+|`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|Clash.load 成功且当前配置完成选择器恢复后，更新 currentProfile 并标记 CoreLoadedState；恢复时保留紧邻挂钩。|
 |`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #53 #146 #174|低|重加 customCards、setCustomCards()；#146 setCustomIssues(IssuesDisplayState)；Request 枚举加 OpenCon…|
 |`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#169|低|增加 carrier_switch_view 点击挂钩，通过 setClassName 打开运营商映射设置页；运营商入口、测速入口和更多菜单另有三处长按提示。业务逻辑放在新建的 Car…|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块，不用再改这里）|
@@ -30,7 +31,7 @@
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`|#53|低|复用已有亮灭屏广播，在启动、屏幕状态变化和配置载入后通过 SORT_ISSUES 推送 isInteractive；不新增屏幕监听|
 |`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #169|低|queryTunnelState() 启动 NodeIpNotifier；实现自定义连接查询 / 关闭（#8/#15）、复用 logcat 转发下载进度（#158），并增加 applyCarrierSwitch()（#169）。|
 |`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #169|低|重加 queryCustomConnections(sort: Int, filter: String): String 和 closeCustomConnection(id: Str…|
-|`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169|中|详见下方“细节”。|
+|`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169 #180|中|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/FilesActivity.kt`|#46 #50|低|OpenFile 分支：EditorActivity.canOpen(...) 为真就 startActivity(EditorActivity.intent(..., uuid, "详见旧文档对应编号|
 |`design/src/main/res/layout/adapter_profile.xml`|#47 #53 #55 #179|中|保留 edit、configSize；类型与大小分开，间距 14dp。|
 |`design/src/main/java/com/github/kr328/clash/design/adapter/ProfileAdapter.kt`|#47 #179|低|保留 #47 的 onEditClicked；绑定对应 config.yaml 大小，按 1024 进位及两位小数格式化后赋给 configSize。|
@@ -40,7 +41,7 @@
 |`core/src/main/golang/go.mod`|#79 #80|中|以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/t…|
 |`app/src/main/java/com/github/kr328/clash/MainApplication.kt`|#16 #21|低|onCreate() 里 extractGeoFiles() 后重加一行 GeoFileKeeper.restoreAfterUpdate(this)（#16），在 onCreate(详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/AppSettingsDesign.kt`|#17 #176|低|保留 `customBackup()` 挂钩；在“显示流量”下增加独立“显示 IP”开关，运行中禁用。|
-|`service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`|#27 #28 #56 #169 #170 #173|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`|#27 #28 #56 #169 #170 #173 #180|低|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/LogsActivity.kt`|#31|低|setContentDesign(design) 后加一行 LogLevelControl.attach(this, design)；加一个 import|
 |`design/src/main/res/layout/design_logs.xml`|#31|低|在 delete_view（三横线）左边加 log_level_view（ 起是显示当前级别文字的 TextView，原来是图标 ImageView）；标题栏的 layout_toSt详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/OverrideSettingsDesign.kt`|#31|低|删掉"日志级别"那一个 selectableList（换成一行 CUSTOM 注释）；入口搬到日志页|
@@ -68,6 +69,8 @@
 增加 carrier_switch_view 点击挂钩，通过 setClassName 打开运营商映射设置页；运营商入口、测速入口和更多菜单另有三处长按提示。业务逻辑放在新建的 CarrierSwitchActivity / CarrierSwitchDesign / 服务侧 CarrierSwitch。
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`
 重加 fetch() 里的 setCustomCards(...)、customNodeIpEvents() 和 select 里的 customNodeIp.onReceive 分支；OpenConnections 分支（#8）、OpenMux 分支和 import（#20）、OpenErrors 分支和 import（#21）、OpenConfigCheck 分支和 import（#22）；#35 流量定时器那一支的条件由 clashRunning 改成 clashRunning && activityStarted
+### `service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`
+在 StatusProvider.currentProfile 成功更新后标记 CoreLoadedState 已载入（#180）；恢复时一并保留该行挂钩。
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`
 复用已有亮灭屏广播，在启动、屏幕状态变化和配置载入后通过 SORT_ISSUES 推送 isInteractive；不新增屏幕监听
 ### `service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`
@@ -75,13 +78,13 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`
 重加 queryCustomConnections(sort: Int, filter: String): String 和 closeCustomConnection(id: String): Boolean；#158 增加带 ILogObserver 参数的下载进度请求，复用既有 logcat 事件接口；#169 增加设置保存后应用当前缓存映射的远程方法。
 ### `app/src/main/AndroidManifest.xml`
-在 LogsActivity 前登记 .custom.ConnectionsActivity、BackupActivity（必须带 BackupTranslucentTheme）、MuxActivity、ErrorsActivity、ConfigCheckActivity、SavedIpActivity（label=saved_ip_title）、EditorActivity（configChanges 含 orientation|screenSize|...）和 CarrierSwitchActivity
+在 LogsActivity 前登记 .custom.ConnectionsActivity、BackupActivity（必须带 BackupTranslucentTheme）、MuxActivity、ErrorsActivity、ConfigCheckActivity、SavedIpActivity（label=saved_ip_title）、EditorActivity（configChanges 含 orientation|screenSize|...）、CarrierSwitchActivity 和 ProxyIpSourceActivity（#180）
 ### `design/src/main/res/layout/adapter_profile.xml`
 以上游新版为底：<data> 里加变量 edit；时间 TextView（elapsed_view）layout_marginEnd 改 20dp、layout_toStartOf 改成 @id/edit_view；在它和那条 2dp 竖线之间加 FrameLayout（@+id/edit_view，铅笔图标 ic_baseline_edit，onClick="@{edit}"）
 ### `core/src/main/golang/go.mod`
 以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls 和 golang.org/x/sys 从间接依赖提升到直接 require；保持已核对的版本（http v0.1.8、项目锁定的 quic-go、tls v0.1.9、x/sys v0.30.0），不擅自升级。若上游更新这些依赖，先重新核对 http3 API 和模块版本，再同步调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
-apply()：fetchProfile() 异常用 ConfigErrorText.explain 包装（#27）；File 配置替换前调用 ConfigHistory.keep()（#28/#56）。delete() 清理 ConfigHistory、ConfigUpdateSnapshot，并调用 CarrierSwitchStore.delete() 清理同 UUID 映射（#169）；保留对应 import。
+apply()：fetchProfile() 异常用 ConfigErrorText.explain 包装（#27）；File 配置替换前调用 ConfigHistory.keep()（#28/#56）。delete() 清理 ConfigHistory、ConfigUpdateSnapshot，并调用 CarrierSwitchStore.delete() 清理同 UUID 映射（#169），以及 ProxyIpSourceStore 清理目标规则和来源订阅规则（#180）；订阅成功替换后在 profileLock 外异步调用 ProxyIpSourceApplier（#180）。
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
 ### `design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`
