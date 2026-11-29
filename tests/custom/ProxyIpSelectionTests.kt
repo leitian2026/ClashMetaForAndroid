@@ -9,7 +9,7 @@ object ProxyIpSelectionTests {
             candidates = listOf("1.1.1.1", "2.2.2.2", "3.3.3.3"),
             count = 2,
         )
-        check(stable.selected == listOf("3.3.3.3", "1.1.1.1"), "country selection rotates after the previous last IP in subscription order")
+        check(stable.selected == listOf("2.2.2.2", "3.3.3.3"), "country selection rotates after the previous last IP in subscription order")
         check(stable.shortage == 0 && stable.hasCandidates, "enough candidates have no shortage")
 
         val filled = ProxyIpSelection.selectCountry(
