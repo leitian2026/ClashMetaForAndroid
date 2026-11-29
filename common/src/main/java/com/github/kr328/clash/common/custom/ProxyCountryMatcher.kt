@@ -48,7 +48,17 @@ object ProxyCountryMatcher {
     }
 
     private fun textCountryCode(value: String): String? {
-        for (match in textCode.findAll(value)) {
+        val searchable = buildString {
+            var offset = 0
+            while (offset < value.length) {
+                val codePoint = value.codePointAt(offset)
+                if (Character.getType(codePoint) != Character.FORMAT.toInt()) {
+                    appendCodePoint(codePoint)
+                }
+                offset += Character.charCount(codePoint)
+            }
+        }
+        for (match in textCode.findAll(searchable)) {
             val code = normalize(match.groupValues[1]) ?: continue
             return code
         }
