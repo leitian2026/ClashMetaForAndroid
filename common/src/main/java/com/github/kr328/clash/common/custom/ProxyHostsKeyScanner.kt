@@ -65,6 +65,10 @@ object ProxyHostsKeyScanner {
             var endIndex = index + 1
             while (endIndex < lines.size) {
                 val next = lines[endIndex].text
+                val marker = next.trim()
+                if (marker.startsWith("# BEGIN CUSTOM_IP_SOURCE:") ||
+                    marker.startsWith("# END CUSTOM_IP_SOURCE:")
+                ) break
                 if (next.isNotBlank() && !next.trimStart().startsWith("#")) {
                     val nextIndent = indentation(next)
                     if (nextIndent < indent ||
