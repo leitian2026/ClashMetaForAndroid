@@ -42,6 +42,17 @@ object ProxyIpTextRewriteTests {
         check(takeover != null, "existing hosts key can be taken over")
         check(takeover!!.originalEntry.contains("9.9.9.9"), "takeover stores the original entry")
         check(takeover.text.contains("# BEGIN CUSTOM_IP_SOURCE:rule-4"), "takeover marks the managed block")
+        val restored = ProxyIpTextRewrite.restoreHostsBlock(
+            takeover.text, "rule-4", takeover.originalEntry,
+        )
+        check(restored == takeoverText, "managed takeover block restores the original entry in place")
+
+        val insertedForRestore = ProxyIpTextRewrite.replaceHostsBlock(
+            takeoverText, "rule-5", linkedMapOf("new.example" to listOf("5.5.5.5")),
+        )
+        val removed = ProxyIpTextRewrite.restoreHostsBlock(insertedForRestore!!, "rule-5", "")
+        check(removed != null && !removed.contains("CUSTOM_IP_SOURCE:rule-5"), "inserted managed block is deleted")
+        check(!removed!!.contains("new.example"), "deleting inserted block removes its managed key")
 
     }
 }
