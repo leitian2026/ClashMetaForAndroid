@@ -1,5 +1,10 @@
 package com.github.kr328.clash.custom
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -17,6 +22,40 @@ import kotlinx.coroutines.withContext
 
 /** CUSTOM #180: configure one subscription source for one local file profile. */
 class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
+    private var selectedSource: Profile? = null
+    private var sourceUpdatedAt: Long = 0L
+
+    private val timeTickReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_TIME_TICK) {
+                design?.showSourceUpdatedAt(sourceUpdatedAt)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            timeTickReceiver,
+            IntentFilter(Intent.ACTION_TIME_TICK),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        refreshSourceUpdatedAt()
+    }
+
+    override fun onStop() {
+        runCatching { unregisterReceiver(timeTickReceiver) }
+        super.onStop()
+    }
+
+    private fun refreshSourceUpdatedAt() {
+        val profile = selectedSource ?: return
+        val config = importedDir.resolve(profile.uuid.toString()).resolve("config.yaml")
+        sourceUpdatedAt = config.takeIf { it.isFile }?.lastModified() ?: 0L
+        design?.showSourceUpdatedAt(sourceUpdatedAt)
+    }
+
     override suspend fun main() {
         val all = withProfile { queryAll() }
         val sources = all.filter { it.imported && !it.pending && it.type != Profile.Type.File }
@@ -34,7 +73,9 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             targets.firstOrNull { it.uuid.toString() == saved.targetUuid }
         }
         if (recentRule != null && recentSource != null && recentTarget != null) {
+            selectedSource = recentSource
             page.showSource(recentSource, scan(recentSource))
+            refreshSourceUpdatedAt()
             val target = scanTarget(recentTarget)
             page.showTarget(
                 recentTarget, target?.first, recentRule, target?.second?.keys.orEmpty(),
@@ -44,12 +85,18 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         while (isActive) {
             select<Unit> {
                 events.onReceive {
-                    if (it == Event.ServiceRecreated) finish()
+                    when (it) {
+                        Event.ServiceRecreated -> finish()
+                        Event.ProfileUpdateCompleted -> refreshSourceUpdatedAt()
+                        else -> Unit
+                    }
                 }
                 page.requests.onReceive { request ->
                     when (request) {
                         is ProxyIpSourceDesign.Request.SelectSource -> {
+                            selectedSource = request.profile
                             page.showSource(request.profile, scan(request.profile))
+                            refreshSourceUpdatedAt()
                         }
                         is ProxyIpSourceDesign.Request.SelectTarget -> {
                             val rule = withContext(Dispatchers.IO) {
