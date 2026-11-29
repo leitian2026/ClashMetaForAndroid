@@ -27,11 +27,11 @@ object ProxyIpTextRewrite {
         key: ProxyHostsKeyScanner.Key,
         entries: Map<String, List<String>>,
     ): HostsTakeover? {
-        if (marker.isBlank() || marker.any { it == '\\n' || it == '\\r' } || !key.supported || key.managed) return null
+        if (marker.isBlank() || marker.any { it == '\n' || it == '\r' } || !key.supported || key.managed) return null
         val current = ProxyHostsKeyScanner.scan(text).keys.firstOrNull {
             it.name == key.name && it.start == key.start && it.end == key.end && it.supported && !it.managed
         } ?: return null
-        val nl = if ("\\r\\n" in text) "\\r\\n" else "\\n"
+        val nl = if ("\r\n" in text) "\r\n" else "\n"
         val block = hostsBlock(marker, entries, nl, current.indent)
         val updated = text.substring(0, current.start) + block + text.substring(current.end)
         return HostsTakeover(updated, current.originalEntry)
@@ -43,8 +43,8 @@ object ProxyIpTextRewrite {
         entries: Map<String, List<String>>,
         indent: Int,
     ): String? {
-        if (marker.isBlank() || marker.any { it == '\\n' || it == '\\r' }) return null
-        val nl = if ("\\r\\n" in text) "\\r\\n" else "\\n"
+        if (marker.isBlank() || marker.any { it == '\n' || it == '\r' }) return null
+        val nl = if ("\r\n" in text) "\r\n" else "\n"
         val begin = "# BEGIN CUSTOM_IP_SOURCE:$marker"
         val end = "# END CUSTOM_IP_SOURCE:$marker"
         val block = hostsBlock(marker, entries, nl, indent)
@@ -56,7 +56,7 @@ object ProxyIpTextRewrite {
         }
         val hostsIndex = lines.indexOfFirst { rootKey(it.content, "hosts") }
         if (hostsIndex < 0) {
-            val prefix = if (text.isEmpty() || text.endsWith("\\n") || text.endsWith("\\r")) "" else nl
+            val prefix = if (text.isEmpty() || text.endsWith("\n") || text.endsWith("\r")) "" else nl
             return text + prefix + "hosts:" + nl + block + nl
         }
         val hostsLine = lines[hostsIndex]
