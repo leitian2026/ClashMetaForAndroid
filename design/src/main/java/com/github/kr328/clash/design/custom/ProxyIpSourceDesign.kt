@@ -46,7 +46,8 @@ class ProxyIpSourceDesign(
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         setSingleLine(true)
     }
-    private val hostsKeyButton = actionButton(R.string.proxy_ip_source_choose_hosts_key)\n    private val countInput = EditText(context).apply {
+    private val hostsKeyButton = actionButton(R.string.proxy_ip_source_choose_hosts_key)
+    private val countInput = EditText(context).apply {
         hint = context.getString(R.string.proxy_ip_source_count)
         inputType = InputType.TYPE_CLASS_NUMBER
         setSingleLine(true)
@@ -63,7 +64,9 @@ class ProxyIpSourceDesign(
     private var source: Profile? = null
     private var target: Profile? = null
     private var sourceScan: ProxyServerScanner.Result? = null
-    private var targetScan: ProxyServerScanner.Result? = null\n    private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()\n    private val selectedNodeCountries = LinkedHashMap<String, String>()
+    private var targetScan: ProxyServerScanner.Result? = null
+    private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()
+    private val selectedNodeCountries = LinkedHashMap<String, String>()
     private var currentRule: ProxyIpSourceRule? = null
     private var mode = ProxyIpSourceRule.Mode.Hosts
     private val selectedCountries = LinkedHashSet<String>()
@@ -98,7 +101,17 @@ class ProxyIpSourceDesign(
         targetButton.setOnClickListener { chooseProfile(targets, R.string.proxy_ip_source_choose_target) {
             requests.trySend(Request.SelectTarget(it))
         } }
-        modeButton.setOnClickListener { chooseMode() }\n        hostsKeyButton.setOnClickListener {\n            ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString()) { key ->\n                domainInput.setText(key)\n                hostsKeyButton.text = key\n            }\n        }\n        domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->\n            domainInput.setText(key)\n            hostsKeyButton.text = key\n        } }
+        modeButton.setOnClickListener { chooseMode() }
+        hostsKeyButton.setOnClickListener {
+            ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString()) { key ->
+                domainInput.setText(key)
+                hostsKeyButton.text = key
+            }
+        }
+        domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->
+            domainInput.setText(key)
+            hostsKeyButton.text = key
+        } }
 
         val scroll = ScrollView(context)
         scroll.addView(body)
@@ -113,7 +126,8 @@ class ProxyIpSourceDesign(
         body.addView(targetButton, fullWidth())
         body.addView(section(R.string.proxy_ip_source_mode_section))
         body.addView(modeButton, fullWidth())
-        body.addView(hostsKeyButton, fullWidth())\n        body.addView(domainInput, fullWidth())
+        body.addView(hostsKeyButton, fullWidth())
+        body.addView(domainInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_count_section))
         body.addView(countInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_countries_section))
@@ -149,7 +163,13 @@ class ProxyIpSourceDesign(
         }
     }
 
-    fun showTarget(\n        profile: Profile,\n        scan: ProxyServerScanner.Result?,\n        rule: ProxyIpSourceRule?,\n        keys: List<ProxyHostsKeyScanner.Key> = emptyList(),\n    ) {\n        hostsKeys = keys
+    fun showTarget(
+        profile: Profile,
+        scan: ProxyServerScanner.Result?,
+        rule: ProxyIpSourceRule?,
+        keys: List<ProxyHostsKeyScanner.Key> = emptyList(),
+    ) {
+        hostsKeys = keys
         target = profile
         targetScan = scan
         currentRule = rule
@@ -222,7 +242,8 @@ class ProxyIpSourceDesign(
             if (mode == ProxyIpSourceRule.Mode.Hosts) R.string.proxy_ip_source_mode_hosts
             else R.string.proxy_ip_source_mode_server,
         )
-        hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE\n        domainInput.visibility = View.GONE
+        hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
+        domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server) View.VISIBLE else View.GONE
     }
@@ -328,7 +349,8 @@ class ProxyIpSourceDesign(
             selectedCountries = selectedCountries.toList(),
             countPerCountry = countInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1,
             hostsDomain = if (mode == ProxyIpSourceRule.Mode.Hosts) domain else "",
-            serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),\n            serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
+            serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
+            serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
         )
         requests.trySend(Request.Save(rule))
     }
