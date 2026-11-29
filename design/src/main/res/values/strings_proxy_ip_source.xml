@@ -3,6 +3,8 @@
     <string name="proxy_ip_source_title">Country IP application</string>
     <string name="proxy_ip_source_note">After a subscription updates successfully, selected country IPs are applied to the chosen local profile.</string>
     <string name="proxy_ip_source_source_section">Subscription source</string>
+    <string name="proxy_ip_source_last_success_age">Last successful update: %1$d hours %2$d minutes ago</string>
+    <string name="proxy_ip_source_last_success_never">Last successful update: not available</string>
     <string name="proxy_ip_source_target_section">Local target profile</string>
     <string name="proxy_ip_source_choose_source">Choose subscription</string>
     <string name="proxy_ip_source_choose_target">Choose local profile</string>
