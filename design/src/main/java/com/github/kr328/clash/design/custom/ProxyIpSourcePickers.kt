@@ -1,0 +1,68 @@
+package com.github.kr328.clash.design.custom
+
+import android.content.Context
+import android.text.InputType
+import android.widget.EditText
+import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
+import com.github.kr328.clash.design.R
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+
+/** Small dialogs used by the country IP source editor. */
+internal object ProxyIpSourcePickers {
+    fun chooseHostsKey(
+        context: Context,
+        keys: List<ProxyHostsKeyScanner.Key>,
+        selected: String,
+        onSelected: (String) -> Unit,
+    ) {
+        val choices = keys.filter { it.supported }.map { it.name }.distinct()
+        val labels = choices.map { key ->
+            if (key == selected) "$key ✓" else key
+        } + context.getString(R.string.proxy_ip_source_manual_input)
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_choose_hosts_key)
+            .setItems(labels.toTypedArray()) { _, index ->
+                if (index < choices.size) onSelected(choices[index])
+                else enterHostsKey(context, selected, onSelected)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    fun enterHostsKey(context: Context, current: String, onSelected: (String) -> Unit) {
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            setText(current)
+            setSelection(text.length)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_manual_hosts_key)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onSelected)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    fun chooseCountry(context: Context, current: String?, onSelected: (String) -> Unit) {
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+            hint = "US"
+            setText(current.orEmpty())
+            setSelection(text.length)
+        }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_select_country)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                input.text.toString().trim().uppercase().takeIf {
+                    it.length == 2 && it.all(Char::isLetter)
+                }?.let(onSelected)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+}
