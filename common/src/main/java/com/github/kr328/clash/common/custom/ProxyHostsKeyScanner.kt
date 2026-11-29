@@ -65,20 +65,30 @@ object ProxyHostsKeyScanner {
             var endIndex = index + 1
             while (endIndex < lines.size) {
                 val next = lines[endIndex].text
-                if (next.isNotBlank() && !next.trimStart().startsWith("#") &&
-                    indentation(next) <= indent
-                ) break
+                if (next.isNotBlank() && !next.trimStart().startsWith("#")) {
+                    val nextIndent = indentation(next)
+                    if (nextIndent < indent ||
+                        (nextIndent == indent && parseKey(next.trimStart()) != null) ||
+                        (nextIndent == indent && !next.trimStart().startsWith("-"))
+                    ) break
+                }
                 endIndex++
             }
-            val entryEnd = lines.getOrNull(endIndex - 1)?.next ?: line.next
+            val lastContentIndex = (index until endIndex).lastOrNull { candidate ->
+                val value = lines[candidate].text
+                value.isNotBlank() && !value.trimStart().startsWith("#")
+            } ?: index
+            val entryEnd = lines[lastContentIndex].next
             val original = text.substring(line.start, entryEnd)
             val value = parsed.second
-            val unsupported = value.startsWith("{") || value.startsWith("[") ||
+            val inlineList = value.startsWith("[") && isSupportedInlineList(value)
+            val unsupported = value.startsWith("{") ||
+                (value.startsWith("[") && !inlineList) ||
                 containsAnchorOrAlias(original) || parsed.first.isBlank()
             keys += Key(
                 name = unquoteKey(parsed.first),
                 startLine = line.number,
-                endLine = lines[endIndex - 1].number,
+                endLine = lines[lastContentIndex].number,
                 start = line.start,
                 end = entryEnd,
                 indent = indent,
@@ -117,6 +127,12 @@ object ProxyHostsKeyScanner {
 
     private fun containsAnchorOrAlias(value: String): Boolean =
         Regex("(^|\\s)[&*][A-Za-z0-9_-]+").containsMatchIn(value)
+
+    private fun isSupportedInlineList(value: String): Boolean =
+        value.endsWith("]") &&
+            value.count { it == '[' } == 1 &&
+            value.count { it == ']' } == 1 &&
+            !containsAnchorOrAlias(value)
 
     private fun parseKey(value: String): Pair<String, String>? {
         var quote: Char? = null
