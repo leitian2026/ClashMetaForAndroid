@@ -45,6 +45,15 @@ object ProxyIpSourceStore {
         }.orEmpty().mapNotNull(::readFile)
     }
 
+    /** Returns the valid saved rule whose backing file was modified most recently. */
+    fun mostRecentlySaved(context: Context): ProxyIpSourceRule? =
+        context.filesDir.listFiles { item ->
+            item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
+        }.orEmpty()
+            .mapNotNull { item -> readFile(item)?.let { item to it } }
+            .maxByOrNull { it.first.lastModified() }
+            ?.second
+
     /**
      * Rewrites both profile UUIDs after backup restoration. Rules with a missing source or target
      * are discarded rather than left pointing at unrelated profiles.
