@@ -1,0 +1,93 @@
+package com.github.kr328.clash.design.custom.editor
+
+import com.github.kr328.clash.service.custom.ProxyIpPortPlan
+
+object ProxyIpPortPlanTests {
+    fun run() {
+        val allSame = ProxyIpPortPlan.select(
+            previous = listOf("A", "B"),
+            candidates = listOf("A", "B", "C"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")),
+            count = 2,
+        ).result!!
+        check(allSame.selected == listOf("C", "A"), "uniform source ports preserve normal country rotation")
+        check(allSame.shortage == 0, "uniform source ports have no shortage")
+
+        val filtered = ProxyIpPortPlan.select(
+            previous = listOf("A", "B", "C"),
+            candidates = listOf("A", "B", "C", "D"),
+            sourcePorts = mapOf(
+                "A" to setOf("443"), "B" to setOf("443"),
+                "C" to setOf("2980"), "D" to setOf("443"),
+            ),
+            count = 2,
+        ).result!!
+        check(filtered.port == "443" && filtered.selected == listOf("D", "A"), "first rotated IP fixes port and selection rotates only within that port")
+
+        val firstChoosesOtherPort = ProxyIpPortPlan.select(
+            previous = listOf("A", "B"),
+            candidates = listOf("A", "B", "C", "D"),
+            sourcePorts = mapOf(
+                "A" to setOf("443"), "B" to setOf("2980"),
+                "C" to setOf("2980"), "D" to setOf("443"),
+            ),
+            count = 2,
+        ).result!!
+        check(firstChoosesOtherPort.port == "2980" && firstChoosesOtherPort.selected == listOf("B", "C"), "first IP determines port before filtering")
+
+        val shortage = ProxyIpPortPlan.select(
+            previous = emptyList(),
+            candidates = listOf("A", "B", "C"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("2980")),
+            count = 3,
+        ).result!!
+        check(shortage.selected == listOf("A", "B") && shortage.shortage == 1, "same-port shortage writes every matching candidate")
+        check(shortage.message == "同端口候选不足，本次写入 2 个（端口 443）", "same-port shortage has explicit message")
+
+        val unknownOther = ProxyIpPortPlan.select(
+            previous = emptyList(),
+            candidates = listOf("A", "B"),
+            sourcePorts = mapOf("A" to setOf("443")),
+            count = 2,
+        ).result!!
+        check(unknownOther.selected == listOf("A"), "other candidates with unreadable ports are excluded without rejecting")
+
+        val unknownFirst = ProxyIpPortPlan.select(
+            previous = emptyList(),
+            candidates = listOf("A", "B"),
+            sourcePorts = mapOf("B" to setOf("443")),
+            count = 1,
+        )
+        check(unknownFirst.result == null && unknownFirst.error == "IP A 的来源端口无法确定，未修改", "first IP with unreadable port rejects the operation")
+
+        val conflictingFirst = ProxyIpPortPlan.select(
+            previous = emptyList(),
+            candidates = listOf("A", "B"),
+            sourcePorts = mapOf("A" to setOf("443", "2980"), "B" to setOf("443")),
+            count = 1,
+        )
+        check(conflictingFirst.result == null && conflictingFirst.error?.contains("A") == true, "first IP with conflicting source ports rejects the operation")
+
+        val conflictingOther = ProxyIpPortPlan.select(
+            previous = emptyList(),
+            candidates = listOf("A", "B", "C"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443", "2980"), "C" to setOf("443")),
+            count = 3,
+        ).result!!
+        check(conflictingOther.selected == listOf("A", "C"), "other IPs with conflicting ports are excluded")
+
+        val rotateBack = ProxyIpPortPlan.select(
+            previous = listOf("A", "B"),
+            candidates = listOf("A", "B", "C", "D"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("2980"), "C" to setOf("443"), "D" to setOf("2980")),
+            count = 1,
+        ).result!!
+        val nextRound = ProxyIpPortPlan.select(
+            previous = rotateBack.selected,
+            candidates = listOf("A", "B", "C", "D"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("2980"), "C" to setOf("443"), "D" to setOf("2980")),
+            count = 1,
+        ).result!!
+        check(rotateBack.port == "2980" && nextRound.port == "443", "rotation follows the last written IP across port groups")
+    }
+}
