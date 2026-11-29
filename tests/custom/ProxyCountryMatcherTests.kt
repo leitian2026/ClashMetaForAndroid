@@ -20,6 +20,26 @@ object ProxyCountryMatcherTests {
         val invisibleKorea = ProxyCountryMatcher.match("[Vless] K\u2060R TG:@MiaChatChannel")
         check(invisibleKorea.countryCode == "KR", "word joiner inside country code is ignored")
 
+        val fullWidth = ProxyCountryMatcher.match("[节点] ＪＰ 东京")
+        check(fullWidth.countryCode == "JP", "full-width ISO country code is normalized")
+
+        val alpha3 = ProxyCountryMatcher.match("VLESS-JPN-Tokyo")
+        check(alpha3.countryCode == "JP", "ISO alpha-3 country code is recognized")
+
+        val englishName = ProxyCountryMatcher.match("VLESS United States Los Angeles")
+        check(englishName.countryCode == "US", "English country name is recognized")
+
+        val simplifiedChinese = ProxyCountryMatcher.match("美国中转节点")
+        check(simplifiedChinese.countryCode == "US", "Simplified Chinese country name is recognized")
+
+        val traditionalChinese = ProxyCountryMatcher.match("日本東京節點")
+        check(traditionalChinese.countryCode == "JP", "Traditional Chinese/Japanese country name is recognized")
+
+        val alias = ProxyCountryMatcher.match("USA Premium")
+        check(alias.countryCode == "US", "common three-letter country alias is recognized")
+
+        check(ProxyCountryMatcher.match("TG:@MiaChatChannel").countryCode == null, "Telegram TG label is not treated as Togo")
+
         val uk = ProxyCountryMatcher.match("[Vless] UK London")
         check(uk.countryCode == "GB", "UK alias normalizes to GB")
 
