@@ -10,10 +10,18 @@ object ProxyServerScannerTests {
         check(flow.nodes.size == 1, "single-line flow proxy is scanned")
         check(flow.nodes.single().name == "[Vless] JP TG:@MiaChatChannel", "flow name keeps quoted spaces")
         check(flow.nodes.single().server == "18.182.63.120", "flow server scalar is read")
+        check(flow.nodes.single().port == null && flow.nodes.single().portStart == -1, "missing flow port is nullable with unavailable offsets")
+        val flowPort = ProxyServerScanner.scan("proxies:\n  - {name: flow-port, server: 192.0.2.1, port: \"443\"}\n").nodes.single()
+        check(flowPort.port == "443" && flowPort.portStart >= 0 && flowPort.portEnd > flowPort.portStart, "quoted flow port and offsets are read")
 
         val block = ProxyServerScanner.scan("proxies:\n  - name: \"东京 01\"\n    type: vless\n    server: 1.2.3.4\n")
         check(block.nodes.singleOrNull()?.name == "东京 01", "block proxy name is read")
         check(block.nodes.singleOrNull()?.server == "1.2.3.4", "block proxy server is read")
+        check(block.nodes.single().port == null, "block proxy missing port remains null")
+        val portBeforeServer = ProxyServerScanner.scan("proxies:\n  - name: port-before\n    port: 2980\n    server: example.org\n").nodes.single()
+        check(portBeforeServer.port == "2980" && portBeforeServer.portStart >= 0, "block port before server is scanned")
+        val portAfterServer = ProxyServerScanner.scan("proxies:\n  - name: port-after\n    server: example.org\n    port: 443 # comment\n").nodes.single()
+        check(portAfterServer.port == "443" && portAfterServer.portEnd > portAfterServer.portStart, "block port after server is scanned with comments")
 
         val quoted = ProxyServerScanner.scan("proxies:\n  - name: quoted\n    server: \"example.com\"\n")
         check(quoted.nodes.singleOrNull()?.server == "example.com", "quoted server value is unwrapped")
