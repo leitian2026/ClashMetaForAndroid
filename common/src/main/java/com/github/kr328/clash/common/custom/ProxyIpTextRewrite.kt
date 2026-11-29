@@ -45,13 +45,9 @@ object ProxyIpTextRewrite {
         val hostsLine = lines[hostsIndex]
         val inline = hostsLine.content.substringAfter("hosts:", "").trim()
         if (inline.isNotEmpty() && !inline.startsWith("#")) return null
-        val sectionEnd = (hostsIndex + 1 until lines.size).firstOrNull {
-            val line = lines[it].content
-            line.isNotBlank() && !line.trimStart().startsWith("#") && line.firstOrNull()?.let { c -> c != ' ' && c != '\t' } == true
-        } ?: lines.size
-        val insertAt = if (sectionEnd < lines.size) lines[sectionEnd].start else text.length
-        val prefix = if (insertAt > 0 && text[insertAt - 1] != '\n' && text[insertAt - 1] != '\r') nl else ""
-        val suffix = if (insertAt < text.length) nl else if (text.endsWith("\n") || text.endsWith("\r")) "" else nl
+        val insertAt = hostsLine.next
+        val prefix = if (insertAt == hostsLine.start + hostsLine.content.length) nl else ""
+        val suffix = if (insertAt < text.length) nl else ""
         return text.substring(0, insertAt) + prefix + block + suffix + text.substring(insertAt)
     }
 

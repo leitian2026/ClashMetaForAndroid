@@ -12,6 +12,10 @@ object ProxyIpTextRewriteTests {
         check(inserted!!.contains("hosts:\n# BEGIN CUSTOM_IP_SOURCE:rule-1"), "managed block stays in hosts section")
         check(inserted.contains("new.example:"), "managed block includes target host")
         check(inserted.contains("old.example: 1.1.1.1"), "unmanaged hosts content is retained")
+        check(
+            inserted.indexOf("# END CUSTOM_IP_SOURCE:rule-1") < inserted.indexOf("old.example:"),
+            "managed block is inserted before existing hosts entries",
+        )
         check(inserted.contains("rules:\n"), "following top-level section is retained")
 
         val replaced = ProxyIpTextRewrite.replaceHostsBlock(
