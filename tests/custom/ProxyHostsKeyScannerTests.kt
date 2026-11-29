@@ -16,5 +16,13 @@ object ProxyHostsKeyScannerTests {
         )
         check(managed.keys.single().managed, "managed hosts entries are identified")
         check(ProxyHostsKeyScanner.scan("---\nhosts:\n  a.example: 1.1.1.1\n").let { !it.supported }, "multi-document YAML is rejected")
+        val duplicates = ProxyHostsKeyScanner.scan(
+            "hosts:\n  duplicate.example: 1.1.1.1\n  duplicate.example: *shared\n",
+        )
+        check(duplicates.keys.any { !it.supported }, "unsupported-format hosts keys remain visible")
+        check(
+            ProxyHostsKeyScanner.duplicateKeyNames(duplicates) == setOf("duplicate.example"),
+            "duplicate detection includes unsupported-format keys",
+        )
     }
 }
