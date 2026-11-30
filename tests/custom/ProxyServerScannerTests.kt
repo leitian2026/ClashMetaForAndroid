@@ -15,17 +15,17 @@ object ProxyServerScannerTests {
         check(flowPort.port == "443" && flowPort.portStart >= 0 && flowPort.portEnd > flowPort.portStart, "quoted flow port and offsets are read")
 
         val inheritedFlow = ProxyServerScanner.scan(
-            "proxies:\\n  - { <<: *p, name: 联通ipv4, server: 联通ipv4, ip-version: ipv4 }\\n",
+            "proxies:\n  - { <<: *p, name: 联通ipv4, server: 联通ipv4, ip-version: ipv4 }\n",
         ).nodes.single()
         check(inheritedFlow.portKeyCount == 0 && inheritedFlow.portInsertStart >= 0, "flow node without a port exposes a safe insertion point")
         check(inheritedFlow.portInsertPrefix == ", port: ", "flow insertion adds a comma and port field")
 
         val aliasPort = ProxyServerScanner.scan(
-            "proxies:\\n  - name: alias-port\\n    server: example.org\\n    port: *shared\\n",
+            "proxies:\n  - name: alias-port\n    server: example.org\n    port: *shared\n",
         ).nodes.single()
         check(aliasPort.portKeyCount == 1 && aliasPort.port == null, "port alias is present but unreadable")
         val duplicatePort = ProxyServerScanner.scan(
-            "proxies:\\n  - name: duplicate-port\\n    server: example.org\\n    port: 443\\n    port: 8443\\n",
+            "proxies:\n  - name: duplicate-port\n    server: example.org\n    port: 443\n    port: 8443\n",
         ).nodes.single()
         check(duplicatePort.portKeyCount == 2, "duplicate port keys are counted without adding another key")
 
@@ -33,6 +33,8 @@ object ProxyServerScannerTests {
         check(block.nodes.singleOrNull()?.name == "东京 01", "block proxy name is read")
         check(block.nodes.singleOrNull()?.server == "1.2.3.4", "block proxy server is read")
         check(block.nodes.single().port == null, "block proxy missing port remains null")
+        check(block.nodes.single().portInsertStart >= 0, "block node exposes a safe insertion point")
+        check(block.nodes.single().portInsertPrefix == "    port: " && block.nodes.single().portInsertSuffix == "\n", "block insertion preserves field indentation and newline")
         val portBeforeServer = ProxyServerScanner.scan("proxies:\n  - name: port-before\n    port: 2980\n    server: example.org\n").nodes.single()
         check(portBeforeServer.port == "2980" && portBeforeServer.portStart >= 0, "block port before server is scanned")
         val portAfterServer = ProxyServerScanner.scan("proxies:\n  - name: port-after\n    server: example.org\n    port: 443 # comment\n").nodes.single()

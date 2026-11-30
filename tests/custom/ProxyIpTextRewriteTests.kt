@@ -2,12 +2,15 @@ package com.github.kr328.clash.design.custom.editor
 
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
+import com.github.kr328.clash.common.custom.ProxyServerScanner
+import com.github.kr328.clash.service.custom.ProxyIpPortRewrite
 
 object ProxyIpTextRewriteTests {
     fun run() {
         testManagedBlockInsertionAndFormatting()
         testTakeoverRestoreAndLineEndings()
         testTakeoverAcrossMultipleKeys()
+        testProxyPortInsertionAndRewrite()
     }
 
     private fun testManagedBlockInsertionAndFormatting() {
@@ -192,4 +195,60 @@ object ProxyIpTextRewriteTests {
             }
         }
     }
+    private fun testProxyPortInsertionAndRewrite() {
+        val flowText = "proxies:\n  - { <<: *p, name: 联通ipv4, server: 联通ipv4, ip-version: ipv4 }\n"
+        val flowNode = ProxyServerScanner.scan(flowText).nodes.single()
+        val flow = ProxyIpPortRewrite.apply(flowText, listOf(flowNode), mapOf("联通ipv4" to "443"))
+        check(
+            flow.text == "proxies:\n  - { <<: *p, name: 联通ipv4, server: 联通ipv4, ip-version: ipv4, port: 443 }\n",
+            "missing flow port is inserted into only the target node",
+        )
+        check(flow.changes.singleOrNull() == "联通ipv4: 补写 port 443", "flow insertion reports the added port")
+
+        val blockText = "proxies:\r\n  - name: block\r\n    server: example.org\r\n    type: vless\r\n    # trailing comment\r\n"
+        val blockNode = ProxyServerScanner.scan(blockText).nodes.single()
+        val block = ProxyIpPortRewrite.apply(blockText, listOf(blockNode), mapOf("block" to "8443"))
+        check(
+            block.text == "proxies:\r\n  - name: block\r\n    server: example.org\r\n    type: vless\r\n    port: 8443\r\n    # trailing comment\r\n",
+            "block port is inserted after the last field and before trailing comments with CRLF preserved",
+        )
+
+        val eofText = "proxies:\n  - name: eof\n    server: example.org"
+        val eofNode = ProxyServerScanner.scan(eofText).nodes.single()
+        val eof = ProxyIpPortRewrite.apply(eofText, listOf(eofNode), mapOf("eof" to "2053"))
+        check(eof.text == "$eofText\n    port: 2053", "block insertion at EOF adds one matching indentation line")
+
+        val existingText = "proxies:\n  - {name: existing, server: example.org, port: 443}\n"
+        val existingNode = ProxyServerScanner.scan(existingText).nodes.single()
+        val rewritten = ProxyIpPortRewrite.apply(existingText, listOf(existingNode), mapOf("existing" to "8443"))
+        check(
+            rewritten.text == "proxies:\n  - {name: existing, server: example.org, port: 8443}\n",
+            "existing numeric flow port is rewritten in place",
+        )
+        val rewrittenNode = ProxyServerScanner.scan(rewritten.text!!).nodes.single()
+        val repeated = ProxyIpPortRewrite.apply(rewritten.text, listOf(rewrittenNode), mapOf("existing" to "8443"))
+        check(repeated.text == rewritten.text && repeated.changes.isEmpty(), "port rewrite is idempotent")
+
+        val aliasText = "proxies:\n  - name: alias\n    server: example.org\n    port: *shared\n"
+        val alias = ProxyIpPortRewrite.apply(
+            aliasText, ProxyServerScanner.scan(aliasText).nodes, mapOf("alias" to "443"),
+        )
+        check(alias.text == null && alias.error?.contains("alias") == true, "unreadable port alias is refused without adding a duplicate")
+
+        val duplicateText = "proxies:\n  - name: duplicate\n    server: example.org\n    port: 443\n    port: 8443\n"
+        val duplicate = ProxyIpPortRewrite.apply(
+            duplicateText, ProxyServerScanner.scan(duplicateText).nodes, mapOf("duplicate" to "2053"),
+        )
+        check(duplicate.text == null && duplicate.error?.contains("重复") == true, "duplicate port keys are refused")
+
+        val managed = ProxyIpTextRewrite.replaceHostsBlock(
+            block.text!!, "restore-port", linkedMapOf("keep.example" to listOf("192.0.2.1")),
+        )!!
+        val restored = ProxyIpTextRewrite.restoreHostsBlock(managed, "restore-port", "")
+        check(restored?.contains("port: 8443") == true, "restoring managed hosts content keeps the inserted node port")
+
+        val noTargets = ProxyIpPortRewrite.apply(flowText, emptyList(), emptyMap())
+        check(noTargets.text == flowText && noTargets.error == null, "no readable target nodes is a note-only no-op")
+    }
+
 }
