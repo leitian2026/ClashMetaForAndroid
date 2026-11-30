@@ -9,6 +9,7 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
+import com.github.kr328.clash.service.custom.ProxyIpPortRewrite
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.IpTestReport
@@ -461,9 +462,13 @@ object ProxyIpSourceApplier {
             ProxyIpSourceRule.Mode.Hosts -> {
                 if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, "hosts 域名为空")
                 val combined = LinkedHashSet<String>()
-                val targetPortNodes = if (rule.applyPort) ProxyServerScanner.scan(targetText).nodes.filter {
+                val targetPortScan = if (rule.applyPort) ProxyServerScanner.scan(targetText) else null
+                val targetPortNodes = targetPortScan?.nodes.orEmpty().filter {
                     it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
-                } else emptyList()
+                }
+                targetPortScan?.unreadable?.forEach {
+                    portShortageNotes += "目标节点第${it.line}行无法读取：${it.reason}，已跳过"
+                }
                 val targetPortValues = LinkedHashMap<String, String>()
                 selectedCountries.forEach { country ->
                     val previous = rule.lastWrittenIps[country].orEmpty()
@@ -510,27 +515,17 @@ object ProxyIpSourceApplier {
                             return@forEach
                         }
                         if (selection.message.isNotEmpty()) portShortageNotes += selection.message
-                        targetPortNodes.forEach { node ->
-                            if (node.port == null || node.portStart < 0 || node.portEnd <= node.portStart) {
-                                return Plan(targetText, rule, "目标节点 ${node.name} 没有可改写的 port，未修改")
-                            }
-                            targetPortValues[node.name] = selection.port
-                        }
+                        targetPortNodes.forEach { node -> targetPortValues[node.name] = selection.port }
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
                         nextWritten[country] = chosen
                     }
                     chosen.forEach(combined::add)
                 }
-                val portReplacements = targetPortNodes.mapNotNull { node ->
-                    val port = targetPortValues[node.name] ?: return@mapNotNull null
-                    if (node.port == port) null else {
-                        changes += "${node.name}: port ${node.port} → $port"
-                        ProxyIpTextRewrite.Replacement(node.portStart, node.portEnd, port)
-                    }
-                }
-                val portUpdated = ProxyIpTextRewrite.replaceServerValues(targetText, portReplacements)
-                    ?: return Plan(targetText, rule, "目标 port 文本位置无效，未修改")
+                val portPlan = ProxyIpPortRewrite.apply(targetText, targetPortNodes, targetPortValues)
+                if (portPlan.error != null) return Plan(targetText, rule, portPlan.error)
+                changes += portPlan.changes
+                val portUpdated = portPlan.text ?: return Plan(targetText, rule, "目标 port 文本位置无效，未修改")
                 if (combined.isEmpty()) portUpdated
                 else {
                     changes += "hosts ${rule.hostsDomain} ← " + combined.joinToString(", ")
