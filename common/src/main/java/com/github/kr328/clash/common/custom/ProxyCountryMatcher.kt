@@ -102,17 +102,19 @@ object ProxyCountryMatcher {
 
     private fun textCountryCode(value: String): String? {
         val searchable = normalizeCharacters(value)
-        for (match in textCode.findAll(searchable)) {
-            val token = match.groupValues[1].uppercase(Locale.ROOT)
-            // Telegram channel labels commonly use "TG:@..."; do not treat that label as Togo.
-            if (token == "TG" && searchable.regionMatches(match.range.last + 1, ":@", 0, 2)) continue
-            normalizeCode(token)?.let { return it }
-        }
         val words = normalizeWords(searchable)
-        for ((countryName, code) in countryNames) {
-            if (containsCountryName(words, countryName)) return code
+        var bestIndex = Int.MAX_VALUE
+        var bestCode: String? = null
+        for (match in textCode.findAll(searchable)) {
+            val token = match.groupValues[1]
+            if (token == "TG" && searchable.regionMatches(match.range.last + 1, ":@", 0, 2)) continue
+            normalizeCode(token)?.let { if (match.range.first < bestIndex) { bestIndex = match.range.first; bestCode = it } }
         }
-        return null
+        for ((countryName, code) in countryNames) {
+            val index = countryNameIndex(words, countryName) ?: continue
+            if (index < bestIndex) { bestIndex = index; bestCode = code }
+        }
+        return bestCode
     }
 
     private fun normalizeCode(value: String): String? {
@@ -159,10 +161,14 @@ object ProxyCountryMatcher {
         }
     }
 
-    private fun containsCountryName(text: String, countryName: String): Boolean {
-        if (countryName.any { it.code > 0x7F }) return text.contains(countryName)
-        return Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(countryName) + "(?![\\p{L}\\p{N}])")
-            .containsMatchIn(text)
+    private fun countryNameIndex(text: String, countryName: String): Int? {
+        if (countryName.any { it.code > 0x7F }) return text.indexOf(countryName).takeIf { it >= 0 }
+        return countryNamePatterns[countryName]?.find(text)?.range?.first
+    }
+
+    private val countryNamePatterns by lazy {
+        countryNames.filter { entry -> entry.key.all { it.code <= 0x7F } }
+            .associate { (name, _) -> name to Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])") }
     }
 
     private fun isRegionalIndicator(codePoint: Int): Boolean =

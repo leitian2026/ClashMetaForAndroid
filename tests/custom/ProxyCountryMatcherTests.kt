@@ -61,5 +61,7 @@ object ProxyCountryMatcherTests {
 
         check(ProxyCountryMatcher.match("unknown node").countryCode == null, "unknown name remains unclassified")
         check(ProxyCountryMatcher.match("jp unknown").countryCode == null, "lowercase country code rejected")
+        check(ProxyCountryMatcher.match("JP HK Tokyo").countryCode == "JP", "first code by position wins")
+        check(ProxyCountryMatcher.match("香港 01 中国联通").countryCode == "HK", "Hong Kong name recognized")
     }
 }
