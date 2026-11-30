@@ -134,6 +134,8 @@ object ProxyIpSourceStore {
         })
         put("originalServers", JSONObject(rule.originalServers))
         put("lastNodeCountries", JSONObject(rule.lastNodeCountries))
+        put("lastPoolSignatures", JSONObject(rule.lastPoolSignatures))
+        put("pendingRerun", rule.pendingRerun)
         put("lastAppliedAt", rule.lastAppliedAt)
         put("lastResult", rule.lastResult)
     }
@@ -165,6 +167,8 @@ object ProxyIpSourceStore {
             serverNodeCountries = stringMap(json.optJSONObject("serverNodeCountries")),
             originalServers = stringMap(json.optJSONObject("originalServers")),
             lastNodeCountries = stringMap(json.optJSONObject("lastNodeCountries")),
+            lastPoolSignatures = stringMap(json.optJSONObject("lastPoolSignatures")),
+            pendingRerun = json.optString("pendingRerun"),
             lastAppliedAt = json.optLong("lastAppliedAt"),
             lastResult = json.optString("lastResult"),
         )

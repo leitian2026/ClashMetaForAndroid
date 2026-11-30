@@ -20,6 +20,8 @@ data class ProxyIpSourceRule(
     val originalServers: Map<String, String> = emptyMap(),
     /** Last observed node-name to ISO country-code mapping. */
     val lastNodeCountries: Map<String, String> = emptyMap(),
+    val lastPoolSignatures: Map<String, String> = emptyMap(),
+    val pendingRerun: String = "",
     val lastAppliedAt: Long = 0L,
     val lastResult: String = "",
 ) {
