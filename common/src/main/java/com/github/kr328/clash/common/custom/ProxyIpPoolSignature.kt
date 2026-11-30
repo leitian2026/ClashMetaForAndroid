@@ -6,4 +6,13 @@ object ProxyIpPoolSignature {
         if (!applyPort) ips.joinToString("|") else ips.joinToString("|") { ip ->
             ip + ":" + sourcePorts[ip].orEmpty().sorted().joinToString(",")
         }
+
+    fun shouldKeepPrevious(
+        manual: Boolean,
+        previous: List<String>,
+        pool: List<String>,
+        storedSignature: String?,
+        currentSignature: String,
+    ): Boolean = !manual && previous.isNotEmpty() && storedSignature != null &&
+        storedSignature == currentSignature && previous.all { it in pool }
 }

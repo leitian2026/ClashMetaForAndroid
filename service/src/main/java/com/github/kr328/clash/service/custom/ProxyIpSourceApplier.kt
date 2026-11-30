@@ -534,9 +534,14 @@ object ProxyIpSourceApplier {
                         return@forEach
                     }
                     val selection = if (rule.applyPort) {
+                        val portPoolSignature = poolSignature(country, candidates, true)
+                        val keepPrevious = ProxyIpPoolSignature.shouldKeepPrevious(
+                            manual, previous, candidates.ips[country].orEmpty(),
+                            rule.lastPoolSignatures[country], portPoolSignature,
+                        )
                         val decision = ProxyIpPortPlan.select(
                             previous, candidates.ips[country].orEmpty(),
-                            candidates.sourcePorts, rule.countPerCountry,
+                            candidates.sourcePorts, rule.countPerCountry, keepPrevious = keepPrevious,
                         )
                         decision.error?.let {
                             portShortageNotes += "$country：$it，已跳过"
@@ -549,7 +554,15 @@ object ProxyIpSourceApplier {
                         return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
                     }
                     val chosen = if (rule.applyPort) selection?.selected ?: previous else {
-                        val normal = ProxyIpSelection.selectCountry(previous, candidates.ips[country].orEmpty(), rule.countPerCountry, rotate = manual)
+                        val poolSignature = poolSignature(country, candidates, rule.applyPort)
+                        val keepPrevious = ProxyIpPoolSignature.shouldKeepPrevious(
+                            manual, previous, candidates.ips[country].orEmpty(),
+                            rule.lastPoolSignatures[country], poolSignature,
+                        )
+                        val normal = ProxyIpSelection.selectCountry(
+                            previous, candidates.ips[country].orEmpty(), rule.countPerCountry,
+                            keepPrevious = keepPrevious,
+                        )
                         if (!normal.hasCandidates) {
                             noCandidates++
                             previous
