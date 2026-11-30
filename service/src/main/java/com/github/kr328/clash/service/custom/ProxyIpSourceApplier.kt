@@ -5,6 +5,7 @@ import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSelection
+import com.github.kr328.clash.common.custom.ProxyIpPoolSignature
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
@@ -630,10 +631,7 @@ object ProxyIpSourceApplier {
     }
 
     private fun poolSignature(country: String, candidates: CandidateData, applyPort: Boolean): String {
-        val ips = candidates.ips[country].orEmpty()
-        return if (!applyPort) ips.joinToString("|") else ips.joinToString("|") { ip ->
-            ip + ":" + candidates.sourcePorts[ip].orEmpty().sorted().joinToString(",")
-        }
+        return ProxyIpPoolSignature.create(candidates.ips[country].orEmpty(), candidates.sourcePorts, applyPort)
     }
 
     private fun planResult(
