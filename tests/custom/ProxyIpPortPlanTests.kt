@@ -25,7 +25,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(filtered.port == "443" && filtered.selected == listOf("A"), "first retained IP fixes port and unrelated port IP is discarded")
+        check(filtered.port == "443" && filtered.selected == listOf("A", "B"), "same-port retained IPs stay assigned")
 
         val firstChoosesOtherPort = ProxyIpPortPlan.select(
             previous = listOf("A", "B"),
