@@ -33,6 +33,23 @@ object ProxyIpSourceApplier {
     private val applyLock = Any()
     private const val PREVIEW_MAX_LINES = 20
 
+    fun onTargetReleasedAsync(context: Context, targetUuid: UUID) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
+        thread(name = "custom-proxy-ip-target-released") {
+            val app = context.applicationContext
+            synchronized(applyLock) {
+                runCatching {
+                    runBlocking {
+                        ProxyIpSourceStore.read(app, targetUuid)?.takeIf { it.pendingRerun == "target" }?.let { rule ->
+                            ProxyIpSourceStore.write(app, rule.copy(pendingRerun = ""))
+                            applyRule(app, rule.copy(pendingRerun = ""), false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun onCoreLoadedAsync(context: Context) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         thread(name = "custom-proxy-ip-core-loaded") {
@@ -371,7 +388,7 @@ object ProxyIpSourceApplier {
         }
         if (!applied) {
             if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
-            record(context, rule, "目标配置正在编辑或已变化，本次跳过")
+            record(context, rule.copy(pendingRerun = "target"), "目标配置正在编辑或已变化，本次跳过")
             return
         }
         record(context, plan.rule, plan.result)

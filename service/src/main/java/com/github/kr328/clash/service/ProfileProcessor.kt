@@ -228,6 +228,7 @@ object ProfileProcessor {
                 PendingDao().remove(uuid)
 
                 context.pendingDir.resolve(uuid.toString()).deleteRecursively()
+                ProxyIpSourceApplier.onTargetReleasedAsync(context, uuid) // CUSTOM #180: event-triggered target retry
             }
         }
     }
