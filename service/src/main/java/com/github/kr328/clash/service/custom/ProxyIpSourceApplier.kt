@@ -78,23 +78,42 @@ object ProxyIpSourceApplier {
 
     private suspend fun applyRules(context: Context, sourceUuid: UUID, manual: Boolean) {
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-        ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }.forEach { rule ->
+        val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
+        if (rules.isEmpty()) return
+        val sourceFile = context.importedDir.resolve(sourceUuid.toString() + "/config.yaml")
+        if (!readableConfig(sourceFile)) {
+            rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节") }
+            return
+        }
+        val sourceText = readText(sourceFile)
+        if (sourceText == null) {
+            rules.forEach { record(context, it, "读取来源配置失败") }
+            return
+        }
+        val sourceScan = ProxyServerScanner.scan(sourceText)
+        rules.forEach { rule ->
             if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-            applyRule(context, rule, manual)
+            applyRule(context, rule, manual, sourceText, sourceScan)
         }
     }
 
-    private suspend fun applyRule(context: Context, rule: ProxyIpSourceRule, manual: Boolean) {
+    private suspend fun applyRule(
+        context: Context,
+        rule: ProxyIpSourceRule,
+        manual: Boolean,
+        sharedSourceText: String? = null,
+        sharedSourceScan: ProxyServerScanner.Result? = null,
+    ) {
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         if (!readableConfig(sourceFile)) {
             record(context, rule, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
             return
         }
-        val sourceText = readText(sourceFile) ?: run {
+        val sourceText = sharedSourceText ?: readText(sourceFile) ?: run {
             record(context, rule, "读取来源配置失败")
             return
         }
-        val sourceScan = ProxyServerScanner.scan(sourceText)
+        val sourceScan = sharedSourceScan ?: ProxyServerScanner.scan(sourceText)
         if (!sourceScan.hasProxiesSection) {
             record(context, rule, "来源配置没有 proxies 列表")
             return
