@@ -104,7 +104,7 @@ object ProxyIpSourceApplier {
         val scan = ProxyServerScanner.scan(sourceText)
         if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
         val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
-        val plan = buildPlan(rule, targetText, candidates)
+        val plan = buildPlan(rule, targetText, candidates, manual = false)
         if (plan.text == targetText) return "预览无变更；" + plan.result
         return buildString {
             append("预览结果：").append(plan.result)
@@ -291,7 +291,7 @@ object ProxyIpSourceApplier {
             record(context, rule, "读取目标配置失败")
             return
         }
-        val plan = buildPlan(rule, targetText, candidates)
+        val plan = buildPlan(rule, targetText, candidates, manual)
         if (plan.text == targetText) {
             record(context, plan.rule, plan.result)
             return
@@ -460,6 +460,7 @@ object ProxyIpSourceApplier {
         rule: ProxyIpSourceRule,
         targetText: String,
         candidates: CandidateData,
+        manual: Boolean,
     ): Plan {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
@@ -512,7 +513,7 @@ object ProxyIpSourceApplier {
                         return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
                     }
                     val chosen = if (rule.applyPort) selection?.selected ?: previous else {
-                        val normal = ProxyIpSelection.selectCountry(previous, candidates.ips[country].orEmpty(), rule.countPerCountry)
+                        val normal = ProxyIpSelection.selectCountry(previous, candidates.ips[country].orEmpty(), rule.countPerCountry, rotate = manual)
                         if (!normal.hasCandidates) {
                             noCandidates++
                             previous

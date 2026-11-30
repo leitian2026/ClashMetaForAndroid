@@ -12,6 +12,11 @@ object ProxyIpSelectionTests {
         check(stable.selected == listOf("2.2.2.2", "1.1.1.1"), "previous IPs remain stable without rotation")
         check(stable.shortage == 0 && stable.hasCandidates, "enough candidates have no shortage")
 
+        val manualRotate = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3, rotate = true)
+        check(manualRotate.selected == listOf("B", "C", "A"), "manual run rotates retained selection")
+        val automaticStable = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
+        check(automaticStable.selected == listOf("A", "B", "C"), "automatic run does not rotate")
+
         val filled = ProxyIpSelection.selectCountry(
             previous = listOf("9.9.9.9"),
             candidates = listOf("1.1.1.1", "2.2.2.2", "3.3.3.3"),

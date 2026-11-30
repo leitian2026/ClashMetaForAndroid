@@ -16,11 +16,14 @@ object ProxyIpSelection {
         previous: List<String>,
         candidates: List<String>,
         count: Int,
+        rotate: Boolean = false,
     ): CountrySelection {
         val available = candidates.distinct()
         if (available.isEmpty()) return CountrySelection(emptyList(), 0, false)
         val limit = count.coerceAtLeast(1)
-        val selected = previous.distinct().filter { it in available }.take(limit).toMutableList()
+        val retained = previous.distinct().filter { it in available }.take(limit).toMutableList()
+        if (rotate && retained.size > 1) retained.add(retained.removeAt(0))
+        val selected = retained.toMutableList()
         available.forEach { ip ->
             if (selected.size < limit && ip !in selected) selected += ip
         }
