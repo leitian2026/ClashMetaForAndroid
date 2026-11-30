@@ -44,6 +44,7 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyCountryMatcher.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSelection.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortPlan.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyServerScanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyHostsKeyScanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpTextRewrite.kt" \
