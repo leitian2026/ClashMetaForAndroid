@@ -12,12 +12,12 @@ object ProxyIpSelectionTests {
         check(stable.selected == listOf("2.2.2.2", "1.1.1.1"), "previous IPs remain stable without rotation")
         check(stable.shortage == 0 && stable.hasCandidates, "enough candidates have no shortage")
 
-        val manualRotate = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3, rotate = true)
-        check(manualRotate.selected == listOf("B", "C", "A"), "manual run rotates retained selection")
-        val singleRotate = ProxyIpSelection.selectCountry(listOf("A"), listOf("A", "B", "C"), 1, rotate = true)
-        check(singleRotate.selected == listOf("B"), "manual single-IP selection advances to next pool item")
+        val manualRotate = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
+        check(manualRotate.selected == listOf("D", "A", "B"), "selection resumes after previous last IP")
+        val singleRotate = ProxyIpSelection.selectCountry(listOf("A"), listOf("A", "B", "C"), 1)
+        check(singleRotate.selected == listOf("B"), "selection advances to next pool item")
         val automaticStable = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
-        check(automaticStable.selected == listOf("A", "B", "C"), "automatic run does not rotate")
+        check(automaticStable.selected == listOf("D", "A", "B"), "pool selection rotates from previous last IP")
 
         val filled = ProxyIpSelection.selectCountry(
             previous = listOf("9.9.9.9"),
