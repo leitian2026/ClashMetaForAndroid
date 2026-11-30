@@ -61,6 +61,8 @@ object ProxyCountryMatcher {
             put("south korea", "KR")
             put("north korea", "KP")
             put("hong kong", "HK")
+            put("香港", "HK")
+            put("香港特别行政区", "HK")
             put("macao", "MO")
             put("macau", "MO")
             put("taiwan", "TW")

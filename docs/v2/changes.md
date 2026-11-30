@@ -181,4 +181,4 @@
 #177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选并逐项用 YamlLint 验证；应用前后核对全文，整段替换形成单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt，UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt；EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
 #178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选择地址族，IPv6 独立最多显示 4 个且不测速；域名解析并发查询 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数；按 1024 进位显示 B / KiB / MiB / GiB / TiB；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
-#180｜hosts/server IP 来源与订阅最近成功更新时间；新增持久化国家 IP 应用总开关。hosts 按首 IP 端口筛选补齐同端口 IP；同源扫描复用；支持预览确认、手动还原及切换模式前还原；hosts port 不还原。测试：ProxyHostsKeyScannerTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt。
+#180｜hosts/server IP 来源与订阅最近成功更新时间；新增持久化国家 IP 应用总开关。hosts 按首 IP 端口筛选补齐同端口 IP；同源扫描复用；补齐香港中文名称识别；支持预览确认、手动还原及切换模式前还原；hosts port 不还原。测试：ProxyHostsKeyScannerTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt。

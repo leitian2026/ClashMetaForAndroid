@@ -63,5 +63,6 @@ object ProxyCountryMatcherTests {
         check(ProxyCountryMatcher.match("jp unknown").countryCode == null, "lowercase country code rejected")
         check(ProxyCountryMatcher.match("JP HK Tokyo").countryCode == "JP", "first code by position wins")
         check(ProxyCountryMatcher.match("香港 01 中国联通").countryCode == "HK", "Hong Kong name recognized")
+        check(ProxyCountryMatcher.match("中国香港节点").countryCode == "HK", "Chinese Hong Kong region name recognized")
     }
 }
