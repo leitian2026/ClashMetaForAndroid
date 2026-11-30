@@ -86,6 +86,44 @@ internal object ProxyIpSourcePlan {
         return HostsResult(updatedText, originalEntry)
     }
 
+    data class RestoreResult(val text: String?, val error: String? = null)
+
+    /** Restores only values previously managed by this rule; hosts port edits are intentionally retained. */
+    fun restore(targetText: String, rule: ProxyIpSourceRule): RestoreResult {
+        return when (rule.mode) {
+            ProxyIpSourceRule.Mode.Hosts -> {
+                val begin = "# BEGIN CUSTOM_IP_SOURCE:${rule.targetUuid}"
+                val end = "# END CUSTOM_IP_SOURCE:${rule.targetUuid}"
+                val lines = targetText.lineSequence().map { it.trim() }.toList()
+                val begins = lines.count { it == begin }
+                val ends = lines.count { it == end }
+                if (begins == 0 && ends == 0) RestoreResult(targetText)
+                else if (begins != 1 || ends != 1 || lines.indexOf(begin) >= lines.indexOf(end)) {
+                    RestoreResult(null, "hosts 来源标记异常，无法安全还原")
+                } else {
+                    ProxyIpTextRewrite.restoreHostsBlock(
+                        targetText, rule.targetUuid, rule.hostsOriginalEntry,
+                    )?.let(::RestoreResult) ?: RestoreResult(null, "hosts 来源块无法还原")
+                }
+            }
+            ProxyIpSourceRule.Mode.Server -> {
+                if (rule.originalServers.isEmpty()) return RestoreResult(targetText)
+                val nodes = ProxyServerScanner.scan(targetText).nodes
+                val replacements = ArrayList<ProxyIpTextRewrite.Replacement>()
+                rule.originalServers.forEach { (name, original) ->
+                    val matches = nodes.filter { it.name == name }
+                    if (matches.size != 1) return RestoreResult(null, "目标节点 $name 不存在或名称重复，无法安全还原")
+                    val node = matches.single()
+                    if (node.server != original) {
+                        replacements += ProxyIpTextRewrite.Replacement(node.serverStart, node.serverEnd, original)
+                    }
+                }
+                ProxyIpTextRewrite.replaceServerValues(targetText, replacements)
+                    ?.let(::RestoreResult) ?: RestoreResult(null, "目标 server 文本位置无效，无法还原")
+            }
+        }
+    }
+
     fun targetCountry(
         nodeName: String,
         manual: Map<String, String>,
