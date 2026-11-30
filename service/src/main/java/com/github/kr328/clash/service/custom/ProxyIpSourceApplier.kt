@@ -297,7 +297,7 @@ object ProxyIpSourceApplier {
             record(context, rule, "读取目标配置失败")
             return
         }
-        val plan = buildPlan(rule, targetText, candidates, manual)
+        val plan = buildPlan(rule, targetText, candidates, manual, retry)
         if (plan.text == targetText) {
             record(context, plan.rule, plan.result)
             return
@@ -360,7 +360,7 @@ object ProxyIpSourceApplier {
         }
         if (!applied) {
             if (preparedByUs) runCatching { releaseWithoutRetry(context, targetUuid) }
-            record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry, rule.pendingRerun)), "目标配置正在编辑或已变化，本次跳过")
+            record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry)), "目标配置正在编辑或已变化，本次跳过")
             return
         }
         record(context, plan.rule, plan.result)
@@ -467,6 +467,7 @@ object ProxyIpSourceApplier {
         targetText: String,
         candidates: CandidateData,
         manual: Boolean,
+        retry: Boolean = false,
     ): Plan {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
@@ -602,7 +603,7 @@ object ProxyIpSourceApplier {
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
             lastPoolSignatures = nextPoolSignatures,
-            pendingRerun = ProxyIpRerunMark.afterPlan(manual, candidates.skippedDomains),
+            pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, candidates.skippedDomains),
             hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,

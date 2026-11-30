@@ -2,6 +2,7 @@ package com.github.kr328.clash.service.custom
 
 import android.content.Context
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
+import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
@@ -21,7 +22,7 @@ object ProxyIpSourceRerun {
                     runBlocking {
                         ProxyIpSourceStore.read(app, targetUuid)
                             ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET }
-                            ?.let { ProxyIpSourceApplier.applyRule(app, it, false, retry = true) }
+                            ?.let { runOnce(app, it) }
                     }
                 }
             }
@@ -39,11 +40,18 @@ object ProxyIpSourceRerun {
                 runCatching {
                     runBlocking {
                         ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE }.forEach { rule ->
-                            ProxyIpSourceApplier.applyRule(app, rule, false, retry = true)
+                            runOnce(app, rule)
                         }
                     }
                 }
             }
         }
+    }
+
+    /** Clears the marker before running, so every failure path afterwards writes back an unmarked rule. */
+    private suspend fun runOnce(context: Context, rule: ProxyIpSourceRule) {
+        val cleared = rule.copy(pendingRerun = "")
+        if (!ProxyIpSourceStore.write(context, cleared)) return
+        ProxyIpSourceApplier.applyRule(context, cleared, false, retry = true)
     }
 }

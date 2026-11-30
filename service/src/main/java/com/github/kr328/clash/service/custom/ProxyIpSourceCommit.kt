@@ -12,6 +12,7 @@ internal object ProxyIpSourceCommit {
     private class Skipped : Exception()
 
     suspend fun applyCustom(context: Context, uuid: UUID, prepare: suspend () -> Boolean): Boolean {
+        ProxyIpSourceApplier.applyingTargetUuid = uuid // the apply() hook must ignore our own commit
         return try {
             ProfileProcessor.apply(context, uuid, null, false) {
                 if (!prepare()) throw Skipped()
@@ -19,6 +20,8 @@ internal object ProxyIpSourceCommit {
             true
         } catch (_: Skipped) {
             false
+        } finally {
+            ProxyIpSourceApplier.applyingTargetUuid = null
         }
     }
 }

@@ -5,11 +5,11 @@ object ProxyIpRerunMark {
     const val TARGET = "target"
     const val CORE = "core"
 
-    /** Marker stored once a plan was built: success clears it, and only skipped domain nodes ask for a core rerun. */
-    fun afterPlan(manual: Boolean, skippedDomains: Int): String =
-        if (!manual && skippedDomains > 0) CORE else ""
+    /** Marker stored once a plan was built. Only a normal automatic run may ask for a core rerun; a rerun never marks again. */
+    fun afterPlan(manual: Boolean, retry: Boolean, skippedDomains: Int): String =
+        if (!manual && !retry && skippedDomains > 0) CORE else ""
 
-    /** Marker stored when the target could not be written: a rerun keeps the marker it started from, so it never re-marks itself. */
-    fun afterBlocked(manual: Boolean, retry: Boolean, current: String): String =
-        if (manual) "" else if (retry) current else TARGET
+    /** Marker stored when the target could not be written. Only a normal automatic run marks the target; a rerun runs once. */
+    fun afterBlocked(manual: Boolean, retry: Boolean): String =
+        if (manual || retry) "" else TARGET
 }
