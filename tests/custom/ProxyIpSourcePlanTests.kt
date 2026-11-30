@@ -61,7 +61,7 @@ object ProxyIpSourcePlanTests {
         val restoreHosts = ProxyIpSourcePlan.restore(takeover.text, rule(targetUuid, "old.example", takeover.originalEntry))
         check(restoreHosts.text == oldHosts, "hosts restore puts the original entry back")
 
-        val serverText = "proxies:\\n  - name: \"US node\"\\n    type: ss\\n    server: 2.2.2.2\\n    port: 443\\n"
+        val serverText = "proxies:\n  - name: \"US node\"\n    type: ss\n    server: 2.2.2.2\n    port: 443\n"
         val serverRule = ProxyIpSourceRule(
             sourceUuid = "source-plan-test",
             targetUuid = targetUuid,
@@ -71,7 +71,7 @@ object ProxyIpSourcePlanTests {
         val restoredServer = ProxyIpSourcePlan.restore(serverText, serverRule)
         check(restoredServer.text?.contains("server: 1.1.1.1") == true, "server restore uses the captured original server")
         check(restoredServer.text?.contains("port: 443") == true, "server restore leaves port unchanged")
-        val missingServer = ProxyIpSourcePlan.restore("proxies:\\n  - name: other\\n    server: 2.2.2.2\\n", serverRule)
+        val missingServer = ProxyIpSourcePlan.restore("proxies:\n  - name: other\n    server: 2.2.2.2\n", serverRule)
         check(missingServer.text == null && missingServer.error != null, "server restore rejects missing targets without partial edits")
 
         val noMarkers = ProxyIpSourcePlan.hosts("hosts:\n  chosen.example: 1.1.1.1\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
