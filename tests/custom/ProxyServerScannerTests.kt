@@ -14,6 +14,21 @@ object ProxyServerScannerTests {
         val flowPort = ProxyServerScanner.scan("proxies:\n  - {name: flow-port, server: 192.0.2.1, port: \"443\"}\n").nodes.single()
         check(flowPort.port == "443" && flowPort.portStart >= 0 && flowPort.portEnd > flowPort.portStart, "quoted flow port and offsets are read")
 
+        val inheritedFlow = ProxyServerScanner.scan(
+            "proxies:\\n  - { <<: *p, name: 联通ipv4, server: 联通ipv4, ip-version: ipv4 }\\n",
+        ).nodes.single()
+        check(inheritedFlow.portKeyCount == 0 && inheritedFlow.portInsertStart >= 0, "flow node without a port exposes a safe insertion point")
+        check(inheritedFlow.portInsertPrefix == ", port: ", "flow insertion adds a comma and port field")
+
+        val aliasPort = ProxyServerScanner.scan(
+            "proxies:\\n  - name: alias-port\\n    server: example.org\\n    port: *shared\\n",
+        ).nodes.single()
+        check(aliasPort.portKeyCount == 1 && aliasPort.port == null, "port alias is present but unreadable")
+        val duplicatePort = ProxyServerScanner.scan(
+            "proxies:\\n  - name: duplicate-port\\n    server: example.org\\n    port: 443\\n    port: 8443\\n",
+        ).nodes.single()
+        check(duplicatePort.portKeyCount == 2, "duplicate port keys are counted without adding another key")
+
         val block = ProxyServerScanner.scan("proxies:\n  - name: \"东京 01\"\n    type: vless\n    server: 1.2.3.4\n")
         check(block.nodes.singleOrNull()?.name == "东京 01", "block proxy name is read")
         check(block.nodes.singleOrNull()?.server == "1.2.3.4", "block proxy server is read")
