@@ -12,6 +12,12 @@ object ProxyIpPortPlanTests {
         ).result!!
         check(allSame.selected == listOf("A", "B"), "uniform source ports preserve stable previous IPs")
         check(allSame.shortage == 0, "uniform source ports have no shortage")
+        val oneRotate = ProxyIpPortPlan.select(
+            previous = listOf("A"), candidates = listOf("A", "B", "C"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")),
+            count = 1, rotate = true,
+        ).result!!
+        check(oneRotate.selected == listOf("B"), "manual single-IP selection advances in unique-port pool")
 
         val rotated = ProxyIpPortPlan.select(
             previous = listOf("A", "B"), candidates = listOf("A", "B", "C"),

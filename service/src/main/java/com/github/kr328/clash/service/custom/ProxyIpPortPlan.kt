@@ -35,6 +35,10 @@ object ProxyIpPortPlan {
         if (usable.isEmpty()) return Decision(null, "没有来源端口唯一的候选 IP")
         val retained = previous.filter { it in usable }.distinct().toMutableList()
         if (rotate && retained.size > 1) retained.add(retained.removeAt(0))
+        else if (rotate && retained.size == 1 && usable.size > 1) {
+            val currentIndex = usable.indexOf(retained.single())
+            retained[0] = usable[(currentIndex + 1) % usable.size]
+        }
         val first = retained.firstOrNull() ?: usable.first()
         val port = sourcePorts.getValue(first).single()
         val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
