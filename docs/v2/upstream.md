@@ -80,7 +80,7 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `core/src/main/golang/go.mod`
 以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls 和 golang.org/x/sys 从间接依赖提升到直接 require；保持已核对的版本（http v0.1.8、项目锁定的 quic-go、tls v0.1.9、x/sys v0.30.0），不擅自升级。若上游更新这些依赖，先重新核对 http3 API 和模块版本，再同步调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
-apply()：fetchProfile() 异常用 ConfigErrorText.explain 包装（#27）；File 配置替换前保存历史（#28/#56）。#180：apply() 仅增加带默认值的 keepHistory（false 不存历史）和 beforeApply（同锁内、读 pending 前调用，抛异常即跳过），两处更新成功后传入 config.yaml 快照给 ProxyIpSourceApplier.afterUpdateAsync（#180）；delete() 清理历史、快照、运营商映射（#169）及 IP 来源规则（#180）。
+apply()：异常包装（#27）、File 历史（#28/#56）；#180 加 keepHistory、beforeApply，同步传更新快照给 afterUpdateAsync；delete() 清历史、快照及映射（#169/#180）。
 
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
