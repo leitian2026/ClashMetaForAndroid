@@ -54,6 +54,7 @@ object ProxyIpSourceApplier {
         val unreadableCount: Int,
         val skippedDomains: Int,
         val failedDomains: Int,
+        val incompleteCountries: Set<String>,
     )
     private data class Plan(val text: String, val rule: ProxyIpSourceRule, val result: String)
 
@@ -191,9 +192,11 @@ object ProxyIpSourceApplier {
         val resolved = LinkedHashMap<String, List<String>>()
         var skippedDomains = 0
         var failedDomains = 0
+        val incompleteCountries = LinkedHashSet<String>()
         if (domains.isNotEmpty()) {
             if (!CoreLoadedState.isLoaded) {
                 skippedDomains = domains.size
+                entries.filter { it.domain != null }.forEach { incompleteCountries.add(it.country) }
             } else {
                 try {
                     val request = JSONObject()
@@ -206,8 +209,10 @@ object ProxyIpSourceApplier {
                         resolved[item.domain.lowercase().trimEnd('.')] = item.ips.filter(::isPublicIpv4)
                     }
                     failedDomains = domains.count { resolved[it].isNullOrEmpty() }
+                    entries.filter { it.domain != null && resolved[it.domain.lowercase().trimEnd('.')].isNullOrEmpty() }.forEach { incompleteCountries.add(it.country) }
                 } catch (_: Exception) {
                     failedDomains = domains.size
+                    entries.filter { it.domain != null }.forEach { incompleteCountries.add(it.country) }
                 }
             }
         }
@@ -236,6 +241,7 @@ object ProxyIpSourceApplier {
             scan.unreadable.size,
             skippedDomains,
             failedDomains,
+            incompleteCountries,
         )
     }
 
@@ -258,6 +264,8 @@ object ProxyIpSourceApplier {
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
         val selectedCountries = rule.selectedCountries.distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
+        val incompleteSelected = selectedCountries.filter { it in candidates.incompleteCountries }
+        if (incompleteSelected.isNotEmpty()) return Plan(targetText, rule, "来源候选池不完整（" + incompleteSelected.joinToString("、") + "），保留目标原值")
         var shortage = 0
         var noCandidates = 0
         val portShortageNotes = ArrayList<String>()
