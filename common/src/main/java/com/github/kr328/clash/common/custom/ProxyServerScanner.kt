@@ -243,8 +243,7 @@ object ProxyServerScanner {
         while (insertAt > 1 && value[insertAt - 1].isWhitespace()) insertAt--
         val prefix = if (insertAt > 1 && value[insertAt - 1] == ',') " port: " else ", port: "
         if (prefix == " port: ") insertAt++
-        val suffix = value.substring(insertAt, close)
-        return Node(name!!, server!!.value, server!!.start, server!!.end, line, port?.value, port?.start ?: -1, port?.end ?: -1, portKeyCount, absolute + insertAt, prefix, suffix) to null
+        return Node(name!!, server!!.value, server!!.start, server!!.end, line, port?.value, port?.start ?: -1, port?.end ?: -1, portKeyCount, absolute + insertAt, prefix, "") to null
     }
 
     private fun flowClose(value: String): Int {
