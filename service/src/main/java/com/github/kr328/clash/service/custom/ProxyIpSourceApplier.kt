@@ -311,9 +311,8 @@ object ProxyIpSourceApplier {
                 if (currentSource.lastModified() != sourceTime || currentSource.length() != sourceLength ||
                     currentTarget.lastModified() != targetTime || currentTarget.length() != targetLength
                 ) return@applyCustom false
-                if (readText(currentSource) != sourceText || readText(currentTarget) != targetText) {
-                    return@applyCustom false
-                }
+                // Source snapshot is guarded by mtime + length; full text verification remains for target.
+                if (readText(currentTarget) != targetText) return@applyCustom false
 
                 val imported = ImportedDao().queryByUUID(targetUuid) ?: return@applyCustom false
                 if (imported.type != Profile.Type.File || PendingDao().queryByUUID(targetUuid) != null) {
