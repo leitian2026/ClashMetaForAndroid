@@ -33,7 +33,20 @@ object ProxyIpSourceApplier {
 
     fun afterUpdateAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid, false)
 
-    fun runNowAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid, true)
+    fun runNowAsync(context: Context, targetUuid: UUID) = startManualAsync(context, targetUuid)
+
+    private fun startManualAsync(context: Context, targetUuid: UUID) {
+        if (ProxyIpSourceStore.read(context, targetUuid) == null) return
+        thread(name = "custom-proxy-ip-source-manual") {
+            synchronized(applyLock) {
+                try {
+                    runBlocking { applyRule(context.applicationContext, ProxyIpSourceStore.read(context, targetUuid) ?: return@runBlocking, true) }
+                } catch (_: Exception) {
+                    // Manual execution is isolated from profile update failures.
+                }
+            }
+        }
+    }
 
     private fun startAsync(context: Context, sourceUuid: UUID, manual: Boolean) {
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
