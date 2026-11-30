@@ -37,7 +37,15 @@ object ProxyIpPortPlan {
         val port = sourcePorts.getValue(first).single()
         val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
         val previousSamePort = previous.filter { it in samePort }
-        val selection = ProxyIpSelection.selectCountry(previousSamePort, samePort, count, rotate = rotate)
+        val selection = if (previous.isNotEmpty()) {
+            val kept = previousSamePort.take(count.coerceAtLeast(1)).toMutableList()
+            if (rotate && kept.size > 1) kept.add(kept.removeAt(0))
+            else if (rotate && kept.size == 1 && samePort.size > 1) {
+                val index = samePort.indexOf(kept.single())
+                kept[0] = samePort[(index + 1) % samePort.size]
+            }
+            ProxyIpSelection.CountrySelection(kept, (count.coerceAtLeast(1) - kept.size).coerceAtLeast(0), true)
+        } else ProxyIpSelection.selectCountry(emptyList(), samePort, count, rotate = rotate)
         val selected = selection.selected
         val shortage = (count.coerceAtLeast(1) - selected.size).coerceAtLeast(0)
         val message = if (shortage > 0) {
