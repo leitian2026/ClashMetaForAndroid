@@ -34,7 +34,7 @@ class ProxyIpSourceDesign(
         data class SelectSource(val profile: Profile) : Request()
         data class SelectTarget(val profile: Profile) : Request()
         data class Save(val rule: ProxyIpSourceRule) : Request()
-        data class SetEnabled(val enabled: Boolean)
+        data class SetEnabled(val enabled: Boolean) : Request()
         data class RunNow(val rule: ProxyIpSourceRule) : Request()
         data class Restore(val rule: ProxyIpSourceRule) : Request()
         data class Preview(val rule: ProxyIpSourceRule) : Request()
