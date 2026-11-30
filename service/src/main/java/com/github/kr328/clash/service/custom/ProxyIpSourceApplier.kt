@@ -33,6 +33,23 @@ object ProxyIpSourceApplier {
     private val applyLock = Any()
     private const val PREVIEW_MAX_LINES = 20
 
+    fun onCoreLoadedAsync(context: Context) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
+        thread(name = "custom-proxy-ip-core-loaded") {
+            val app = context.applicationContext
+            synchronized(applyLock) {
+                runCatching {
+                    runBlocking {
+                        ProxyIpSourceStore.list(app).filter { it.pendingRerun == "core" }.forEach { rule ->
+                            ProxyIpSourceStore.write(app, rule.copy(pendingRerun = ""))
+                            applyRule(app, rule.copy(pendingRerun = ""), false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun afterUpdateAsync(context: Context, sourceUuid: UUID, updatedSourceText: String) =
         startAsync(context, sourceUuid, updatedSourceText)
 
@@ -583,6 +600,7 @@ object ProxyIpSourceApplier {
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
             lastPoolSignatures = nextPoolSignatures,
+            pendingRerun = if (candidates.skippedDomains > 0) "core" else rule.pendingRerun,
             hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,
