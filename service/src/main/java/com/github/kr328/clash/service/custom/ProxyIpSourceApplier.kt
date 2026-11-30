@@ -36,6 +36,15 @@ object ProxyIpSourceApplier {
     fun afterUpdateAsync(context: Context, sourceUuid: UUID, updatedSourceText: String) =
         startAsync(context, sourceUuid, updatedSourceText)
 
+    // CUSTOM #180: defer subscription config read until rules are confirmed to exist.
+    fun afterUpdateAsync(context: Context, sourceUuid: UUID, sourceFile: File) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
+        thread(name = "custom-proxy-ip-source") {
+            val text = readText(sourceFile) ?: return@thread
+            startAsync(context, sourceUuid, text)
+        }
+    }
+
     // The functions below run in the :background process (see ProxyIpSourceBridge), serialised with automatic runs.
 
     fun saveBlocking(context: Context, rule: ProxyIpSourceRule): Boolean = synchronized(applyLock) {

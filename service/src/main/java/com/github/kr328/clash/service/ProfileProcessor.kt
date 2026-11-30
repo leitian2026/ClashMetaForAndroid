@@ -111,7 +111,7 @@ object ProfileProcessor {
                 if (replaced && snapshot.type != Profile.Type.File) {
                     UpdateGuard.afterUpdateAsync(context, snapshot.uuid) // CUSTOM:
                     ProxyIpSourceApplier.afterUpdateAsync(
-                        context, snapshot.uuid, context.importedDir.resolve(snapshot.uuid.toString()).resolve("config.yaml").readText(Charsets.UTF_8),
+                        context, snapshot.uuid, context.importedDir.resolve(snapshot.uuid.toString()).resolve("config.yaml"),
                     ) // CUSTOM #180
                 }
             }
@@ -165,7 +165,7 @@ object ProfileProcessor {
                 if (replaced && snapshot.type != Profile.Type.File) {
                     UpdateGuard.afterUpdateAsync(context, snapshot.uuid) // CUSTOM:
                     ProxyIpSourceApplier.afterUpdateAsync(
-                        context, snapshot.uuid, context.importedDir.resolve(snapshot.uuid.toString()).resolve("config.yaml").readText(Charsets.UTF_8),
+                        context, snapshot.uuid, context.importedDir.resolve(snapshot.uuid.toString()).resolve("config.yaml"),
                     ) // CUSTOM #180
                 }
             }
