@@ -23,6 +23,10 @@ object ProxyIpSelection {
         val limit = count.coerceAtLeast(1)
         val retained = previous.distinct().filter { it in available }.take(limit).toMutableList()
         if (rotate && retained.size > 1) retained.add(retained.removeAt(0))
+        else if (rotate && retained.size == 1 && available.size > 1) {
+            val currentIndex = available.indexOf(retained.single())
+            retained[0] = available[(currentIndex + 1) % available.size]
+        }
         val selected = retained.toMutableList()
         available.forEach { ip ->
             if (selected.size < limit && ip !in selected) selected += ip

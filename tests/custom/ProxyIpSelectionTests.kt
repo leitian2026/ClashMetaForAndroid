@@ -14,6 +14,8 @@ object ProxyIpSelectionTests {
 
         val manualRotate = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3, rotate = true)
         check(manualRotate.selected == listOf("B", "C", "A"), "manual run rotates retained selection")
+        val singleRotate = ProxyIpSelection.selectCountry(listOf("A"), listOf("A", "B", "C"), 1, rotate = true)
+        check(singleRotate.selected == listOf("B"), "manual single-IP selection advances to next pool item")
         val automaticStable = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
         check(automaticStable.selected == listOf("A", "B", "C"), "automatic run does not rotate")
 
