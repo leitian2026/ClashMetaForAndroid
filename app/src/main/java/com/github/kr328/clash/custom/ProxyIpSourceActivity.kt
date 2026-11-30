@@ -117,7 +117,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             page.showTarget(request.profile, target?.first, rule, target?.second?.keys.orEmpty())
                         }
                         is ProxyIpSourceDesign.Request.RunNow -> {
-                            ProxyIpSourceApplier.afterUpdateAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.sourceUuid))
+                            ProxyIpSourceApplier.runNowAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.sourceUuid))
                             page.showRunStarted()
                         }
                         is ProxyIpSourceDesign.Request.Save -> {
