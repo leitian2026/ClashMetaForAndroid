@@ -41,7 +41,11 @@ object ProxyIpSourceApplier {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         thread(name = "custom-proxy-ip-source") {
             val text = readText(sourceFile) ?: return@thread
-            startAsync(context, sourceUuid, text)
+            synchronized(applyLock) {
+                runCatching {
+                    runBlocking { applyRules(context.applicationContext, sourceUuid, false, text) }
+                }
+            }
         }
     }
 
@@ -711,11 +715,13 @@ object ProxyIpSourceApplier {
     }
 
     private fun record(context: Context, rule: ProxyIpSourceRule, result: String) {
-        val previous = runCatching { ProxyIpSourceStore.read(context, UUID.fromString(rule.targetUuid)) }.getOrNull()
-        ProxyIpSourceStore.write(
-            context,
-            rule.copy(lastAppliedAt = System.currentTimeMillis(), lastResult = result),
-        )
-        if (previous?.lastResult != result) context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
+        val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
+        val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
+        val next = rule.copy(lastResult = result)
+        if (previous == next.copy(lastAppliedAt = previous.lastAppliedAt)) return
+        val resultChanged = previous?.lastResult != result
+        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = System.currentTimeMillis())) && resultChanged) {
+            context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
+        }
     }
 }
