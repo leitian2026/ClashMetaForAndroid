@@ -9,8 +9,8 @@ object ProxyIpSelection {
     )
 
     /**
-     * Keeps previous IPs that still occur in the current subscription, then fills from
-     * subscription order. An empty candidate list means the caller must retain the target value.
+     * Scheme 12: retain previous IPs and fill remaining slots in subscription order.
+     * An unchanged candidate pool therefore never rotates.
      */
     fun selectCountry(
         previous: List<String>,
@@ -19,15 +19,12 @@ object ProxyIpSelection {
     ): CountrySelection {
         val available = candidates.distinct()
         if (available.isEmpty()) return CountrySelection(emptyList(), 0, false)
-
         val limit = count.coerceAtLeast(1)
-        if (available.size <= limit) {
-            return CountrySelection(available, (limit - available.size).coerceAtLeast(0), true)
+        val selected = previous.distinct().filter { it in available }.take(limit).toMutableList()
+        available.forEach { ip ->
+            if (selected.size < limit && ip !in selected) selected += ip
         }
-        val previousLast = previous.lastOrNull()?.let(available::indexOf)?.takeIf { it >= 0 }
-        val start = previousLast?.let { (it + 1) % available.size } ?: 0
-        val selected = List(limit) { offset -> available[(start + offset) % available.size] }
-        return CountrySelection(selected, 0, true)
+        return CountrySelection(selected, (limit - selected.size).coerceAtLeast(0), true)
     }
 
     /**

@@ -10,7 +10,7 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")),
             count = 2,
         ).result!!
-        check(allSame.selected == listOf("C", "A"), "uniform source ports preserve normal country rotation")
+        check(allSame.selected == listOf("A", "B"), "uniform source ports preserve stable previous IPs")
         check(allSame.shortage == 0, "uniform source ports have no shortage")
 
         val filtered = ProxyIpPortPlan.select(
@@ -22,7 +22,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(filtered.port == "443" && filtered.selected == listOf("D", "A"), "first rotated IP fixes port and selection rotates only within that port")
+        check(filtered.port == "443" && filtered.selected == listOf("A", "B"), "first retained IP fixes port and selection remains stable")
 
         val firstChoosesOtherPort = ProxyIpPortPlan.select(
             previous = listOf("A", "B"),
@@ -33,7 +33,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(firstChoosesOtherPort.port == "2980" && firstChoosesOtherPort.selected == listOf("B", "C"), "first IP determines port before filtering")
+        check(firstChoosesOtherPort.port == "443" && firstChoosesOtherPort.selected == listOf("A"), "retained first IP determines port before filtering")
 
         val shortage = ProxyIpPortPlan.select(
             previous = emptyList(),
@@ -96,6 +96,6 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("2980"), "C" to setOf("443"), "D" to setOf("2980")),
             count = 1,
         ).result!!
-        check(rotateBack.port == "2980" && nextRound.port == "443", "rotation follows the last written IP across port groups")
+        check(rotateBack.port == "2980" && nextRound.port == "2980", "unchanged candidate pool keeps selected port stable")
     }
 }

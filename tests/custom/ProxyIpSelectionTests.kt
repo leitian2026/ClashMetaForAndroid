@@ -9,7 +9,7 @@ object ProxyIpSelectionTests {
             candidates = listOf("1.1.1.1", "2.2.2.2", "3.3.3.3"),
             count = 2,
         )
-        check(stable.selected == listOf("2.2.2.2", "3.3.3.3"), "country selection rotates after the previous last IP in subscription order")
+        check(stable.selected == listOf("2.2.2.2", "1.1.1.1"), "previous IPs remain stable without rotation")
         check(stable.shortage == 0 && stable.hasCandidates, "enough candidates have no shortage")
 
         val filled = ProxyIpSelection.selectCountry(
@@ -37,12 +37,12 @@ object ProxyIpSelectionTests {
         val roundOne = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D", "E", "F"), 3)
         val roundTwo = ProxyIpSelection.selectCountry(roundOne.selected, listOf("A", "B", "C", "D", "E", "F"), 3)
         val roundThree = ProxyIpSelection.selectCountry(roundTwo.selected, listOf("A", "B", "C", "D", "E", "F"), 3)
-        check(roundOne.selected == listOf("D", "E", "F") && roundTwo.selected == listOf("A", "B", "C") && roundThree.selected == listOf("D", "E", "F"), "six candidates rotate through consecutive batches")
+        check(roundOne.selected == listOf("A", "B", "C") && roundTwo.selected == listOf("A", "B", "C") && roundThree.selected == listOf("A", "B", "C"), "unchanged candidate pool does not rotate")
         val four = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
         val fourNext = ProxyIpSelection.selectCountry(four.selected, listOf("A", "B", "C", "D"), 3)
-        check(four.selected == listOf("D", "A", "B") && fourNext.selected == listOf("C", "D", "A"), "four candidates rotate with wraparound")
+        check(four.selected == listOf("A", "B", "C") && fourNext.selected == listOf("A", "B", "C"), "unchanged candidate pool remains stable")
         val changed = ProxyIpSelection.selectCountry(listOf("old", "A", "B"), listOf("A", "B", "C", "D"), 3)
-        check(changed.selected == listOf("C", "D", "A"), "rotation starts from zero when previous last IP is no longer available")
+        check(changed.selected == listOf("A", "B", "C"), "stale previous IP is discarded and candidates fill in subscription order")
         val allAvailable = ProxyIpSelection.selectCountry(listOf("C"), listOf("A", "B"), 4)
         check(allAvailable.selected == listOf("A", "B") && allAvailable.shortage == 2, "small candidate set preserves subscription order and shortage")
 
