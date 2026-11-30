@@ -81,7 +81,7 @@ object ProxyIpSourceApplier {
             record(context, rule, "来源配置没有 proxies 列表")
             return
         }
-        val candidates = collectCandidates(sourceScan)
+        val candidates = collectCandidates(sourceScan, rule.selectedCountries.toSet())
         val targetUuid = try {
             UUID.fromString(rule.targetUuid)
         } catch (_: Exception) {
@@ -167,7 +167,7 @@ object ProxyIpSourceApplier {
         record(context, plan.rule, plan.result)
     }
 
-    private fun collectCandidates(scan: ProxyServerScanner.Result): CandidateData {
+    private fun collectCandidates(scan: ProxyServerScanner.Result, selectedCountries: Set<String>): CandidateData {
         val entries = ArrayList<SourceEntry>()
         val domains = LinkedHashSet<String>()
         val nodeCountries = LinkedHashMap<String, String>()
@@ -182,6 +182,7 @@ object ProxyIpSourceApplier {
                 unknown++
                 return@forEach
             }
+            if (code !in selectedCountries) return@forEach
             nodeCountries[node.name] = code
             val server = node.server.trim()
             val domain = server.takeIf(::isDomain)
