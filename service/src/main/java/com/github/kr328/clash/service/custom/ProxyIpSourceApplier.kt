@@ -389,7 +389,7 @@ object ProxyIpSourceApplier {
         }
         if (!applied) {
             if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
-            record(context, rule.copy(pendingRerun = "target"), "目标配置正在编辑或已变化，本次跳过")
+            record(context, rule.copy(pendingRerun = if (manual) "" else "target"), "目标配置正在编辑或已变化，本次跳过")
             return
         }
         record(context, plan.rule, plan.result)
@@ -618,7 +618,7 @@ object ProxyIpSourceApplier {
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
             lastPoolSignatures = nextPoolSignatures,
-            pendingRerun = if (candidates.skippedDomains > 0) "core" else rule.pendingRerun,
+            pendingRerun = if (manual) "" else if (candidates.skippedDomains > 0) "core" else rule.pendingRerun,
             hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,
