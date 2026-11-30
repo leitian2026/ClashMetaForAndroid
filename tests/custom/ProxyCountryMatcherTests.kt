@@ -60,5 +60,6 @@ object ProxyCountryMatcherTests {
         check(!same.mismatch, "matching flag and text do not report disagreement")
 
         check(ProxyCountryMatcher.match("unknown node").countryCode == null, "unknown name remains unclassified")
+        check(ProxyCountryMatcher.match("jp unknown").countryCode == null, "lowercase country code rejected")
     }
 }

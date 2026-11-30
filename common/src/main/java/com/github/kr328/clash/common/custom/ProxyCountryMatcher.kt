@@ -66,7 +66,7 @@ object ProxyCountryMatcher {
             put("taiwan", "TW")
         }.entries.sortedByDescending { it.key.length }
     }
-    private val textCode = Regex("(?<![\\p{L}\\p{N}])([A-Za-z]{2,3})(?![\\p{L}\\p{N}])")
+    private val textCode = Regex("(?<![\\p{L}\\p{N}])([A-Z]{2,3})(?![\\p{L}\\p{N}])")
 
     fun match(name: String): Match {
         val flag = flagCountryCode(name)
