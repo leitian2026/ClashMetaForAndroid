@@ -133,10 +133,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             page.showRestoreStarted()
                         }
                         is ProxyIpSourceDesign.Request.Save -> {
-                            val saved = withContext(Dispatchers.IO) {
-                                ProxyIpSourceStore.write(this@ProxyIpSourceActivity, request.rule)
+                            ProxyIpSourceApplier.saveAsync(this@ProxyIpSourceActivity, request.rule) { saved ->
+                                runOnUiThread {
+                                    if (saved) page.showSaved(request.rule) else page.showSaveFailed()
+                                }
                             }
-                            if (saved) page.showSaved(request.rule) else page.showSaveFailed()
                         }
                     }
                 }

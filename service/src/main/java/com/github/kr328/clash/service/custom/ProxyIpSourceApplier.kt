@@ -35,6 +35,22 @@ object ProxyIpSourceApplier {
 
     fun runNowAsync(context: Context, targetUuid: UUID) = startManualAsync(context, targetUuid)
 
+    fun saveAsync(context: Context, rule: ProxyIpSourceRule, onResult: (Boolean) -> Unit) {
+        thread(name = "custom-proxy-ip-source-save") {
+            synchronized(applyLock) {
+                val previous = runCatching {
+                    ProxyIpSourceStore.read(context, UUID.fromString(rule.targetUuid))
+                }.getOrNull()
+                val saved = runBlocking {
+                    val restored = previous == null || previous.mode == rule.mode ||
+                        restore(context.applicationContext, UUID.fromString(rule.targetUuid))
+                    restored && ProxyIpSourceStore.write(context, rule)
+                }
+                onResult(saved)
+            }
+        }
+    }
+
     fun previewAsync(context: Context, targetUuid: UUID, onResult: (String, String) -> Unit) {
         thread(name = "custom-proxy-ip-source-preview") {
             synchronized(applyLock) {
@@ -69,30 +85,30 @@ object ProxyIpSourceApplier {
     fun restoreAsync(context: Context, targetUuid: UUID) {
         thread(name = "custom-proxy-ip-source-restore") {
             synchronized(applyLock) {
-                restore(context.applicationContext, targetUuid)
+                runBlocking { restore(context.applicationContext, targetUuid) }
             }
         }
     }
 
-    private fun restore(context: Context, targetUuid: UUID) {
-        val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return
+    private suspend fun restore(context: Context, targetUuid: UUID): Boolean {
+        val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return false
         val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
         if (!readableConfig(targetFile)) {
             record(context, rule, "目标配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
-            return
+            return false
         }
         val targetText = readText(targetFile) ?: run {
             record(context, rule, "读取目标配置失败")
-            return
+            return false
         }
         val restore = ProxyIpSourcePlan.restore(targetText, rule)
         if (restore.error != null || restore.text == null) {
             record(context, rule, restore.error ?: "还原失败")
-            return
+            return false
         }
         if (restore.text == targetText) {
             record(context, rule, "没有需要还原的内容")
-            return
+            return true
         }
         val modifiedAt = targetFile.lastModified()
         val length = targetFile.length()
@@ -138,12 +154,12 @@ object ProxyIpSourceApplier {
         } catch (e: Exception) {
             if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
             record(context, rule, "核心校验失败，未还原：" + (e.message ?: e.javaClass.simpleName))
-            return
+            return false
         }
         if (!applied) {
             if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
             record(context, rule, "目标配置正在编辑或已变化，本次未还原")
-            return
+            return false
         }
         record(
             context,
@@ -154,6 +170,7 @@ object ProxyIpSourceApplier {
             ),
             "已还原（hosts 端口保持原值）",
         )
+        return true
     }
 
     private fun startManualAsync(context: Context, targetUuid: UUID) {
