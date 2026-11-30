@@ -33,6 +33,7 @@ object ProxyIpSourceApplier {
 
     fun afterUpdateAsync(context: Context, sourceUuid: UUID) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+        if (ProxyIpSourceStore.list(context).none { it.sourceUuid == sourceUuid.toString() }) return
         thread(name = "custom-proxy-ip-source") {
             synchronized(applyLock) {
                 try {
@@ -467,10 +468,11 @@ object ProxyIpSourceApplier {
     }
 
     private fun record(context: Context, rule: ProxyIpSourceRule, result: String) {
+        val previous = runCatching { ProxyIpSourceStore.read(context, UUID.fromString(rule.targetUuid)) }.getOrNull()
         ProxyIpSourceStore.write(
             context,
             rule.copy(lastAppliedAt = System.currentTimeMillis(), lastResult = result),
         )
-        context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
+        if (previous?.lastResult != result) context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
     }
 }
