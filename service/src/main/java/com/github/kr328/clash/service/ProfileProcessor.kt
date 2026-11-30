@@ -229,8 +229,9 @@ object ProfileProcessor {
             profileLock.withLock {
                 PendingDao().remove(uuid)
 
-                context.pendingDir.resolve(uuid.toString()).deleteRecursively()
+                val released = context.pendingDir.resolve(uuid.toString()).deleteRecursively()
                 ProxyIpSourceApplier.onTargetReleasedAsync(context, uuid) // CUSTOM #180: event-triggered target retry
+                released
             }
         }
     }
