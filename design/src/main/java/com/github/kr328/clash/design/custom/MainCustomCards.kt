@@ -75,7 +75,7 @@ class MainCustomCards(
         val summary = state as? IssuesDisplayState.Summary ?: return
         val active = summary.snapshot?.items.orEmpty().filter { !it.ignored && !it.resolved }
         val updateGuard = updateGuard()
-        val proxyIpStatus = ProxyIpSourceStore.list(context).maxByOrNull { it.lastAppliedAt }
+        val proxyIpStatus = ProxyIpSourceStore.mostRecentlySaved(context)
             ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }?.lastResult
         val identity = summary.identity
         val networkError = identity?.takeIf { it.hasNetworkError }
