@@ -13,6 +13,13 @@ object ProxyIpPortPlanTests {
         check(allSame.selected == listOf("A", "B"), "uniform source ports preserve stable previous IPs")
         check(allSame.shortage == 0, "uniform source ports have no shortage")
 
+        val rotated = ProxyIpPortPlan.select(
+            previous = listOf("A", "B"), candidates = listOf("A", "B", "C"),
+            sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")),
+            count = 2, rotate = true,
+        ).result!!
+        check(rotated.selected == listOf("B", "A"), "manual selection rotates retained IP order within port group")
+
         val filtered = ProxyIpPortPlan.select(
             previous = listOf("A", "B", "C"),
             candidates = listOf("A", "B", "C", "D"),
