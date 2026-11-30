@@ -24,6 +24,7 @@ fun main() {
     ProxyCountryMatcherTests.run()
     ProxyIpSelectionTests.run()
     ProxyIpPortPlanTests.run()
+    ProxyIpSourceRecordPolicyTests.run()
     ProxyServerScannerTests.run()
     ProxyIpTextRewriteTests.run()
     ProxyIpSourcePlanTests.run()
