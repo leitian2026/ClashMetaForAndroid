@@ -19,7 +19,7 @@
 |`design/src/main/res/layout/design_main.xml`|#7 #8 #20 #21 #22 #32 #53 #168 #174|中|详见下方“细节”。|
 |`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
 |`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 停止分支清除 CoreLoadedState，并在 call() 加 proxyIpSource 分支转给 ProxyIpSourceBridge。|
-|`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|载入成功后标记 CoreLoadedState；当前未接入待补应用重试，避免应用目标配置触发递归重应用。|
 |`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #53 #146 #174|低|重加 customCards、setCustomCards()；#146 setCustomIssues(IssuesDisplayState)；Request 枚举加 OpenCon…|
 |`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#169 #180|低|carrier_switch_view 和 proxy_ip_source_view 点击分别打开对应配置页；保留既有长按提示。|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块，不用再改这里）|
