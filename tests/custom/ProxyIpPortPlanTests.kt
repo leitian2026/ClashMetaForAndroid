@@ -10,7 +10,7 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")),
             count = 2,
         ).result!!
-        check(allSame.selected == listOf("C", "A"), "uniform source ports rotate from previous last IP")
+        check(allSame.selected == listOf("A", "B"), "uniform source ports preserve previous IPs")
         check(allSame.shortage == 0, "uniform source ports have no shortage")
         val rotateOne = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 1).result!!
         check(rotateOne.selected == listOf("B"), "manual single IP rotates within selected port group")
@@ -25,7 +25,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(filtered.port == "443" && filtered.selected == listOf("D", "A"), "same-port candidates rotate after previous last IP")
+        check(filtered.port == "443" && filtered.selected == listOf("A", "B"), "same-port candidates retain previous IPs")
 
         val firstChoosesOtherPort = ProxyIpPortPlan.select(
             previous = listOf("A", "B"),
@@ -36,7 +36,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(firstChoosesOtherPort.port == "443" && firstChoosesOtherPort.selected == listOf("A"), "first candidate port establishes selection group")
+        check(firstChoosesOtherPort.port == "2980" && firstChoosesOtherPort.selected == listOf("B", "C"), "first IP determines port 2980 and selects B,C")
 
         val shortage = ProxyIpPortPlan.select(
             previous = emptyList(),
@@ -99,6 +99,9 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("2980"), "C" to setOf("443"), "D" to setOf("2980")),
             count = 1,
         ).result!!
-        check(rotateBack.port == "2980" && nextRound.port == "2980", "port group selection remains valid")
+        check(rotateBack.port == "2980" && nextRound.port == "443", "rotateBack/nextRound ports 2980/443")
+
+        val stablePort = ProxyIpPortPlan.select(listOf("B", "A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 2, keepPrevious = true).result!!
+        check(stablePort.selected == listOf("B", "A"), "keepPrevious retains usable IPs")
     }
 }

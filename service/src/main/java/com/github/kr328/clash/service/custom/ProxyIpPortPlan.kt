@@ -34,10 +34,11 @@ object ProxyIpPortPlan {
         val usable = available.filter { sourcePorts[it]?.size == 1 }
         if (usable.isEmpty()) return Decision(null, "没有来源端口唯一的候选 IP")
         val first = if (keepPrevious) previous.firstOrNull { it in usable } ?: usable.first()
-            else previous.lastOrNull()?.let(usable::indexOf)?.takeIf { it >= 0 }?.let { usable[(it + 1) % usable.size] } ?: usable.first()
+            else ProxyIpSelection.selectCountry(previous.filter { it in usable }, usable, count).selected.first()
         val port = sourcePorts.getValue(first).single()
         val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
-        val selection = ProxyIpSelection.selectCountry(previous.filter { it in samePort }, samePort, count, keepPrevious = keepPrevious)
+        val selection = if (keepPrevious) ProxyIpSelection.selectCountry(previous.filter { it in samePort }, samePort, count, keepPrevious = true)
+            else ProxyIpSelection.selectCountry(previous.filter { it in samePort }, samePort, count)
         val selected = selection.selected
         val shortage = (count.coerceAtLeast(1) - selected.size).coerceAtLeast(0)
         val message = if (shortage > 0) {

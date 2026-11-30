@@ -11,7 +11,7 @@ object ProxyIpPoolSignatureTests {
         val signature = ProxyIpPoolSignature.create(listOf("A", "B"), ports, false)
         check(ProxyIpPoolSignature.shouldKeepPrevious(false, listOf("A", "B"), listOf("A", "B"), signature, signature), "same pool signature retains prior selection")
         check(!ProxyIpPoolSignature.shouldKeepPrevious(true, listOf("A", "B"), listOf("A", "B"), signature, signature), "manual execution always rotates")
-        check(!ProxyIpPoolSignature.shouldKeepPrevious(false, listOf("A"), listOf("A", "B"), signature, signature), "partial previous selection is not retained")
+        check(ProxyIpPoolSignature.shouldKeepPrevious(false, listOf("A"), listOf("A", "B"), signature, signature), "partial previous selection is retained with unchanged pool")
         check(!ProxyIpPoolSignature.shouldKeepPrevious(false, listOf("A"), listOf("A", "B"), signature, "changed"), "changed pool signature rotates")
         check(!ProxyIpPoolSignature.shouldKeepPrevious(false, listOf("old"), listOf("A", "B"), signature, signature), "previous IP outside pool rotates")
     }
