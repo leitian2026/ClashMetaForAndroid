@@ -464,6 +464,7 @@ object ProxyIpSourceApplier {
     ): Plan {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
+        val nextPoolSignatures = LinkedHashMap(rule.lastPoolSignatures)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
         val selectedCountries = rule.selectedCountries.distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
@@ -537,6 +538,7 @@ object ProxyIpSourceApplier {
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
                         nextWritten[country] = chosen
+                        nextPoolSignatures[country] = poolSignature(country, candidates, rule.applyPort)
                     }
                     chosen.forEach(combined::add)
                 }
@@ -580,6 +582,7 @@ object ProxyIpSourceApplier {
 
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
+            lastPoolSignatures = nextPoolSignatures,
             hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,
@@ -589,6 +592,13 @@ object ProxyIpSourceApplier {
             noCandidates, shortage, keptIncomplete, portShortageNotes,
         )
         return Plan(updatedText, nextRule, result, changes)
+    }
+
+    private fun poolSignature(country: String, candidates: CandidateData, applyPort: Boolean): String {
+        val ips = candidates.ips[country].orEmpty()
+        return if (!applyPort) ips.joinToString("|") else ips.joinToString("|") { ip ->
+            ip + ":" + candidates.sourcePorts[ip].orEmpty().sorted().joinToString(",")
+        }
     }
 
     private fun planResult(
