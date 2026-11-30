@@ -80,7 +80,7 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `core/src/main/golang/go.mod`
 以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls 和 golang.org/x/sys 从间接依赖提升到直接 require；保持已核对的版本（http v0.1.8、项目锁定的 quic-go、tls v0.1.9、x/sys v0.30.0），不擅自升级。若上游更新这些依赖，先重新核对 http3 API 和模块版本，再同步调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
-apply()：异常包装（#27）、File 历史（#28/#56）；#180 加 keepHistory、beforeApply，同步传更新快照给 afterUpdateAsync；delete() 清历史、快照及映射（#169/#180）；release() 在清理 pending 后触发 #180 target 重跑挂钩。
+apply()：异常包装（#27）、File 历史（#28/#56）；#180 加 keepHistory、beforeApply，更新完成挂钩传不可变快照字符串；delete() 清历史、快照及映射（#169/#180）；release() 清理 pending 后触发 #180 target 重跑挂钩。
 
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
