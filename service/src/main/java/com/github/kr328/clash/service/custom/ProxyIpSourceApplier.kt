@@ -31,13 +31,17 @@ import kotlin.concurrent.thread
 object ProxyIpSourceApplier {
     private val applyLock = Any()
 
-    fun afterUpdateAsync(context: Context, sourceUuid: UUID) {
-        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+    fun afterUpdateAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid, false)
+
+    fun runNowAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid, true)
+
+    private fun startAsync(context: Context, sourceUuid: UUID, manual: Boolean) {
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         if (ProxyIpSourceStore.list(context).none { it.sourceUuid == sourceUuid.toString() }) return
         thread(name = "custom-proxy-ip-source") {
             synchronized(applyLock) {
                 try {
-                    runBlocking { applyRules(context.applicationContext, sourceUuid) }
+                    runBlocking { applyRules(context.applicationContext, sourceUuid, manual) }
                 } catch (_: Exception) {
                     // This optional operation must never turn a successful subscription update into a failure.
                 }
@@ -59,15 +63,15 @@ object ProxyIpSourceApplier {
     )
     private data class Plan(val text: String, val rule: ProxyIpSourceRule, val result: String)
 
-    private suspend fun applyRules(context: Context, sourceUuid: UUID) {
-        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+    private suspend fun applyRules(context: Context, sourceUuid: UUID, manual: Boolean) {
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }.forEach { rule ->
-            if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
-            applyRule(context, rule)
+            if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
+            applyRule(context, rule, manual)
         }
     }
 
-    private suspend fun applyRule(context: Context, rule: ProxyIpSourceRule) {
+    private suspend fun applyRule(context: Context, rule: ProxyIpSourceRule, manual: Boolean) {
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         if (!readableConfig(sourceFile)) {
             record(context, rule, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
@@ -109,10 +113,10 @@ object ProxyIpSourceApplier {
         val targetTime = targetFile.lastModified()
         val targetLength = targetFile.length()
         var preparedByUs = false
-        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         val applied = try {
             ProfileProcessor.applyCustom(context, targetUuid) {
-                if (!ProxyIpSourceEnabledStore.isEnabled(context)) return@applyCustom false
+                if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return@applyCustom false
                 val currentSource = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
                 val currentTarget = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
                 if (currentSource.lastModified() != sourceTime || currentSource.length() != sourceLength ||
