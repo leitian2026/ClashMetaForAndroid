@@ -3,12 +3,12 @@ package com.github.kr328.clash.common.custom
 /** Small single-pass scanner for root proxies: entries; offsets address the original UTF-16 string. */
 object ProxyServerScanner {
     const val MAX_LINE = 4000
-    data class Node(val name: String, val server: String, val serverStart: Int, val serverEnd: Int, val line: Int, val port: String?, val portStart: Int, val portEnd: Int)
+    data class Node(val name: String, val server: String, val serverStart: Int, val serverEnd: Int, val line: Int, val port: String?, val portStart: Int, val portEnd: Int, val portKeyCount: Int = if (port == null) 0 else 1, val portInsertStart: Int = -1, val portInsertPrefix: String = "", val portInsertSuffix: String = "")
     data class Unreadable(val line: Int, val reason: String)
     data class Result(val nodes: List<Node>, val unreadable: List<Unreadable>, val hasProxiesSection: Boolean)
-    private data class Line(val number: Int, val start: Int, val value: String)
+    private data class Line(val number: Int, val start: Int, val value: String, val end: Int, val next: Int, val newline: String)
     private data class Scalar(val value: String, val start: Int, val end: Int)
-    private data class Block(var line: Int, var indent: Int, var name: String? = null, var server: Scalar? = null, var port: Scalar? = null, var error: String? = null)
+    private data class Block(var line: Int, var indent: Int, var name: String? = null, var server: Scalar? = null, var port: Scalar? = null, var portKeyCount: Int = 0, var lastFieldInsertStart: Int = -1, var portInsertPrefix: String = "", var portInsertSuffix: String = "", var insertError: String? = null, var error: String? = null)
 
     fun scan(text: String): Result {
         val nodes = ArrayList<Node>()
@@ -28,7 +28,7 @@ object ProxyServerScanner {
                 else -> null
             }
             if (reason != null) unreadable += Unreadable(item.line, reason)
-            else nodes += Node(name!!, server!!.value, server.start, server.end, item.line, item.port?.value, item.port?.start ?: -1, item.port?.end ?: -1)
+            else nodes += Node(name!!, server!!.value, server.start, server.end, item.line, item.port?.value, item.port?.start ?: -1, item.port?.end ?: -1, item.portKeyCount, if (item.insertError == null) item.lastFieldInsertStart else -1, item.portInsertPrefix, item.portInsertSuffix)
         }
 
         for (line in lines(text)) {
@@ -76,11 +76,15 @@ object ProxyServerScanner {
                     current = block
                     val field = keyValue(item, itemStart)
                     if (field != null) {
+                        setBlockInsertion(block, line)
                         if (field.first == "name") block.name = field.second?.value
                         if (field.first == "server") block.server = field.second
                         if (field.first == "server" && field.second == null) block.error = "empty server"
-                        if (field.first == "port") block.port = field.second
-                    }
+                        if (field.first == "port") {
+                            block.portKeyCount++
+                            block.port = if (block.portKeyCount == 1) field.second else null
+                        }
+                    } else block.insertError = "unsupported node field syntax"
                 }
                 continue
             }
@@ -89,16 +93,24 @@ object ProxyServerScanner {
                 finish()
                 continue
             }
+            setBlockInsertion(block, line)
             if (pad != block.indent + 2) continue
             val fieldOffset = absolute + value.indexOfFirst { !it.isWhitespace() }
-            val field = keyValue(value.trimStart(), fieldOffset) ?: continue
+            val field = keyValue(value.trimStart(), fieldOffset)
+            if (field == null) {
+                block.insertError = "unsupported node field syntax"
+                continue
+            }
             when (field.first) {
                 "name" -> if (block.name != null) block.error = "duplicate name" else block.name = field.second?.value
                 "server" -> if (block.server != null) block.error = "duplicate server" else {
                     block.server = field.second
                     if (field.second == null) block.error = "empty server"
                 }
-                "port" -> if (block.port != null) block.error = "duplicate port" else block.port = field.second
+                "port" -> {
+                    block.portKeyCount++
+                    block.port = if (block.portKeyCount == 1) field.second else null
+                }
             }
         }
         finish()
@@ -114,10 +126,22 @@ object ProxyServerScanner {
             while (end < text.length && text[end] != '\n' && text[end] != '\r') end++
             var next = end
             if (next < text.length) next += if (text[next] == '\r' && next + 1 < text.length && text[next + 1] == '\n') 2 else 1
-            result += Line(number++, start, text.substring(start, end))
+            result += Line(number++, start, text.substring(start, end), end, next, text.substring(end, next))
             start = next
         }
         return result
+    }
+
+    private fun setBlockInsertion(block: Block, line: Line) {
+        block.lastFieldInsertStart = line.next
+        val fieldIndent = " ".repeat(block.indent + 2)
+        if (line.newline.isEmpty()) {
+            block.portInsertPrefix = "\n$fieldIndent" + "port: "
+            block.portInsertSuffix = ""
+        } else {
+            block.portInsertPrefix = "$fieldIndent" + "port: "
+            block.portInsertSuffix = line.newline
+        }
     }
 
     private fun indent(value: String): Int = value.indexOfFirst { it != ' ' }.let { if (it < 0) value.length else it }
@@ -186,6 +210,7 @@ object ProxyServerScanner {
         var name: String? = null
         var server: Scalar? = null
         var port: Scalar? = null
+        var portKeyCount = 0
         var start = 1
         var quote: Char? = null
         var escaped = false
@@ -204,14 +229,17 @@ object ProxyServerScanner {
                     val field = keyValue(value.substring(start, i), absolute + start)
                     if (field?.first == "name") name = field.second?.value
                     if (field?.first == "server") server = field.second
-                    if (field?.first == "port") port = field.second
+                    if (field?.first == "port") {
+                        portKeyCount++
+                        port = if (portKeyCount == 1) field.second else null
+                    }
                     start = i + 1
                 }
             }
         }
         if (name.isNullOrBlank()) return null to "missing name"
         if (server == null) return null to "missing server"
-        return Node(name!!, server!!.value, server!!.start, server!!.end, line, port?.value, port?.start ?: -1, port?.end ?: -1) to null
+        return Node(name!!, server!!.value, server!!.start, server!!.end, line, port?.value, port?.start ?: -1, port?.end ?: -1, portKeyCount, absolute + close, ", port: ", "") to null
     }
 
     private fun flowClose(value: String): Int {
