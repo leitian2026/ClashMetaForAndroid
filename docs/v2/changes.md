@@ -180,5 +180,5 @@
 #176｜通知栏拆分为独立流量行与 IP 行：原“显示流量”开关控制实时速度与累计流量，新增默认开启的“显示 IP”开关并按内核事件更新；收起通知时将实时速度与 IP/节点合并显示在同一正文行，展开时分行显示；仅流量开启时亮屏每 5 秒刷新、息屏暂停，旧备份缺少 showIp 时恢复为开启。测试：NotificationDisplayPolicyTests.kt
 #177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选并逐项用 YamlLint 验证；应用前后核对全文，整段替换形成单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt，UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt；EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
 #178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选择地址族，IPv6 独立最多显示 4 个且不测速；域名解析并发查询 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
-#179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数；按 1024 进位显示 B / KiB / MiB / GiB / TiB；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
-#180｜订阅 IP 按国家自动应用：只读订阅节点 server，国家取自节点名，写入目标 hosts 或替换所选节点 server，订阅更新成功后自动执行；提交同编辑页但不存历史；页面操作经 StatusProvider 在 :background 执行。测试：ProxyHostsKeyScannerTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt。
+#179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数，按 1024 进位；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
+#180｜订阅 IP 按国家自动应用：按节点名匹配国家，写入 hosts 或替换所选节点 server；更新成功自动执行；页面操作经 StatusProvider 在 :background 执行，不存历史。测试：ProxyHostsKeyScannerTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt、ProxyServerScannerTests.kt、ProxyIpTextRewriteTests.kt。
