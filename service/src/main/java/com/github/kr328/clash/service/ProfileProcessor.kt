@@ -211,6 +211,8 @@ object ProfileProcessor {
                 ConfigUpdateSnapshot.deleteAll(context, uuid) // CUSTOM (CUSTOM.md #170)
                 CarrierSwitchStore.delete(context, uuid) // CUSTOM (CUSTOM.md #169): its carrier mapping goes with it
                 UpdateGuardStore.delete(context, uuid) // CUSTOM:: its warning goes with it
+                ProxyIpSourceStore.delete(context, uuid) // CUSTOM #180: target rule goes with it
+                ProxyIpSourceStore.deleteBySource(context, uuid) // CUSTOM #180: source rules go with it
 
                 context.sendProfileChanged(uuid)
             }
