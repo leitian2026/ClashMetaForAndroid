@@ -27,6 +27,7 @@ object ProxyIpPortPlan {
         candidates: List<String>,
         sourcePorts: Map<String, Set<String>>,
         count: Int,
+        rotate: Boolean = false,
     ): Decision {
         val available = candidates.distinct()
         if (available.isEmpty()) return Decision(null, null)
@@ -36,7 +37,7 @@ object ProxyIpPortPlan {
         val port = sourcePorts.getValue(first).single()
         val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
         val previousSamePort = previous.filter { it in samePort }
-        val selection = ProxyIpSelection.selectCountry(previousSamePort, samePort, count)
+        val selection = ProxyIpSelection.selectCountry(previousSamePort, samePort, count, rotate = rotate)
         val selected = selection.selected
         val shortage = (count.coerceAtLeast(1) - selected.size).coerceAtLeast(0)
         val message = if (shortage > 0) {

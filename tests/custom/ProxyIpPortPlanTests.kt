@@ -12,6 +12,8 @@ object ProxyIpPortPlanTests {
         ).result!!
         check(allSame.selected == listOf("A", "B"), "uniform source ports preserve stable previous IPs")
         check(allSame.shortage == 0, "uniform source ports have no shortage")
+        val rotateOne = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 1, rotate = true).result!!
+        check(rotateOne.selected == listOf("B"), "manual single IP rotates within selected port group")
 
 
         val filtered = ProxyIpPortPlan.select(
