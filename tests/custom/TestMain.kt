@@ -23,7 +23,6 @@ fun main() {
     CarrierSwitchMatcherTests.run()
     ProxyCountryMatcherTests.run()
     ProxyIpSelectionTests.run()
-    ProxyIpPoolSignatureTests.run()
     ProxyIpPortPlanTests.run()
     ProxyIpSourceRecordPolicyTests.run()
     ProxyIpRerunMarkTests.run()

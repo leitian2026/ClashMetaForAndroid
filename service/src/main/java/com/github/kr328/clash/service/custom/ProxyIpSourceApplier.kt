@@ -5,7 +5,6 @@ import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSelection
-import com.github.kr328.clash.common.custom.ProxyIpPoolSignature
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
@@ -471,7 +470,6 @@ object ProxyIpSourceApplier {
     ): Plan {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
-        val nextPoolSignatures = LinkedHashMap(rule.lastPoolSignatures)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
         val selectedCountries = rule.selectedCountries.distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
@@ -506,14 +504,9 @@ object ProxyIpSourceApplier {
                         return@forEach
                     }
                     val selection = if (rule.applyPort) {
-                        val portPoolSignature = poolSignature(country, candidates, true)
-                        val keepPrevious = ProxyIpPoolSignature.shouldKeepPrevious(
-                            manual, previous, candidates.ips[country].orEmpty(),
-                            rule.lastPoolSignatures[country], portPoolSignature,
-                        )
                         val decision = ProxyIpPortPlan.select(
                             previous, candidates.ips[country].orEmpty(),
-                            candidates.sourcePorts, rule.countPerCountry, keepPrevious = keepPrevious,
+                            candidates.sourcePorts, rule.countPerCountry, keepPrevious = !manual,
                         )
                         decision.error?.let {
                             portShortageNotes += "$country：$it，已跳过"
@@ -526,14 +519,10 @@ object ProxyIpSourceApplier {
                         return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
                     }
                     val chosen = if (rule.applyPort) selection?.selected ?: previous else {
-                        val poolSignature = poolSignature(country, candidates, rule.applyPort)
-                        val keepPrevious = ProxyIpPoolSignature.shouldKeepPrevious(
-                            manual, previous, candidates.ips[country].orEmpty(),
-                            rule.lastPoolSignatures[country], poolSignature,
-                        )
+                        // Automatic runs keep the previous IPs that are still in the pool and only replace vanished ones.
                         val normal = ProxyIpSelection.selectCountry(
                             previous, candidates.ips[country].orEmpty(), rule.countPerCountry,
-                            keepPrevious = keepPrevious,
+                            keepPrevious = !manual,
                         )
                         if (!normal.hasCandidates) {
                             noCandidates++
@@ -558,7 +547,6 @@ object ProxyIpSourceApplier {
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
                         nextWritten[country] = chosen
-                        nextPoolSignatures[country] = poolSignature(country, candidates, rule.applyPort)
                     }
                     chosen.forEach(combined::add)
                 }
@@ -602,7 +590,6 @@ object ProxyIpSourceApplier {
 
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
-            lastPoolSignatures = nextPoolSignatures,
             pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, candidates.skippedDomains),
             hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
@@ -613,10 +600,6 @@ object ProxyIpSourceApplier {
             noCandidates, shortage, keptIncomplete, portShortageNotes,
         )
         return Plan(updatedText, nextRule, result, changes)
-    }
-
-    private fun poolSignature(country: String, candidates: CandidateData, applyPort: Boolean): String {
-        return ProxyIpPoolSignature.create(candidates.ips[country].orEmpty(), candidates.sourcePorts, applyPort)
     }
 
     private fun planResult(

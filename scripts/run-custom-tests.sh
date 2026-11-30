@@ -43,7 +43,6 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/CarrierSwitchMatcher.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyCountryMatcher.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSelection.kt" \
-  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpPoolSignature.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortPlan.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceRecordPolicy.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpRerunMark.kt" \
@@ -65,7 +64,6 @@ fi
   "$ROOT/tests/custom/CarrierSwitchMatcherTests.kt" \
   "$ROOT/tests/custom/ProxyCountryMatcherTests.kt" \
   "$ROOT/tests/custom/ProxyIpSelectionTests.kt" \
-  "$ROOT/tests/custom/ProxyIpPoolSignatureTests.kt" \
   "$ROOT/tests/custom/ProxyIpPortPlanTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourceRecordPolicyTests.kt" \
   "$ROOT/tests/custom/ProxyIpRerunMarkTests.kt" \

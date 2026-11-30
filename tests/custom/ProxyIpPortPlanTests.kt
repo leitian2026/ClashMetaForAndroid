@@ -103,5 +103,7 @@ object ProxyIpPortPlanTests {
 
         val stablePort = ProxyIpPortPlan.select(listOf("B", "A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 2, keepPrevious = true).result!!
         check(stablePort.selected == listOf("B", "A"), "keepPrevious retains usable IPs")
+        val vanishedPort = ProxyIpPortPlan.select(listOf("A", "B"), listOf("B", "C", "D"), mapOf("B" to setOf("443"), "C" to setOf("443"), "D" to setOf("443")), 2, keepPrevious = true).result!!
+        check(vanishedPort.selected == listOf("B", "C") && vanishedPort.port == "443", "keepPrevious replaces only the vanished IP in the port group")
     }
 }

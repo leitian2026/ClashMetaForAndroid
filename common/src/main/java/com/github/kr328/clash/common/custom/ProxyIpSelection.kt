@@ -10,7 +10,7 @@ object ProxyIpSelection {
 
     /**
      * Scheme 12: retain previous IPs and fill remaining slots in subscription order.
-     * An unchanged candidate pool therefore never rotates.
+     * Previous IPs still in the pool are never swapped out; only vanished ones are replaced.
      */
     fun selectCountry(
         previous: List<String>,

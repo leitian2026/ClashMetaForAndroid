@@ -82,6 +82,10 @@ object ProxyIpSelectionTests {
             "server assignment shortage leaves unmatched nodes unchanged",
         )
 
+        val grown = ProxyIpSelection.selectCountry(listOf("A", "B"), listOf("A", "B", "C", "D", "E"), 2, keepPrevious = true)
+        check(grown.selected == listOf("A", "B"), "keepPrevious keeps IPs still in a grown pool")
+        val vanished = ProxyIpSelection.selectCountry(listOf("A", "B"), listOf("B", "C", "D"), 2, keepPrevious = true)
+        check(vanished.selected == listOf("B", "C"), "keepPrevious replaces only the vanished IP")
         val keep = ProxyIpSelection.selectCountry(listOf("B", "A"), listOf("A", "B", "C", "D"), 2, keepPrevious = true)
         check(keep.selected == listOf("B", "A"), "keepPrevious retains valid prior selection")
     }
