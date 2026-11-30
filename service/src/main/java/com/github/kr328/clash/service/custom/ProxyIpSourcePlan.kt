@@ -3,6 +3,7 @@ package com.github.kr328.clash.service.custom
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
+import com.github.kr328.clash.common.custom.ProxyServerScanner
 
 /** Small plan helpers kept outside the subscription-update applier. */
 internal object ProxyIpSourcePlan {
