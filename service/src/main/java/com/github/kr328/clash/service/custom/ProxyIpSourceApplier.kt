@@ -751,7 +751,8 @@ object ProxyIpSourceApplier {
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
         val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
         val next = rule.copy(lastResult = result)
-        if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result)) return
+        val stateChanged = previous != null && rule.copy(lastAppliedAt = previous.lastAppliedAt, lastResult = previous.lastResult) != previous
+        if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result, stateChanged)) return
         val resultChanged = previous?.lastResult != result
         if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = System.currentTimeMillis())) && resultChanged) {
             context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))

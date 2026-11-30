@@ -8,5 +8,6 @@ object ProxyIpSourceRecordPolicyTests {
         check(!ProxyIpSourceRecordPolicy.shouldWrite(123L, "same", "same"), "unchanged result skips persistence")
         check(ProxyIpSourceRecordPolicy.shouldWrite(123L, "old", "new"), "changed result persists")
         check(ProxyIpSourceRecordPolicy.shouldWrite(123L, null, "new"), "missing prior record persists")
+        check(ProxyIpSourceRecordPolicy.shouldWrite(123L, "same", "same", stateChanged = true), "state metadata change persists despite unchanged result")
     }
 }
