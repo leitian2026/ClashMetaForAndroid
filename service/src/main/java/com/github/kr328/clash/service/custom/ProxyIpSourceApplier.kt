@@ -32,9 +32,11 @@ import kotlin.concurrent.thread
 /** Applies country-matched subscription IPs after a successful subscription replacement. */
 object ProxyIpSourceApplier {
     private val applyLock = Any()
+    @Volatile private var applyingTargetUuid: UUID? = null
     private const val PREVIEW_MAX_LINES = 20
 
     fun onTargetReleasedAsync(context: Context, targetUuid: UUID) {
+        if (applyingTargetUuid == targetUuid) return
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         thread(name = "custom-proxy-ip-target-released") {
             val app = context.applicationContext
@@ -144,6 +146,15 @@ object ProxyIpSourceApplier {
         }
     }
 
+    private suspend fun releaseWithoutRetry(context: Context, targetUuid: UUID): Boolean {
+        applyingTargetUuid = targetUuid
+        return try {
+            ProfileProcessor.release(context, targetUuid)
+        } finally {
+            applyingTargetUuid = null
+        }
+    }
+
     private suspend fun restore(context: Context, targetUuid: UUID): Boolean {
         val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return false
         val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
@@ -206,7 +217,7 @@ object ProxyIpSourceApplier {
                 }
             }
         } catch (e: Exception) {
-            if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
+            if (preparedByUs) runCatching { releaseWithoutRetry(context, targetUuid) }
             record(context, rule, "核心校验失败，未还原：" + (e.message ?: e.javaClass.simpleName))
             return false
         }
