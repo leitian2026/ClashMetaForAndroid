@@ -500,7 +500,7 @@ object ProxyIpSourceApplier {
                     val selection = if (rule.applyPort) {
                         val decision = ProxyIpPortPlan.select(
                             previous, candidates.ips[country].orEmpty(),
-                            candidates.sourcePorts, rule.countPerCountry, rotate = manual,
+                            candidates.sourcePorts, rule.countPerCountry,
                         )
                         decision.error?.let {
                             portShortageNotes += "$country：$it，已跳过"
