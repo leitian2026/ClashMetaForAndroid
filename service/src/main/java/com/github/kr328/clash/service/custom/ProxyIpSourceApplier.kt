@@ -33,7 +33,8 @@ object ProxyIpSourceApplier {
     private val applyLock = Any()
     private const val PREVIEW_MAX_LINES = 20
 
-    fun afterUpdateAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid)
+    fun afterUpdateAsync(context: Context, sourceUuid: UUID, updatedSourceText: String) =
+        startAsync(context, sourceUuid, updatedSourceText)
 
     // The functions below run in the :background process (see ProxyIpSourceBridge), serialised with automatic runs.
 
@@ -184,13 +185,13 @@ object ProxyIpSourceApplier {
         return true
     }
 
-    private fun startAsync(context: Context, sourceUuid: UUID) {
+    private fun startAsync(context: Context, sourceUuid: UUID, updatedSourceText: String) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         if (!ProxyIpSourceStore.hasAnyRule(context)) return // file names only; most subscriptions have no rule
         thread(name = "custom-proxy-ip-source") {
             synchronized(applyLock) {
                 try {
-                    runBlocking { applyRules(context.applicationContext, sourceUuid, false) }
+                    runBlocking { applyRules(context.applicationContext, sourceUuid, false, updatedSourceText) }
                 } catch (_: Exception) {
                     // This optional operation must never turn a successful subscription update into a failure.
                 }
@@ -218,7 +219,9 @@ object ProxyIpSourceApplier {
         val changes: List<String> = emptyList(),
     )
 
-    private suspend fun applyRules(context: Context, sourceUuid: UUID, manual: Boolean) {
+    private suspend fun applyRules(
+        context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String,
+    ) {
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
         if (rules.isEmpty()) return
@@ -227,11 +230,9 @@ object ProxyIpSourceApplier {
             rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节") }
             return
         }
-        val sourceText = readText(sourceFile)
-        if (sourceText == null) {
-            rules.forEach { record(context, it, "读取来源配置失败") }
-            return
-        }
+        // Use the exact source snapshot committed by the subscription update, avoiding a detached
+        // task re-reading a different file version.
+        val sourceText = updatedSourceText
         val sourceScan = ProxyServerScanner.scan(sourceText)
         rules.forEach { rule ->
             if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
