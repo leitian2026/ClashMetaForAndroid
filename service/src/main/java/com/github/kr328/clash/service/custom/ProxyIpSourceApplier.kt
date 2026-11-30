@@ -54,20 +54,20 @@ object ProxyIpSourceApplier {
     fun previewAsync(context: Context, targetUuid: UUID, onResult: (String, String) -> Unit) {
         thread(name = "custom-proxy-ip-source-preview") {
             synchronized(applyLock) {
-                val result = runCatching {
+                val preview = runCatching {
                     val rule = ProxyIpSourceStore.read(context, targetUuid)
-                        ?: return@synchronized onResult("尚未保存规则", "")
+                        ?: return@runCatching "尚未保存规则" to ""
                     val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
                     val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
                     if (!readableConfig(sourceFile) || !readableConfig(targetFile)) {
-                        return@synchronized onResult("来源或目标配置不存在，或超过大小限制", "")
+                        return@runCatching "来源或目标配置不存在，或超过大小限制" to ""
                     }
                     val sourceText = readText(sourceFile)
-                        ?: return@synchronized onResult("读取来源配置失败", "")
+                        ?: return@runCatching "读取来源配置失败" to ""
                     val targetText = readText(targetFile)
-                        ?: return@synchronized onResult("读取目标配置失败", "")
+                        ?: return@runCatching "读取目标配置失败" to ""
                     val scan = ProxyServerScanner.scan(sourceText)
-                    if (!scan.hasProxiesSection) return@synchronized onResult("来源配置没有 proxies 列表", "")
+                    if (!scan.hasProxiesSection) return@runCatching "来源配置没有 proxies 列表" to ""
                     val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
                     val plan = buildPlan(rule, targetText, candidates)
                     val summary = if (plan.text == targetText) {
@@ -75,9 +75,11 @@ object ProxyIpSourceApplier {
                     } else {
                         "预览结果：${plan.result}\n以下为预计应用后的完整配置。"
                     }
-                    onResult(summary, if (plan.text == targetText) "" else plan.text)
-                }.onFailure { onResult("预览失败：" + (it.message ?: it.javaClass.simpleName), "") }
-                result
+                    summary to if (plan.text == targetText) "" else plan.text
+                }.getOrElse {
+                    "预览失败：" + (it.message ?: it.javaClass.simpleName) to ""
+                }
+                onResult(preview.first, preview.second)
             }
         }
     }
