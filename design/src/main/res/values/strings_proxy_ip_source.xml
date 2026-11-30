@@ -46,4 +46,10 @@
     <string name="proxy_ip_source_save_first">Save the rule first</string>
     <string name="proxy_ip_source_run_confirm">Apply this saved rule now? It may modify the target profile.</string>
     <string name="proxy_ip_source_run_started">Application queued</string>
+    <string name="proxy_ip_source_delete_rule">Delete rule</string>
+    <string name="proxy_ip_source_delete_message">Delete this rule? Choose whether to restore the managed hosts entry or server addresses in the target profile first.</string>
+    <string name="proxy_ip_source_delete_restore">Restore and delete</string>
+    <string name="proxy_ip_source_delete_only">Delete only</string>
+    <string name="proxy_ip_source_deleted">Rule deleted</string>
+    <string name="proxy_ip_source_delete_failed">Restore failed, the rule was kept</string>
 </resources>

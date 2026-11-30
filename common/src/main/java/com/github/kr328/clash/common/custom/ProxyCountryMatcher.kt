@@ -104,7 +104,6 @@ object ProxyCountryMatcher {
 
     private fun textCountryCode(value: String): String? {
         val searchable = normalizeCharacters(value)
-        val words = normalizeWords(searchable)
         var bestIndex = Int.MAX_VALUE
         var bestCode: String? = null
         for (match in textCode.findAll(searchable)) {
@@ -112,10 +111,8 @@ object ProxyCountryMatcher {
             if (token == "TG" && searchable.regionMatches(match.range.last + 1, ":@", 0, 2)) continue
             normalizeCode(token)?.let { if (match.range.first < bestIndex) { bestIndex = match.range.first; bestCode = it } }
         }
-        for ((countryName, code) in countryNames) {
-            val index = countryNameIndex(words, countryName) ?: continue
-            if (index < bestIndex) { bestIndex = index; bestCode = code }
-        }
+        // Positions of both kinds are indexes into [searchable], so "leftmost" is comparable.
+        nameMatch(words(searchable))?.let { (index, code) -> if (index < bestIndex) { bestIndex = index; bestCode = code } }
         return bestCode
     }
 
@@ -144,33 +141,89 @@ object ProxyCountryMatcher {
         }
     }
 
-    private fun normalizeWords(value: String): String {
-        val normalized = normalizeCharacters(value).lowercase(Locale.ROOT)
-        return buildString(normalized.length) {
-            var pendingSpace = false
-            var offset = 0
-            while (offset < normalized.length) {
-                val codePoint = normalized.codePointAt(offset)
-                if (Character.isLetterOrDigit(codePoint)) {
-                    if (pendingSpace && isNotEmpty()) append(' ')
-                    appendCodePoint(codePoint)
-                    pendingSpace = false
-                } else {
-                    pendingSpace = true
+    /** Lower-cased letters and digits separated by single spaces; [sourceIndex] maps each char back to the input. */
+    private class Words(val text: String, val sourceIndex: IntArray)
+
+    private fun words(value: String): Words {
+        val out = StringBuilder(value.length)
+        val source = IntArray(value.length * 2 + 2)
+        var pendingSpace = false
+        var offset = 0
+        while (offset < value.length) {
+            val codePoint = value.codePointAt(offset)
+            if (Character.isLetterOrDigit(codePoint)) {
+                if (pendingSpace && out.isNotEmpty()) {
+                    source[out.length] = offset
+                    out.append(' ')
                 }
-                offset += Character.charCount(codePoint)
+                val start = out.length
+                out.appendCodePoint(Character.toLowerCase(codePoint))
+                for (index in start until out.length) source[index] = offset
+                pendingSpace = false
+            } else {
+                pendingSpace = true
+            }
+            offset += Character.charCount(codePoint)
+        }
+        return Words(out.toString(), source)
+    }
+
+    private fun normalizeWords(value: String): String = words(normalizeCharacters(value)).text
+
+    private class NameTables(
+        val ascii: Map<String, String>,
+        val maxAsciiWords: Int,
+        val nonAsciiByFirstChar: Map<Char, List<Pair<String, String>>>,
+    )
+
+    /** Built once: whole-word (ASCII) names by hash, other scripts bucketed by their first char. */
+    private val nameTables by lazy {
+        val ascii = HashMap<String, String>()
+        val others = ArrayList<Pair<String, String>>()
+        for ((name, code) in countryNames) {
+            if (name.any { it.code > 0x7F }) others += name to code else ascii[name] = code
+        }
+        NameTables(
+            ascii,
+            ascii.keys.maxOfOrNull { key -> key.count { it == ' ' } + 1 } ?: 1,
+            others.sortedByDescending { it.first.length }.groupBy { it.first[0] },
+        )
+    }
+
+    /** The leftmost country name in [words] as (index into the text the words came from, code). */
+    private fun nameMatch(words: Words): Pair<Int, String>? {
+        val text = words.text
+        val tables = nameTables
+        var best: Pair<Int, String>? = null
+
+        val starts = ArrayList<Int>()
+        val ends = ArrayList<Int>()
+        var position = 0
+        while (position < text.length) {
+            var end = position
+            while (end < text.length && text[end] != ' ') end++
+            starts += position
+            ends += end
+            position = end + 1
+        }
+        asciiScan@ for (first in starts.indices) {
+            for (count in minOf(tables.maxAsciiWords, starts.size - first) downTo 1) {
+                val code = tables.ascii[text.substring(starts[first], ends[first + count - 1])]
+                if (code != null) {
+                    best = words.sourceIndex[starts[first]] to code
+                    break@asciiScan
+                }
             }
         }
-    }
 
-    private fun countryNameIndex(text: String, countryName: String): Int? {
-        if (countryName.any { it.code > 0x7F }) return text.indexOf(countryName).takeIf { it >= 0 }
-        return countryNamePatterns[countryName]?.find(text)?.range?.first
-    }
-
-    private val countryNamePatterns by lazy {
-        countryNames.filter { entry -> entry.key.all { it.code <= 0x7F } }
-            .associate { (name, _) -> name to Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])") }
+        for (index in text.indices) {
+            val bucket = tables.nonAsciiByFirstChar[text[index]] ?: continue
+            val hit = bucket.firstOrNull { text.startsWith(it.first, index) } ?: continue
+            val sourceIndex = words.sourceIndex[index]
+            if (best == null || sourceIndex < best.first) best = sourceIndex to hit.second
+            break
+        }
+        return best
     }
 
     private fun isRegionalIndicator(codePoint: Int): Boolean =

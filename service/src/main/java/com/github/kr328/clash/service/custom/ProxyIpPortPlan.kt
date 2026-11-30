@@ -2,7 +2,7 @@ package com.github.kr328.clash.service.custom
 
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 
-/** Pure hosts-mode port selection. A null result means the whole operation must be rejected. */
+/** Pure hosts-mode port selection. A null result means this country cannot be applied with a port. */
 object ProxyIpPortPlan {
     data class Result(
         val selected: List<String>,
@@ -17,9 +17,10 @@ object ProxyIpPortPlan {
     )
 
     /**
-     * Selects the first IP using the normal rotation, fixes its uniquely known source port,
-     * then rotates only among subscription candidates with that same unambiguous port.
-     * Each IP maps to every observed source port so conflicting duplicate IP entries are rejected.
+     * Only IPs whose source port is known and unique can be applied together with a port, so the
+     * candidates are filtered to those first. The first IP (normal rotation) then fixes the port and
+     * the rest rotates among candidates with that same port. An error means this one country has no
+     * usable IP: the caller skips just that country instead of rejecting the whole operation.
      */
     fun select(
         previous: List<String>,
@@ -27,17 +28,14 @@ object ProxyIpPortPlan {
         sourcePorts: Map<String, Set<String>>,
         count: Int,
     ): Decision {
-        val firstSelection = ProxyIpSelection.selectCountry(previous, candidates, count)
-        if (!firstSelection.hasCandidates) return Decision(null, null)
+        val available = candidates.distinct()
+        if (available.isEmpty()) return Decision(null, null)
+        val usable = available.filter { sourcePorts[it]?.size == 1 }
+        if (usable.isEmpty()) return Decision(null, "没有来源端口唯一的候选 IP")
+        val firstSelection = ProxyIpSelection.selectCountry(previous.filter { it in usable }, usable, count)
         val first = firstSelection.selected.first()
-        val firstPorts = sourcePorts[first]
-        if (firstPorts == null || firstPorts.size != 1) {
-            return Decision(null, "IP $first 的来源端口无法确定，未修改")
-        }
-        val port = firstPorts.single()
-        val samePort = candidates.distinct().filter { ip ->
-            sourcePorts[ip]?.size == 1 && sourcePorts[ip]?.single() == port
-        }
+        val port = sourcePorts.getValue(first).single()
+        val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
         val previousSamePort = previous.filter { it in samePort }
         val selection = ProxyIpSelection.selectCountry(previousSamePort, samePort, count)
         val selected = selection.selected

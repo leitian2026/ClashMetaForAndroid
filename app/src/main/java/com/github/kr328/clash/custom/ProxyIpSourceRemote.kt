@@ -1,0 +1,61 @@
+package com.github.kr328.clash.custom
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import com.github.kr328.clash.common.constants.Authorities
+import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpSourceStore
+import com.github.kr328.clash.service.custom.ProxyIpSourceBridge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** CUSTOM #180: calls the :background process (blocking, so always off the main thread). */
+object ProxyIpSourceRemote {
+    private fun call(context: Context, extras: Bundle): Bundle? = try {
+        val uri = Uri.Builder().scheme("content").authority(Authorities.STATUS_PROVIDER).build()
+        context.contentResolver.call(uri, ProxyIpSourceBridge.METHOD, null, extras)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun request(op: String, target: String? = null, build: Bundle.() -> Unit = {}): Bundle =
+        Bundle().apply {
+            putString(ProxyIpSourceBridge.KEY_OP, op)
+            if (target != null) putString(ProxyIpSourceBridge.KEY_TARGET, target)
+            build()
+        }
+
+    suspend fun save(context: Context, rule: ProxyIpSourceRule): Boolean = withContext(Dispatchers.IO) {
+        call(context, request(ProxyIpSourceBridge.OP_SAVE) {
+            putString(ProxyIpSourceBridge.KEY_RULE, ProxyIpSourceStore.toJson(rule))
+        })?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true
+    }
+
+    suspend fun preview(context: Context, targetUuid: String): String =
+        text(context, ProxyIpSourceBridge.OP_PREVIEW, targetUuid)
+
+    suspend fun runNow(context: Context, targetUuid: String): String =
+        text(context, ProxyIpSourceBridge.OP_RUN, targetUuid)
+
+    suspend fun restore(context: Context, targetUuid: String): String =
+        text(context, ProxyIpSourceBridge.OP_RESTORE, targetUuid)
+
+    suspend fun deleteRule(context: Context, targetUuid: String, restoreFirst: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            call(context, request(ProxyIpSourceBridge.OP_DELETE, targetUuid) {
+                putBoolean(ProxyIpSourceBridge.KEY_RESTORE, restoreFirst)
+            })?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true
+        }
+
+    private suspend fun text(context: Context, op: String, targetUuid: String): String =
+        withContext(Dispatchers.IO) {
+            val result = call(context, request(op, targetUuid))
+            when {
+                result == null -> "无法连接后台进程"
+                result.getBoolean(ProxyIpSourceBridge.KEY_OK, false) ->
+                    result.getString(ProxyIpSourceBridge.KEY_TEXT).orEmpty()
+                else -> result.getString(ProxyIpSourceBridge.KEY_TEXT) ?: "操作失败"
+            }
+        }
+}

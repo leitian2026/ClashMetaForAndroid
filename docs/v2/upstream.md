@@ -18,8 +18,8 @@
 |`design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`|#1 #12 #55 #151|高|以上游新版为底，按 #1 表格的描述重做 IP 行的高度和绘制，再按 #12 加最后一行"N 分钟前测速"，不要硬合|
 |`design/src/main/res/layout/design_main.xml`|#7 #8 #20 #21 #22 #32 #53 #168 #174|中|详见下方“细节”。|
 |`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
-|`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 的停止分支清除 CoreLoadedState，不改变 currentProfile 语义。|
-|`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|Clash.load 成功且当前配置完成选择器恢复后，更新 currentProfile 并标记 CoreLoadedState；恢复时保留紧邻挂钩。|
+|`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 停止分支清除 CoreLoadedState，并在 call() 加 proxyIpSource 分支转给 ProxyIpSourceBridge。|
+|`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|详见下方“细节”。|
 |`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #53 #146 #174|低|重加 customCards、setCustomCards()；#146 setCustomIssues(IssuesDisplayState)；Request 枚举加 OpenCon…|
 |`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#169 #180|低|carrier_switch_view 和 proxy_ip_source_view 点击分别打开对应配置页；保留既有长按提示。|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块，不用再改这里）|
@@ -80,7 +80,8 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `core/src/main/golang/go.mod`
 以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls 和 golang.org/x/sys 从间接依赖提升到直接 require；保持已核对的版本（http v0.1.8、项目锁定的 quic-go、tls v0.1.9、x/sys v0.30.0），不擅自升级。若上游更新这些依赖，先重新核对 http3 API 和模块版本，再同步调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
-apply()：fetchProfile() 异常用 ConfigErrorText.explain 包装（#27）；File 配置替换前保存历史（#28/#56）。delete() 清理历史、快照及运营商映射（#169），并清理 IP 来源规则（#180）；订阅成功替换后在锁外异步调用 ProxyIpSourceApplier（#180）。
+apply()：fetchProfile() 异常用 ConfigErrorText.explain 包装（#27）；File 配置替换前保存历史（#28/#56）。#180：apply() 仅增加带默认值的 keepHistory（false 不存历史）和 beforeApply（同锁内、读 pending 前调用，抛异常即跳过），两处订阅更新成功后各加一行 ProxyIpSourceApplier.afterUpdateAsync；delete() 清理历史、快照、运营商映射（#169）及 IP 来源规则（#180）。
+
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
 ### `design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`

@@ -8,6 +8,7 @@ import android.os.Bundle
 import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.service.custom.ServiceUptimeClock // CUSTOM: changes.md #174
 import com.github.kr328.clash.service.custom.CoreLoadedState // CUSTOM #180
+import com.github.kr328.clash.service.custom.ProxyIpSourceBridge // CUSTOM #180
 
 class StatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -21,6 +22,7 @@ class StatusProvider : ContentProvider() {
                     null
             }
             ServiceUptimeClock.METHOD_STARTED_AT -> ServiceUptimeClock.answer() // CUSTOM: changes.md #174
+            ProxyIpSourceBridge.METHOD -> context?.let { ProxyIpSourceBridge.answer(it, extras) } // CUSTOM #180: runs in :background
             else -> super.call(method, arg, extras)
         }
     }

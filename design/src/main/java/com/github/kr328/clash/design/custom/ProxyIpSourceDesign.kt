@@ -38,6 +38,7 @@ class ProxyIpSourceDesign(
         data class RunNow(val rule: ProxyIpSourceRule) : Request()
         data class Restore(val rule: ProxyIpSourceRule) : Request()
         data class Preview(val rule: ProxyIpSourceRule) : Request()
+        data class DeleteRule(val rule: ProxyIpSourceRule, val restore: Boolean) : Request()
     }
 
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -89,6 +90,24 @@ class ProxyIpSourceDesign(
                 MaterialAlertDialogBuilder(context)
                     .setMessage(R.string.proxy_ip_source_restore_confirm)
                     .setPositiveButton(R.string.proxy_ip_source_restore) { _, _ -> requests.trySend(Request.Restore(rule)) }
+                    .setNegativeButton(R.string.cancel, null).show()
+            }
+        }
+    }
+    private val deleteButton = actionButton(R.string.proxy_ip_source_delete_rule).apply {
+        setOnClickListener {
+            val rule = currentRule
+            if (rule == null) {
+                Toast.makeText(context, R.string.proxy_ip_source_save_first, Toast.LENGTH_SHORT).show()
+            } else {
+                MaterialAlertDialogBuilder(context)
+                    .setMessage(R.string.proxy_ip_source_delete_message)
+                    .setPositiveButton(R.string.proxy_ip_source_delete_restore) { _, _ ->
+                        requests.trySend(Request.DeleteRule(rule, true))
+                    }
+                    .setNeutralButton(R.string.proxy_ip_source_delete_only) { _, _ ->
+                        requests.trySend(Request.DeleteRule(rule, false))
+                    }
                     .setNegativeButton(R.string.cancel, null).show()
             }
         }
@@ -188,6 +207,7 @@ class ProxyIpSourceDesign(
         body.addView(nodeRows, fullWidth())
         body.addView(runButton, fullWidth())
         body.addView(restoreButton, fullWidth())
+        body.addView(deleteButton, fullWidth())
         body.addView(statusText, fullWidth())
 
         content.addView(MaterialButton(context).apply {
@@ -297,18 +317,35 @@ class ProxyIpSourceDesign(
         statusText.setText(R.string.proxy_ip_source_restore_started)
         Toast.makeText(context, R.string.proxy_ip_source_restore_started, Toast.LENGTH_SHORT).show()
     }
-    fun showPreview(summary: String, config: String) {
-        val message = if (config.isEmpty()) summary else summary + "\n\n" + config
+    fun showPreview(summary: String) {
+        val canApply = summary.startsWith("预览结果")
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_preview_title)
-            .setMessage(message)
-            .setPositiveButton(if (config.isEmpty()) R.string.cancel else R.string.proxy_ip_source_run_now) { _, _ ->
-                if (config.isNotEmpty()) currentRule?.let { requests.trySend(Request.RunNow(it)) }
+            .setMessage(summary)
+            .setPositiveButton(if (canApply) R.string.proxy_ip_source_run_now else R.string.cancel) { _, _ ->
+                if (canApply) currentRule?.let { requests.trySend(Request.RunNow(it)) }
             }
-            .setNegativeButton(R.string.cancel, null)
+            .apply { if (canApply) setNegativeButton(R.string.cancel, null) }
             .show()
     }
 
+    fun showRunFinished(result: String) {
+        statusText.text = result
+    }
+
+    fun showRestoreFinished(result: String) {
+        statusText.text = result
+    }
+
+    fun showRuleDeleted() {
+        currentRule = null
+        statusText.setText(R.string.proxy_ip_source_deleted)
+        Toast.makeText(context, R.string.proxy_ip_source_deleted, Toast.LENGTH_SHORT).show()
+    }
+
+    fun showDeleteFailed() {
+        Toast.makeText(context, R.string.proxy_ip_source_delete_failed, Toast.LENGTH_LONG).show()
+    }
 
     fun showSaveFailed() {
         Toast.makeText(context, R.string.proxy_ip_source_save_failed, Toast.LENGTH_LONG).show()

@@ -64,5 +64,10 @@ object ProxyCountryMatcherTests {
         check(ProxyCountryMatcher.match("JP HK Tokyo").countryCode == "JP", "first code by position wins")
         check(ProxyCountryMatcher.match("香港 01 中国联通").countryCode == "HK", "Hong Kong name recognized")
         check(ProxyCountryMatcher.match("香港特别行政区节点").countryCode == "HK", "Chinese Hong Kong region name recognized")
+        check(ProxyCountryMatcher.match("|||||||| JP 香港").countryCode == "JP", "code and name positions use the same coordinates")
+        check(ProxyCountryMatcher.match("香港 |||||||| JP").countryCode == "HK", "leftmost name beats a later code")
+        check(ProxyCountryMatcher.match("Premium in Tokyo").countryCode == null, "ordinary lowercase words are not countries")
+        check(ProxyCountryMatcher.match("[Vless] Hong Kong 01").countryCode == "HK", "multi-word ASCII name recognized")
+        check(ProxyCountryMatcher.match("South Korea 02").countryCode == "KR", "longest multi-word name wins at the same start")
     }
 }

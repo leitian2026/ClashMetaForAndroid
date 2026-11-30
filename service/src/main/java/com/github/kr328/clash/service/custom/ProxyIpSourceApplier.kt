@@ -30,64 +30,72 @@ import kotlin.concurrent.thread
 /** Applies country-matched subscription IPs after a successful subscription replacement. */
 object ProxyIpSourceApplier {
     private val applyLock = Any()
+    private const val PREVIEW_MAX_LINES = 20
 
-    fun afterUpdateAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid, false)
+    fun afterUpdateAsync(context: Context, sourceUuid: UUID) = startAsync(context, sourceUuid)
 
-    fun runNowAsync(context: Context, targetUuid: UUID) = startManualAsync(context, targetUuid)
+    // The functions below run in the :background process (see ProxyIpSourceBridge), serialised with automatic runs.
 
-    fun saveAsync(context: Context, rule: ProxyIpSourceRule, onResult: (Boolean) -> Unit) {
-        thread(name = "custom-proxy-ip-source-save") {
-            synchronized(applyLock) {
-                val previous = runCatching {
-                    ProxyIpSourceStore.read(context, UUID.fromString(rule.targetUuid))
-                }.getOrNull()
-                val saved = runBlocking {
-                    val restored = previous == null || previous.mode == rule.mode ||
-                        restore(context.applicationContext, UUID.fromString(rule.targetUuid))
-                    restored && ProxyIpSourceStore.write(context, rule)
-                }
-                onResult(saved)
-            }
+    fun saveBlocking(context: Context, rule: ProxyIpSourceRule): Boolean = synchronized(applyLock) {
+        val app = context.applicationContext
+        val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull()
+        if (targetUuid == null) false else runBlocking {
+            val previous = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
+            val restored = previous == null || previous.mode == rule.mode || restore(app, targetUuid)
+            restored && ProxyIpSourceStore.write(app, rule)
         }
     }
 
-    fun previewAsync(context: Context, targetUuid: UUID, onResult: (String, String) -> Unit) {
-        thread(name = "custom-proxy-ip-source-preview") {
-            synchronized(applyLock) {
-                val preview = runCatching {
-                    val rule = ProxyIpSourceStore.read(context, targetUuid)
-                        ?: return@runCatching "尚未保存规则" to ""
-                    val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
-                    val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
-                    if (!readableConfig(sourceFile) || !readableConfig(targetFile)) {
-                        return@runCatching "来源或目标配置不存在，或超过大小限制" to ""
-                    }
-                    val sourceText = readText(sourceFile)
-                        ?: return@runCatching "读取来源配置失败" to ""
-                    val targetText = readText(targetFile)
-                        ?: return@runCatching "读取目标配置失败" to ""
-                    val scan = ProxyServerScanner.scan(sourceText)
-                    if (!scan.hasProxiesSection) return@runCatching "来源配置没有 proxies 列表" to ""
-                    val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
-                    val plan = buildPlan(rule, targetText, candidates)
-                    val summary = if (plan.text == targetText) {
-                        "预览无变更；" + plan.result
-                    } else {
-                        "预览结果：${plan.result}\n以下为预计应用后的完整配置。"
-                    }
-                    summary to if (plan.text == targetText) "" else plan.text
-                }.getOrElse {
-                    "预览失败：" + (it.message ?: it.javaClass.simpleName) to ""
-                }
-                onResult(preview.first, preview.second)
+    fun previewBlocking(context: Context, targetUuid: UUID): String = synchronized(applyLock) {
+        runCatching { previewSummary(context.applicationContext, targetUuid) }
+            .getOrElse { "预览失败：" + (it.message ?: it.javaClass.simpleName) }
+    }
+
+    fun runNowBlocking(context: Context, targetUuid: UUID): String = synchronized(applyLock) {
+        val app = context.applicationContext
+        val rule = ProxyIpSourceStore.read(app, targetUuid)
+        if (rule == null) "尚未保存规则" else {
+            try {
+                runBlocking { applyRule(app, rule, true) }
+            } catch (e: Exception) {
+                record(app, rule, "执行失败：" + (e.message ?: e.javaClass.simpleName))
             }
+            ProxyIpSourceStore.read(app, targetUuid)?.lastResult.orEmpty()
         }
     }
 
-    fun restoreAsync(context: Context, targetUuid: UUID) {
-        thread(name = "custom-proxy-ip-source-restore") {
-            synchronized(applyLock) {
-                runBlocking { restore(context.applicationContext, targetUuid) }
+    fun restoreBlocking(context: Context, targetUuid: UUID): String = synchronized(applyLock) {
+        val app = context.applicationContext
+        runBlocking { restore(app, targetUuid) }
+        ProxyIpSourceStore.read(app, targetUuid)?.lastResult ?: "没有规则"
+    }
+
+    fun deleteRuleBlocking(context: Context, targetUuid: UUID, restoreFirst: Boolean): Boolean = synchronized(applyLock) {
+        val app = context.applicationContext
+        val ok = !restoreFirst || runBlocking { restore(app, targetUuid) } ||
+            ProxyIpSourceStore.read(app, targetUuid) == null
+        if (ok) ProxyIpSourceStore.delete(app, targetUuid)
+        ok
+    }
+
+    /** Summary only: which target gets which values. The full config is never shown or sent anywhere. */
+    private fun previewSummary(context: Context, targetUuid: UUID): String {
+        val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return "尚未保存规则"
+        val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
+        val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
+        if (!readableConfig(sourceFile) || !readableConfig(targetFile)) return "来源或目标配置不存在，或超过大小限制"
+        val sourceText = readText(sourceFile) ?: return "读取来源配置失败"
+        val targetText = readText(targetFile) ?: return "读取目标配置失败"
+        val scan = ProxyServerScanner.scan(sourceText)
+        if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
+        val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
+        val plan = buildPlan(rule, targetText, candidates)
+        if (plan.text == targetText) return "预览无变更；" + plan.result
+        return buildString {
+            append("预览结果：").append(plan.result)
+            plan.changes.take(PREVIEW_MAX_LINES).forEach { append('\n').append(it) }
+            if (plan.changes.size > PREVIEW_MAX_LINES) {
+                append("\n…等 ").append(plan.changes.size).append(" 项")
             }
         }
     }
@@ -116,7 +124,7 @@ object ProxyIpSourceApplier {
         val length = targetFile.length()
         var preparedByUs = false
         val applied = try {
-            ProfileProcessor.applyCustom(context, targetUuid) {
+            ProxyIpSourceCommit.applyCustom(context, targetUuid) {
                 val current = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
                 if (current.lastModified() != modifiedAt || current.length() != length ||
                     readText(current) != targetText
@@ -175,26 +183,13 @@ object ProxyIpSourceApplier {
         return true
     }
 
-    private fun startManualAsync(context: Context, targetUuid: UUID) {
-        if (ProxyIpSourceStore.read(context, targetUuid) == null) return
-        thread(name = "custom-proxy-ip-source-manual") {
-            synchronized(applyLock) {
-                try {
-                    runBlocking { applyRule(context.applicationContext, ProxyIpSourceStore.read(context, targetUuid) ?: return@runBlocking, true) }
-                } catch (_: Exception) {
-                    // Manual execution is isolated from profile update failures.
-                }
-            }
-        }
-    }
-
-    private fun startAsync(context: Context, sourceUuid: UUID, manual: Boolean) {
-        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-        if (ProxyIpSourceStore.list(context).none { it.sourceUuid == sourceUuid.toString() }) return
+    private fun startAsync(context: Context, sourceUuid: UUID) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+        if (!ProxyIpSourceStore.hasAnyRule(context)) return // file names only; most subscriptions have no rule
         thread(name = "custom-proxy-ip-source") {
             synchronized(applyLock) {
                 try {
-                    runBlocking { applyRules(context.applicationContext, sourceUuid, manual) }
+                    runBlocking { applyRules(context.applicationContext, sourceUuid, false) }
                 } catch (_: Exception) {
                     // This optional operation must never turn a successful subscription update into a failure.
                 }
@@ -208,13 +203,19 @@ object ProxyIpSourceApplier {
         val sourcePorts: Map<String, Set<String>>,
         val nodeCountries: Map<String, String>,
         val unknownCount: Int,
+        val unknownNames: List<String>,
         val mismatchCount: Int,
         val unreadableCount: Int,
         val skippedDomains: Int,
         val failedDomains: Int,
         val incompleteCountries: Set<String>,
     )
-    private data class Plan(val text: String, val rule: ProxyIpSourceRule, val result: String)
+    private data class Plan(
+        val text: String,
+        val rule: ProxyIpSourceRule,
+        val result: String,
+        val changes: List<String> = emptyList(),
+    )
 
     private suspend fun applyRules(context: Context, sourceUuid: UUID, manual: Boolean) {
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
@@ -287,7 +288,7 @@ object ProxyIpSourceApplier {
         var preparedByUs = false
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         val applied = try {
-            ProfileProcessor.applyCustom(context, targetUuid) {
+            ProxyIpSourceCommit.applyCustom(context, targetUuid) {
                 if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return@applyCustom false
                 val currentSource = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
                 val currentTarget = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
@@ -350,6 +351,7 @@ object ProxyIpSourceApplier {
         val nodeCountries = LinkedHashMap<String, String>()
         val sourcePorts = LinkedHashMap<String, LinkedHashSet<String>>()
         var unknown = 0
+        val unknownNames = ArrayList<String>()
         var mismatch = 0
         scan.nodes.forEach { node ->
             val country = ProxyCountryMatcher.match(node.name)
@@ -357,6 +359,7 @@ object ProxyIpSourceApplier {
             val code = country.countryCode
             if (code == null) {
                 unknown++
+                unknownNames += node.name
                 return@forEach
             }
             if (code !in selectedCountries) return@forEach
@@ -415,6 +418,7 @@ object ProxyIpSourceApplier {
             sourcePorts.mapValues { it.value.toSet() },
             nodeCountries,
             unknown,
+            unknownNames,
             mismatch,
             scan.unreadable.size,
             skippedDomains,
@@ -430,6 +434,8 @@ object ProxyIpSourceApplier {
         val unknownTargets: Int,
         val unreadableTargets: Int,
         val missingTargets: Int,
+        val keptIncomplete: Int = 0,
+        val changes: List<String> = emptyList(),
     )
 
     private fun buildPlan(
@@ -442,9 +448,9 @@ object ProxyIpSourceApplier {
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
         val selectedCountries = rule.selectedCountries.distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
-        val incompleteSelected = selectedCountries.filter { it in candidates.incompleteCountries }
-        if (incompleteSelected.isNotEmpty()) return Plan(targetText, rule, "来源候选池不完整（" + incompleteSelected.joinToString("、") + "），保留目标原值")
         var shortage = 0
+        var keptIncomplete = 0
+        val changes = ArrayList<String>()
         var noCandidates = 0
         val portShortageNotes = ArrayList<String>()
         var missingTargets = 0
@@ -461,12 +467,23 @@ object ProxyIpSourceApplier {
                 val targetPortValues = LinkedHashMap<String, String>()
                 selectedCountries.forEach { country ->
                     val previous = rule.lastWrittenIps[country].orEmpty()
+                    if (country in candidates.incompleteCountries && previous.isNotEmpty()) {
+                        // Some domain nodes of this country could not be resolved: the pool is incomplete,
+                        // so keep what was written last time instead of switching on partial data.
+                        keptIncomplete++
+                        previous.forEach(combined::add)
+                        return@forEach
+                    }
                     val selection = if (rule.applyPort) {
                         val decision = ProxyIpPortPlan.select(
                             previous, candidates.ips[country].orEmpty(),
                             candidates.sourcePorts, rule.countPerCountry,
                         )
-                        decision.error?.let { return Plan(targetText, rule, it) }
+                        decision.error?.let {
+                            portShortageNotes += "$country：$it，已跳过"
+                            previous.forEach(combined::add)
+                            return@forEach
+                        }
                         decision.result
                     } else null
                     if (rule.applyPort && selection == null && candidates.ips[country].orEmpty().isNotEmpty()) {
@@ -484,15 +501,20 @@ object ProxyIpSourceApplier {
                     }
                     if (rule.applyPort && selection == null) noCandidates++
                     if (rule.applyPort && selection != null) {
+                        val conflict = targetPortNodes.any { node ->
+                            targetPortValues[node.name]?.let { it != selection.port } == true
+                        }
+                        if (conflict) {
+                            portShortageNotes += "$country：端口 ${selection.port} 与已处理国家不同，已跳过"
+                            previous.forEach(combined::add)
+                            return@forEach
+                        }
                         if (selection.message.isNotEmpty()) portShortageNotes += selection.message
                         targetPortNodes.forEach { node ->
                             if (node.port == null || node.portStart < 0 || node.portEnd <= node.portStart) {
                                 return Plan(targetText, rule, "目标节点 ${node.name} 没有可改写的 port，未修改")
                             }
-                            val previousPort = targetPortValues.put(node.name, selection.port)
-                            if (previousPort != null && previousPort != selection.port) {
-                                return Plan(targetText, rule, "目标节点 ${node.name} 对应多个来源端口，未修改")
-                            }
+                            targetPortValues[node.name] = selection.port
                         }
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
@@ -502,12 +524,16 @@ object ProxyIpSourceApplier {
                 }
                 val portReplacements = targetPortNodes.mapNotNull { node ->
                     val port = targetPortValues[node.name] ?: return@mapNotNull null
-                    if (node.port == port) null else ProxyIpTextRewrite.Replacement(node.portStart, node.portEnd, port)
+                    if (node.port == port) null else {
+                        changes += "${node.name}: port ${node.port} → $port"
+                        ProxyIpTextRewrite.Replacement(node.portStart, node.portEnd, port)
+                    }
                 }
                 val portUpdated = ProxyIpTextRewrite.replaceServerValues(targetText, portReplacements)
                     ?: return Plan(targetText, rule, "目标 port 文本位置无效，未修改")
                 if (combined.isEmpty()) portUpdated
                 else {
+                    changes += "hosts ${rule.hostsDomain} ← " + combined.joinToString(", ")
                     val hosts = ProxyIpSourcePlan.hosts(
                         portUpdated, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
                     )
@@ -532,6 +558,8 @@ object ProxyIpSourceApplier {
                 shortage += serverPlan.shortage
                 noCandidates += serverPlan.noCandidates
                 unknownTargets = serverPlan.unknownTargets
+                keptIncomplete += serverPlan.keptIncomplete
+                changes += serverPlan.changes
                 ProxyIpTextRewrite.replaceServerValues(targetText, serverPlan.replacements)
                     ?: return Plan(targetText, rule, "目标 server 文本位置无效，未修改")
             }
@@ -543,10 +571,31 @@ object ProxyIpSourceApplier {
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,
         )
+        val result = planResult(
+            rule, candidates, missingTargets, unknownTargets, unreadableTargets,
+            noCandidates, shortage, keptIncomplete, portShortageNotes,
+        )
+        return Plan(updatedText, nextRule, result, changes)
+    }
+
+    private fun planResult(
+        rule: ProxyIpSourceRule,
+        candidates: CandidateData,
+        missingTargets: Int,
+        unknownTargets: Int,
+        unreadableTargets: Int,
+        noCandidates: Int,
+        shortage: Int,
+        keptIncomplete: Int,
+        portShortageNotes: List<String>,
+    ): String {
         val notes = buildList {
             if (candidates.skippedDomains > 0) add("核心尚未成功载入配置，跳过 " + candidates.skippedDomains + " 个域名节点")
             if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
-            if (candidates.unknownCount > 0) add(candidates.unknownCount.toString() + " 个节点未识别国家")
+            if (candidates.unknownCount > 0) add(unknownNote(candidates))
+            val regressed = candidates.unknownNames.filter { it in rule.lastNodeCountries }
+            if (regressed.isNotEmpty()) add(regressed.size.toString() + " 个节点以前能识别国家、现在认不出（" + nameList(regressed) + "）")
+            if (keptIncomplete > 0) add("来源候选池不完整，" + keptIncomplete + " 个国家保留上次值")
             if (candidates.mismatchCount > 0) add(candidates.mismatchCount.toString() + " 个旗帜与文字国家不一致（以旗帜为准）")
             if (candidates.unreadableCount > 0) add(candidates.unreadableCount.toString() + " 个来源节点未读取")
             if (missingTargets > 0) add(missingTargets.toString() + " 个目标节点未找到")
@@ -557,7 +606,7 @@ object ProxyIpSourceApplier {
             portShortageNotes.forEach(::add)
         }
         val result = if (notes.isEmpty()) "应用完成" else "应用完成；" + notes.joinToString("；")
-        return Plan(updatedText, nextRule, result)
+        return result
     }
 
     private fun buildServerReplacements(
@@ -572,6 +621,8 @@ object ProxyIpSourceApplier {
         var shortage = 0
         var noCandidates = 0
         var unknownTargets = 0
+        var keptIncomplete = 0
+        val changes = ArrayList<String>()
         val countryByName = LinkedHashMap(rule.lastNodeCountries)
         countryByName.putAll(candidates.nodeCountries)
         val targetCountries = targets.mapNotNull { node ->
@@ -589,6 +640,10 @@ object ProxyIpSourceApplier {
         selectedCountries.forEach { country ->
             val group = targetCountries.filter { it.second == country }.map { it.first }
             if (group.isEmpty()) return@forEach
+            if (country in candidates.incompleteCountries && group.any { written[it.name] != null }) {
+                keptIncomplete++
+                return@forEach
+            }
             val pool = candidates.ips[country].orEmpty()
             if (pool.isEmpty()) noCandidates++
             val previous = group.map { node -> node.server.takeIf { it in pool } }
@@ -599,12 +654,19 @@ object ProxyIpSourceApplier {
                 originals.putIfAbsent(node.name, node.server)
                 if (node.server != ip) {
                     replacements += ProxyIpTextRewrite.Replacement(node.serverStart, node.serverEnd, ip)
+                    changes += "${node.name}: ${node.server} → $ip"
                 }
                 written[node.name] = listOf(ip)
             }
         }
-        return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0)
+        return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes)
     }
+
+    private fun nameList(names: List<String>): String =
+        names.take(3).joinToString("、") + if (names.size > 3) " 等" else ""
+
+    private fun unknownNote(candidates: CandidateData): String =
+        candidates.unknownCount.toString() + " 个节点未识别国家（" + nameList(candidates.unknownNames) + "）"
 
     private fun readableConfig(file: File): Boolean =
         file.isFile && file.length() > 0L && file.length() <= ConfigUpdateSnapshot.MAX_BYTES

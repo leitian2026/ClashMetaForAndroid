@@ -13,12 +13,12 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.custom.ProxyIpSourceDesign
 import com.github.kr328.clash.service.custom.ConfigUpdateSnapshot
-import com.github.kr328.clash.service.custom.ProxyIpSourceApplier
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 
@@ -116,28 +116,37 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             val target = scanTarget(request.profile)
                             page.showTarget(request.profile, target?.first, rule, target?.second?.keys.orEmpty())
                         }
-                        is ProxyIpSourceDesign.Request.Preview -> {
-                            ProxyIpSourceApplier.previewAsync(
-                                this@ProxyIpSourceActivity,
-                                java.util.UUID.fromString(request.rule.targetUuid),
-                            ) { summary, config ->
-                                runOnUiThread { page.showPreview(summary, config) }
-                            }
+                        is ProxyIpSourceDesign.Request.Preview -> launch {
+                            // Runs in :background (core, locks); the page only gets a short summary back.
+                            page.showPreview(
+                                ProxyIpSourceRemote.preview(this@ProxyIpSourceActivity, request.rule.targetUuid),
+                            )
                         }
                         is ProxyIpSourceDesign.Request.RunNow -> {
-                            ProxyIpSourceApplier.runNowAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.targetUuid))
                             page.showRunStarted()
+                            launch {
+                                page.showRunFinished(
+                                    ProxyIpSourceRemote.runNow(this@ProxyIpSourceActivity, request.rule.targetUuid),
+                                )
+                            }
                         }
                         is ProxyIpSourceDesign.Request.Restore -> {
-                            ProxyIpSourceApplier.restoreAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.targetUuid))
                             page.showRestoreStarted()
-                        }
-                        is ProxyIpSourceDesign.Request.Save -> {
-                            ProxyIpSourceApplier.saveAsync(this@ProxyIpSourceActivity, request.rule) { saved ->
-                                runOnUiThread {
-                                    if (saved) page.showSaved(request.rule) else page.showSaveFailed()
-                                }
+                            launch {
+                                page.showRestoreFinished(
+                                    ProxyIpSourceRemote.restore(this@ProxyIpSourceActivity, request.rule.targetUuid),
+                                )
                             }
+                        }
+                        is ProxyIpSourceDesign.Request.DeleteRule -> launch {
+                            val deleted = ProxyIpSourceRemote.deleteRule(
+                                this@ProxyIpSourceActivity, request.rule.targetUuid, request.restore,
+                            )
+                            if (deleted) page.showRuleDeleted() else page.showDeleteFailed()
+                        }
+                        is ProxyIpSourceDesign.Request.Save -> launch {
+                            val saved = ProxyIpSourceRemote.save(this@ProxyIpSourceActivity, request.rule)
+                            if (saved) page.showSaved(request.rule) else page.showSaveFailed()
                         }
                     }
                 }

@@ -58,7 +58,7 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("B" to setOf("443")),
             count = 1,
         )
-        check(unknownFirst.result == null && unknownFirst.error == "IP A 的来源端口无法确定，未修改", "first IP with unreadable port rejects the operation")
+        check(unknownFirst.result?.selected == listOf("B") && unknownFirst.result?.port == "443", "IPs with unreadable ports are skipped before choosing the first IP")
 
         val conflictingFirst = ProxyIpPortPlan.select(
             previous = emptyList(),
@@ -66,7 +66,15 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443", "2980"), "B" to setOf("443")),
             count = 1,
         )
-        check(conflictingFirst.result == null && conflictingFirst.error?.contains("A") == true, "first IP with conflicting source ports rejects the operation")
+        check(conflictingFirst.result?.selected == listOf("B") && conflictingFirst.result?.port == "443", "IPs with conflicting source ports are skipped before choosing the first IP")
+
+        val nothingUsable = ProxyIpPortPlan.select(
+            previous = emptyList(),
+            candidates = listOf("A", "B"),
+            sourcePorts = mapOf("A" to setOf("443", "2980")),
+            count = 1,
+        )
+        check(nothingUsable.result == null && nothingUsable.error != null, "no unique-port IP skips only this country")
 
         val conflictingOther = ProxyIpPortPlan.select(
             previous = emptyList(),

@@ -45,14 +45,31 @@ object ProxyIpSourceStore {
         }.orEmpty().mapNotNull(::readFile)
     }
 
-    /** Returns the valid saved rule whose backing file was modified most recently. */
+    /** Cheap check on file names only (nothing is parsed): is there any saved rule at all? */
+    fun hasAnyRule(context: Context): Boolean =
+        context.filesDir.listFiles { item ->
+            item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
+        }.orEmpty().isNotEmpty()
+
+    /**
+     * Returns the valid saved rule whose backing file was modified most recently. Only the newest
+     * files are parsed (newest first), normally exactly one.
+     */
     fun mostRecentlySaved(context: Context): ProxyIpSourceRule? =
         context.filesDir.listFiles { item ->
             item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
         }.orEmpty()
-            .mapNotNull { item -> readFile(item)?.let { item to it } }
-            .maxByOrNull { it.first.lastModified() }
-            ?.second
+            .sortedByDescending { it.lastModified() }
+            .firstNotNullOfOrNull(::readFile)
+
+    /** For handing one rule to the :background process inside a Bundle. */
+    fun toJson(rule: ProxyIpSourceRule): String = encode(rule.normalized()).toString()
+
+    fun fromJson(text: String): ProxyIpSourceRule? = try {
+        decode(JSONObject(text))
+    } catch (_: Exception) {
+        null
+    }
 
     /**
      * Rewrites both profile UUIDs after backup restoration. Rules with a missing source or target

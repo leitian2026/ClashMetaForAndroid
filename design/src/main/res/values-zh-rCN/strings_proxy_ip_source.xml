@@ -12,4 +12,10 @@
     <string name="proxy_ip_source_save_first">请先保存规则</string>
     <string name="proxy_ip_source_run_confirm">立即按已保存规则应用？这可能修改目标配置。</string>
     <string name="proxy_ip_source_run_started">已提交应用任务</string>
+    <string name="proxy_ip_source_delete_rule">删除规则</string>
+    <string name="proxy_ip_source_delete_message">删除这条规则？请选择是否先还原目标配置里已管理的 hosts 条目或 server 地址。</string>
+    <string name="proxy_ip_source_delete_restore">还原并删除</string>
+    <string name="proxy_ip_source_delete_only">仅删除</string>
+    <string name="proxy_ip_source_deleted">规则已删除</string>
+    <string name="proxy_ip_source_delete_failed">还原失败，规则已保留</string>
 </resources>
