@@ -34,7 +34,8 @@ class ProxyIpSourceDesign(
         data class SelectSource(val profile: Profile) : Request()
         data class SelectTarget(val profile: Profile) : Request()
         data class Save(val rule: ProxyIpSourceRule) : Request()
-        data class SetEnabled(val enabled: Boolean) : Request()
+        data class SetEnabled(val enabled: Boolean)
+        data class RunNow(val rule: ProxyIpSourceRule) : Request()
     }
 
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -69,6 +70,19 @@ class ProxyIpSourceDesign(
     }
     private val countryRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val nodeRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val runButton = actionButton(R.string.proxy_ip_source_run_now).apply {
+        setOnClickListener {
+            val rule = currentRule
+            if (rule == null) {
+                Toast.makeText(context, R.string.proxy_ip_source_save_first, Toast.LENGTH_SHORT).show()
+            } else {
+                MaterialAlertDialogBuilder(context)
+                    .setMessage(R.string.proxy_ip_source_run_confirm)
+                    .setPositiveButton(R.string.proxy_ip_source_run_now) { _, _ -> requests.trySend(Request.RunNow(rule)) }
+                    .setNegativeButton(R.string.cancel, null).show()
+            }
+        }
+    }
     private val statusText = TextView(context).apply {
         textSize = 13f
         setTextColor(Color.GRAY)
@@ -162,6 +176,7 @@ class ProxyIpSourceDesign(
         body.addView(countryRows, fullWidth())
         body.addView(section(R.string.proxy_ip_source_nodes_section))
         body.addView(nodeRows, fullWidth())
+        body.addView(runButton, fullWidth())
         body.addView(statusText, fullWidth())
 
         content.addView(MaterialButton(context).apply {
@@ -260,6 +275,11 @@ class ProxyIpSourceDesign(
         currentRule = rule
         statusText.setText(R.string.proxy_ip_source_saved_pending)
         Toast.makeText(context, R.string.proxy_ip_source_saved_pending, Toast.LENGTH_SHORT).show()
+    }
+
+    fun showRunStarted() {
+        statusText.setText(R.string.proxy_ip_source_run_started)
+        Toast.makeText(context, R.string.proxy_ip_source_run_started, Toast.LENGTH_SHORT).show()
     }
 
     fun showSaveFailed() {

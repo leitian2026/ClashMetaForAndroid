@@ -13,6 +13,7 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.custom.ProxyIpSourceDesign
 import com.github.kr328.clash.service.custom.ConfigUpdateSnapshot
+import com.github.kr328.clash.service.custom.ProxyIpSourceApplier
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.util.withProfile
@@ -114,6 +115,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             if (savedSource != null) page.showSource(savedSource, scan(savedSource))
                             val target = scanTarget(request.profile)
                             page.showTarget(request.profile, target?.first, rule, target?.second?.keys.orEmpty())
+                        }
+                        is ProxyIpSourceDesign.Request.RunNow -> {
+                            ProxyIpSourceApplier.afterUpdateAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.sourceUuid))
+                            page.showRunStarted()
                         }
                         is ProxyIpSourceDesign.Request.Save -> {
                             val saved = withContext(Dispatchers.IO) {
