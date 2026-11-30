@@ -35,6 +35,96 @@ object ProxyIpSourceApplier {
 
     fun runNowAsync(context: Context, targetUuid: UUID) = startManualAsync(context, targetUuid)
 
+    fun restoreAsync(context: Context, targetUuid: UUID) {
+        thread(name = "custom-proxy-ip-source-restore") {
+            synchronized(applyLock) {
+                restore(context.applicationContext, targetUuid)
+            }
+        }
+    }
+
+    private fun restore(context: Context, targetUuid: UUID) {
+        val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return
+        val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
+        if (!readableConfig(targetFile)) {
+            record(context, rule, "目标配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
+            return
+        }
+        val targetText = readText(targetFile) ?: run {
+            record(context, rule, "读取目标配置失败")
+            return
+        }
+        val restore = ProxyIpSourcePlan.restore(targetText, rule)
+        if (restore.error != null || restore.text == null) {
+            record(context, rule, restore.error ?: "还原失败")
+            return
+        }
+        if (restore.text == targetText) {
+            record(context, rule, "没有需要还原的内容")
+            return
+        }
+        val modifiedAt = targetFile.lastModified()
+        val length = targetFile.length()
+        var preparedByUs = false
+        val applied = try {
+            ProfileProcessor.applyCustom(context, targetUuid) {
+                val current = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
+                if (current.lastModified() != modifiedAt || current.length() != length ||
+                    readText(current) != targetText
+                ) return@applyCustom false
+                val imported = ImportedDao().queryByUUID(targetUuid) ?: return@applyCustom false
+                if (imported.type != Profile.Type.File || PendingDao().queryByUUID(targetUuid) != null) {
+                    return@applyCustom false
+                }
+                val pendingFolder = context.pendingDir.resolve(targetUuid.toString())
+                try {
+                    pendingFolder.deleteRecursively()
+                    context.importedDir.resolve(targetUuid.toString())
+                        .copyRecursively(pendingFolder, overwrite = true)
+                    PendingDao().insert(
+                        Pending(
+                            uuid = targetUuid,
+                            name = imported.name,
+                            type = imported.type,
+                            source = imported.source,
+                            interval = imported.interval,
+                            upload = 0,
+                            download = 0,
+                            total = 0,
+                            expire = 0,
+                            ageSecretKey = imported.ageSecretKey,
+                        )
+                    )
+                    pendingFolder.resolve("config.yaml").writeText(restore.text, Charsets.UTF_8)
+                    preparedByUs = true
+                    true
+                } catch (_: Exception) {
+                    PendingDao().remove(targetUuid)
+                    pendingFolder.deleteRecursively()
+                    false
+                }
+            }
+        } catch (e: Exception) {
+            if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
+            record(context, rule, "核心校验失败，未还原：" + (e.message ?: e.javaClass.simpleName))
+            return
+        }
+        if (!applied) {
+            if (preparedByUs) runCatching { ProfileProcessor.release(context, targetUuid) }
+            record(context, rule, "目标配置正在编辑或已变化，本次未还原")
+            return
+        }
+        record(
+            context,
+            rule.copy(
+                lastWrittenIps = emptyMap(),
+                hostsOriginalEntry = "",
+                originalServers = emptyMap(),
+            ),
+            "已还原（hosts 端口保持原值）",
+        )
+    }
+
     private fun startManualAsync(context: Context, targetUuid: UUID) {
         if (ProxyIpSourceStore.read(context, targetUuid) == null) return
         thread(name = "custom-proxy-ip-source-manual") {
