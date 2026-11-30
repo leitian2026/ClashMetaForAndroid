@@ -18,6 +18,7 @@ import com.github.kr328.clash.service.custom.ConfigHistory
 import com.github.kr328.clash.service.custom.ConfigUpdateSnapshot // CUSTOM (CUSTOM.md #170)
 import com.github.kr328.clash.service.custom.UpdateGuard // CUSTOM:
 import com.github.kr328.clash.service.custom.ProxyIpSourceApplier // CUSTOM #180
+import com.github.kr328.clash.service.custom.ProxyIpSourceRerun // CUSTOM #180
 import com.github.kr328.clash.service.remote.IFetchObserver
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
@@ -101,6 +102,7 @@ object ProfileProcessor {
                         }
 
                         PendingDao().remove(snapshot.uuid)
+                        ProxyIpSourceRerun.onTargetReleasedAsync(context, snapshot.uuid) // CUSTOM #180: edited target saved, retry skipped run
 
                         context.pendingDir.resolve(snapshot.uuid.toString()).deleteRecursively()
 
@@ -232,7 +234,7 @@ object ProfileProcessor {
                 PendingDao().remove(uuid)
 
                 val released = context.pendingDir.resolve(uuid.toString()).deleteRecursively()
-                ProxyIpSourceApplier.onTargetReleasedAsync(context, uuid) // CUSTOM #180: event-triggered target retry
+                ProxyIpSourceRerun.onTargetReleasedAsync(context, uuid) // CUSTOM #180: event-triggered target retry
                 released
             }
         }

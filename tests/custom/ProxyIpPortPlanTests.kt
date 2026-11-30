@@ -10,7 +10,7 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")),
             count = 2,
         ).result!!
-        check(allSame.selected == listOf("A", "B"), "uniform source ports preserve previous IPs")
+        check(allSame.selected == listOf("C", "A"), "uniform source ports rotate past the last previous IP")
         check(allSame.shortage == 0, "uniform source ports have no shortage")
         val rotateOne = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 1).result!!
         check(rotateOne.selected == listOf("B"), "manual single IP rotates within selected port group")
@@ -25,7 +25,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(filtered.port == "443" && filtered.selected == listOf("A", "B"), "same-port candidates retain previous IPs")
+        check(filtered.port == "443" && filtered.selected == listOf("D", "A"), "same-port candidates rotate within the port group")
 
         val firstChoosesOtherPort = ProxyIpPortPlan.select(
             previous = listOf("A", "B"),

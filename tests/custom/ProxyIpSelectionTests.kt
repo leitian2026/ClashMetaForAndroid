@@ -9,15 +9,15 @@ object ProxyIpSelectionTests {
             candidates = listOf("1.1.1.1", "2.2.2.2", "3.3.3.3"),
             count = 2,
         )
-        check(stable.selected == listOf("2.2.2.2", "1.1.1.1"), "previous IPs remain stable without rotation")
+        check(stable.selected == listOf("2.2.2.2", "3.3.3.3"), "selection advances past the last previous IP")
         check(stable.shortage == 0 && stable.hasCandidates, "enough candidates have no shortage")
 
         val manualRotate = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
-        check(manualRotate.selected == listOf("D", "A", "B"), "six candidates continuously rotate")
+        check(manualRotate.selected == listOf("D", "A", "B"), "four candidates rotate from the last previous IP")
         val singleRotate = ProxyIpSelection.selectCountry(listOf("A"), listOf("A", "B", "C"), 1)
         check(singleRotate.selected == listOf("B"), "selection advances to next pool item")
         val automaticStable = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
-        check(automaticStable.selected == listOf("A", "B", "C"), "automatic run does not rotate")
+        check(automaticStable.selected == listOf("D", "A", "B"), "default parameters rotate past the last previous IP")
 
         val filled = ProxyIpSelection.selectCountry(
             previous = listOf("9.9.9.9"),
@@ -41,13 +41,24 @@ object ProxyIpSelectionTests {
         check(!absent.hasCandidates && absent.selected.isEmpty(), "no candidates tells caller to retain original target value")
 
 
-        val roundOne = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D", "E", "F"), 3, keepPrevious = true)
-        val roundTwo = ProxyIpSelection.selectCountry(roundOne.selected, listOf("A", "B", "C", "D", "E", "F"), 3, keepPrevious = true)
-        val roundThree = ProxyIpSelection.selectCountry(roundTwo.selected, listOf("A", "B", "C", "D", "E", "F"), 3, keepPrevious = true)
-        check(roundOne.selected == listOf("A", "B", "C") && roundTwo.selected == listOf("A", "B", "C") && roundThree.selected == listOf("A", "B", "C"), "unchanged candidate pool does not rotate")
-        val four = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3, keepPrevious = true)
-        val fourNext = ProxyIpSelection.selectCountry(four.selected, listOf("A", "B", "C", "D"), 3, keepPrevious = true)
-        check(four.selected == listOf("A", "B", "C") && fourNext.selected == listOf("A", "B", "C"), "unchanged candidate pool remains stable")
+        val six = listOf("A", "B", "C", "D", "E", "F")
+        val roundOne = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), six, 3)
+        val roundTwo = ProxyIpSelection.selectCountry(roundOne.selected, six, 3)
+        val roundThree = ProxyIpSelection.selectCountry(roundTwo.selected, six, 3)
+        check(
+            roundOne.selected == listOf("D", "E", "F") && roundTwo.selected == listOf("A", "B", "C") &&
+                roundThree.selected == listOf("D", "E", "F"),
+            "six candidates rotate in consecutive batches",
+        )
+        val four = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), listOf("A", "B", "C", "D"), 3)
+        val fourNext = ProxyIpSelection.selectCountry(four.selected, listOf("A", "B", "C", "D"), 3)
+        check(
+            four.selected == listOf("D", "A", "B") && fourNext.selected == listOf("C", "D", "A"),
+            "four candidates wrap around the pool",
+        )
+        val keepSix = ProxyIpSelection.selectCountry(listOf("A", "B", "C"), six, 3, keepPrevious = true)
+        val keepSixNext = ProxyIpSelection.selectCountry(keepSix.selected, six, 3, keepPrevious = true)
+        check(keepSix.selected == listOf("A", "B", "C") && keepSixNext.selected == listOf("A", "B", "C"), "keepPrevious keeps an unchanged pool stable")
         val changed = ProxyIpSelection.selectCountry(listOf("old", "A", "B"), listOf("A", "B", "C", "D"), 3)
         check(changed.selected == listOf("C", "D", "A"), "old IP is outside pool and selection wraps")
         val allAvailable = ProxyIpSelection.selectCountry(listOf("C"), listOf("A", "B"), 4)
