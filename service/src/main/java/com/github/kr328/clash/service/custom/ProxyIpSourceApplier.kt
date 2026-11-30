@@ -223,6 +223,7 @@ object ProxyIpSourceApplier {
         val unreadableCount: Int,
         val skippedDomains: Int,
         val failedDomains: Int,
+        val ipv6Count: Int,
         val incompleteCountries: Set<String>,
     )
     private data class Plan(
@@ -368,6 +369,7 @@ object ProxyIpSourceApplier {
         var unknown = 0
         val unknownNames = ArrayList<String>()
         var mismatch = 0
+        var ipv6Count = 0
         scan.nodes.forEach { node ->
             val country = ProxyCountryMatcher.match(node.name)
             if (country.mismatch) mismatch++
@@ -380,6 +382,7 @@ object ProxyIpSourceApplier {
             if (code !in selectedCountries) return@forEach
             nodeCountries[node.name] = code
             val server = node.server.trim()
+            if (server.contains(':') && !isDomain(server)) ipv6Count++
             val domain = server.takeIf(::isDomain)
             entries += SourceEntry(node, code, domain)
             if (domain != null) domains += domain.lowercase().trimEnd('.')
@@ -438,6 +441,7 @@ object ProxyIpSourceApplier {
             scan.unreadable.size,
             skippedDomains,
             failedDomains,
+            ipv6Count,
             incompleteCountries,
         )
     }
@@ -601,6 +605,7 @@ object ProxyIpSourceApplier {
         val notes = buildList {
             if (candidates.skippedDomains > 0) add("核心尚未成功载入配置，跳过 " + candidates.skippedDomains + " 个域名节点")
             if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
+            if (candidates.ipv6Count > 0) add(candidates.ipv6Count.toString() + " 个 IPv6 节点未纳入 IPv4 应用")
             if (candidates.unknownCount > 0) add(unknownNote(candidates))
             val regressed = candidates.unknownNames.filter { it in rule.lastNodeCountries }
             if (regressed.isNotEmpty()) add(regressed.size.toString() + " 个节点以前能识别国家、现在认不出（" + nameList(regressed) + "）")
