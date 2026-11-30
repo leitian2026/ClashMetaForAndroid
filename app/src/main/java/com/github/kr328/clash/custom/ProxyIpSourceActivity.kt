@@ -120,6 +120,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             ProxyIpSourceApplier.runNowAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.targetUuid))
                             page.showRunStarted()
                         }
+                        is ProxyIpSourceDesign.Request.Restore -> {
+                            ProxyIpSourceApplier.restoreAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.targetUuid))
+                            page.showRestoreStarted()
+                        }
                         is ProxyIpSourceDesign.Request.Save -> {
                             val saved = withContext(Dispatchers.IO) {
                                 ProxyIpSourceStore.write(this@ProxyIpSourceActivity, request.rule)

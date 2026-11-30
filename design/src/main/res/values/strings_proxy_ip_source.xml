@@ -37,6 +37,9 @@
     <string name="proxy_ip_source_saved_pending">Rule saved; it will be applied after the next subscription update.</string>
     <string name="proxy_ip_source_save_failed">Could not save the rule</string>
     <string name="proxy_ip_source_home_result">Country IP update: %1$s</string>
+    <string name="proxy_ip_source_restore">Restore managed values</string>
+    <string name="proxy_ip_source_restore_confirm">Restore the original hosts entry or server addresses captured before this rule applied. Hosts port edits are not restored.</string>
+    <string name="proxy_ip_source_restore_started">Restore started</string>
     <string name="proxy_ip_source_run_now">Run now</string>
     <string name="proxy_ip_source_save_first">Save the rule first</string>
     <string name="proxy_ip_source_run_confirm">Apply this saved rule now? It may modify the target profile.</string>

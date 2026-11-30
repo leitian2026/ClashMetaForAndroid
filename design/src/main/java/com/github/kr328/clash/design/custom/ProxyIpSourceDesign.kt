@@ -36,6 +36,7 @@ class ProxyIpSourceDesign(
         data class Save(val rule: ProxyIpSourceRule) : Request()
         data class SetEnabled(val enabled: Boolean)
         data class RunNow(val rule: ProxyIpSourceRule) : Request()
+        data class Restore(val rule: ProxyIpSourceRule) : Request()
     }
 
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -79,6 +80,19 @@ class ProxyIpSourceDesign(
                 MaterialAlertDialogBuilder(context)
                     .setMessage(R.string.proxy_ip_source_run_confirm)
                     .setPositiveButton(R.string.proxy_ip_source_run_now) { _, _ -> requests.trySend(Request.RunNow(rule)) }
+                    .setNegativeButton(R.string.cancel, null).show()
+            }
+        }
+    }
+    private val restoreButton = actionButton(R.string.proxy_ip_source_restore).apply {
+        setOnClickListener {
+            val rule = currentRule
+            if (rule == null) {
+                Toast.makeText(context, R.string.proxy_ip_source_save_first, Toast.LENGTH_SHORT).show()
+            } else {
+                MaterialAlertDialogBuilder(context)
+                    .setMessage(R.string.proxy_ip_source_restore_confirm)
+                    .setPositiveButton(R.string.proxy_ip_source_restore) { _, _ -> requests.trySend(Request.Restore(rule)) }
                     .setNegativeButton(R.string.cancel, null).show()
             }
         }
@@ -177,6 +191,7 @@ class ProxyIpSourceDesign(
         body.addView(section(R.string.proxy_ip_source_nodes_section))
         body.addView(nodeRows, fullWidth())
         body.addView(runButton, fullWidth())
+        body.addView(restoreButton, fullWidth())
         body.addView(statusText, fullWidth())
 
         content.addView(MaterialButton(context).apply {
@@ -280,6 +295,11 @@ class ProxyIpSourceDesign(
     fun showRunStarted() {
         statusText.setText(R.string.proxy_ip_source_run_started)
         Toast.makeText(context, R.string.proxy_ip_source_run_started, Toast.LENGTH_SHORT).show()
+    }
+
+    fun showRestoreStarted() {
+        statusText.setText(R.string.proxy_ip_source_restore_started)
+        Toast.makeText(context, R.string.proxy_ip_source_restore_started, Toast.LENGTH_SHORT).show()
     }
 
     fun showSaveFailed() {
