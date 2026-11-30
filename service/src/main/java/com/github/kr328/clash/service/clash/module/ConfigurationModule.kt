@@ -6,7 +6,6 @@ import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.service.StatusProvider
 import com.github.kr328.clash.service.custom.CoreLoadedState // CUSTOM #180
-import com.github.kr328.clash.service.custom.ProxyIpSourceApplier // CUSTOM #180
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.store.ServiceStore
@@ -69,7 +68,6 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
 
                 StatusProvider.currentProfile = active.name
                 CoreLoadedState.markLoaded() // CUSTOM #180: Clash.load completed successfully
-                ProxyIpSourceApplier.onCoreLoadedAsync(service) // CUSTOM #180
 
                 service.sendProfileLoaded(current)
 

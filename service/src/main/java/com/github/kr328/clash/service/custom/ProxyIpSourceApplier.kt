@@ -49,17 +49,6 @@ object ProxyIpSourceApplier {
         }
     }
 
-    // CUSTOM #180: retry saved subscription rules once after the core finishes loading.
-    fun onCoreLoadedAsync(context: Context) {
-        if (!ProxyIpSourceEnabledStore.isEnabled(context) || !CoreLoadedState.isLoaded) return
-        val app = context.applicationContext
-        ProxyIpSourceStore.list(app).forEach { rule ->
-            val sourceUuid = runCatching { UUID.fromString(rule.sourceUuid) }.getOrNull() ?: return@forEach
-            val file = app.importedDir.resolve(sourceUuid.toString() + "/config.yaml")
-            if (readableConfig(file)) afterUpdateAsync(app, sourceUuid, file)
-        }
-    }
-
     // The functions below run in the :background process (see ProxyIpSourceBridge), serialised with automatic runs.
 
     fun saveBlocking(context: Context, rule: ProxyIpSourceRule): Boolean = synchronized(applyLock) {
