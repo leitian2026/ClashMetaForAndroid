@@ -3,6 +3,8 @@
     <string name="proxy_ip_source_enabled">启用国家 IP 应用</string>
     <string name="proxy_ip_source_last_success_age">最近成功更新时间 %1$d小时%2$d分钟前</string>
     <string name="proxy_ip_source_last_success_never">最近成功更新时间 暂无</string>
+    <string name="proxy_ip_source_preview_apply">预览并应用</string>
+    <string name="proxy_ip_source_preview_title">应用预览</string>
     <string name="proxy_ip_source_restore">还原已管理内容</string>
     <string name="proxy_ip_source_restore_confirm">还原此规则应用前保存的 hosts 原条目或 server 地址。hosts 端口修改不会还原。</string>
     <string name="proxy_ip_source_restore_started">已开始还原</string>

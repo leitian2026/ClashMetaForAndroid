@@ -37,6 +37,7 @@ class ProxyIpSourceDesign(
         data class SetEnabled(val enabled: Boolean)
         data class RunNow(val rule: ProxyIpSourceRule) : Request()
         data class Restore(val rule: ProxyIpSourceRule) : Request()
+        data class Preview(val rule: ProxyIpSourceRule) : Request()
     }
 
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -71,17 +72,12 @@ class ProxyIpSourceDesign(
     }
     private val countryRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val nodeRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val runButton = actionButton(R.string.proxy_ip_source_run_now).apply {
+    private val runButton = actionButton(R.string.proxy_ip_source_preview_apply).apply {
         setOnClickListener {
             val rule = currentRule
             if (rule == null) {
                 Toast.makeText(context, R.string.proxy_ip_source_save_first, Toast.LENGTH_SHORT).show()
-            } else {
-                MaterialAlertDialogBuilder(context)
-                    .setMessage(R.string.proxy_ip_source_run_confirm)
-                    .setPositiveButton(R.string.proxy_ip_source_run_now) { _, _ -> requests.trySend(Request.RunNow(rule)) }
-                    .setNegativeButton(R.string.cancel, null).show()
-            }
+            } else requests.trySend(Request.Preview(rule))
         }
     }
     private val restoreButton = actionButton(R.string.proxy_ip_source_restore).apply {
@@ -301,6 +297,18 @@ class ProxyIpSourceDesign(
         statusText.setText(R.string.proxy_ip_source_restore_started)
         Toast.makeText(context, R.string.proxy_ip_source_restore_started, Toast.LENGTH_SHORT).show()
     }
+    fun showPreview(summary: String, config: String) {
+        val message = if (config.isEmpty()) summary else summary + "\n\n" + config
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_preview_title)
+            .setMessage(message)
+            .setPositiveButton(if (config.isEmpty()) R.string.cancel else R.string.proxy_ip_source_run_now) { _, _ ->
+                if (config.isNotEmpty()) currentRule?.let { requests.trySend(Request.RunNow(it)) }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
 
     fun showSaveFailed() {
         Toast.makeText(context, R.string.proxy_ip_source_save_failed, Toast.LENGTH_LONG).show()

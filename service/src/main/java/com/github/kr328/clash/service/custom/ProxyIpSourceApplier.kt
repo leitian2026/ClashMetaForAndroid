@@ -35,6 +35,37 @@ object ProxyIpSourceApplier {
 
     fun runNowAsync(context: Context, targetUuid: UUID) = startManualAsync(context, targetUuid)
 
+    fun previewAsync(context: Context, targetUuid: UUID, onResult: (String, String) -> Unit) {
+        thread(name = "custom-proxy-ip-source-preview") {
+            synchronized(applyLock) {
+                val result = runCatching {
+                    val rule = ProxyIpSourceStore.read(context, targetUuid)
+                        ?: return@synchronized onResult("尚未保存规则", "")
+                    val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
+                    val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
+                    if (!readableConfig(sourceFile) || !readableConfig(targetFile)) {
+                        return@synchronized onResult("来源或目标配置不存在，或超过大小限制", "")
+                    }
+                    val sourceText = readText(sourceFile)
+                        ?: return@synchronized onResult("读取来源配置失败", "")
+                    val targetText = readText(targetFile)
+                        ?: return@synchronized onResult("读取目标配置失败", "")
+                    val scan = ProxyServerScanner.scan(sourceText)
+                    if (!scan.hasProxiesSection) return@synchronized onResult("来源配置没有 proxies 列表", "")
+                    val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
+                    val plan = buildPlan(rule, targetText, candidates)
+                    val summary = if (plan.text == targetText) {
+                        "预览无变更；" + plan.result
+                    } else {
+                        "预览结果：${plan.result}\n以下为预计应用后的完整配置。"
+                    }
+                    onResult(summary, if (plan.text == targetText) "" else plan.text)
+                }.onFailure { onResult("预览失败：" + (it.message ?: it.javaClass.simpleName), "") }
+                result
+            }
+        }
+    }
+
     fun restoreAsync(context: Context, targetUuid: UUID) {
         thread(name = "custom-proxy-ip-source-restore") {
             synchronized(applyLock) {

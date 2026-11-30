@@ -116,6 +116,14 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             val target = scanTarget(request.profile)
                             page.showTarget(request.profile, target?.first, rule, target?.second?.keys.orEmpty())
                         }
+                        is ProxyIpSourceDesign.Request.Preview -> {
+                            ProxyIpSourceApplier.previewAsync(
+                                this@ProxyIpSourceActivity,
+                                java.util.UUID.fromString(request.rule.targetUuid),
+                            ) { summary, config ->
+                                runOnUiThread { page.showPreview(summary, config) }
+                            }
+                        }
                         is ProxyIpSourceDesign.Request.RunNow -> {
                             ProxyIpSourceApplier.runNowAsync(this@ProxyIpSourceActivity, java.util.UUID.fromString(request.rule.targetUuid))
                             page.showRunStarted()
