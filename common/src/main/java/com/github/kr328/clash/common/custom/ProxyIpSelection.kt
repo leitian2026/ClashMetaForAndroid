@@ -16,22 +16,21 @@ object ProxyIpSelection {
         previous: List<String>,
         candidates: List<String>,
         count: Int,
-        rotate: Boolean = false,
+        keepPrevious: Boolean = false,
     ): CountrySelection {
         val available = candidates.distinct()
         if (available.isEmpty()) return CountrySelection(emptyList(), 0, false)
         val limit = count.coerceAtLeast(1)
-        val retained = previous.distinct().filter { it in available }.take(limit).toMutableList()
-        if (rotate && retained.size > 1) retained.add(retained.removeAt(0))
-        else if (rotate && retained.size == 1 && available.size > 1) {
-            val currentIndex = available.indexOf(retained.single())
-            retained[0] = available[(currentIndex + 1) % available.size]
+        if (keepPrevious) {
+            val selected = previous.distinct().filter { it in available }.take(limit).toMutableList()
+            available.forEach { ip -> if (selected.size < limit && ip !in selected) selected += ip }
+            return CountrySelection(selected, (limit - selected.size).coerceAtLeast(0), true)
         }
-        val selected = retained.toMutableList()
-        available.forEach { ip ->
-            if (selected.size < limit && ip !in selected) selected += ip
-        }
-        return CountrySelection(selected, (limit - selected.size).coerceAtLeast(0), true)
+        if (available.size <= limit) return CountrySelection(available, (limit - available.size).coerceAtLeast(0), true)
+        val previousLast = previous.lastOrNull()?.let(available::indexOf)?.takeIf { it >= 0 }
+        val start = previousLast?.let { (it + 1) % available.size } ?: 0
+        val selected = List(limit) { offset -> available[(start + offset) % available.size] }
+        return CountrySelection(selected, 0, true)
     }
 
     /**

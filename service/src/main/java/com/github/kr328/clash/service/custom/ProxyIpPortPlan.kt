@@ -27,25 +27,17 @@ object ProxyIpPortPlan {
         candidates: List<String>,
         sourcePorts: Map<String, Set<String>>,
         count: Int,
-        rotate: Boolean = false,
+        keepPrevious: Boolean = false,
     ): Decision {
         val available = candidates.distinct()
         if (available.isEmpty()) return Decision(null, null)
         val usable = available.filter { sourcePorts[it]?.size == 1 }
         if (usable.isEmpty()) return Decision(null, "没有来源端口唯一的候选 IP")
-        val first = previous.firstOrNull { it in usable } ?: usable.first()
+        val first = if (keepPrevious) previous.firstOrNull { it in usable } ?: usable.first()
+            else previous.lastOrNull()?.let(usable::indexOf)?.takeIf { it >= 0 }?.let { usable[(it + 1) % usable.size] } ?: usable.first()
         val port = sourcePorts.getValue(first).single()
         val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
-        val previousSamePort = previous.filter { it in samePort }
-        val selection = if (previous.isNotEmpty()) {
-            val kept = previousSamePort.take(count.coerceAtLeast(1)).toMutableList()
-            if (rotate && kept.size > 1) kept.add(kept.removeAt(0))
-            else if (rotate && kept.size == 1 && samePort.size > 1) {
-                val index = samePort.indexOf(kept.single())
-                kept[0] = samePort[(index + 1) % samePort.size]
-            }
-            ProxyIpSelection.CountrySelection(kept, (count.coerceAtLeast(1) - kept.size).coerceAtLeast(0), true)
-        } else ProxyIpSelection.selectCountry(emptyList(), samePort, count, rotate = rotate)
+        val selection = ProxyIpSelection.selectCountry(previous.filter { it in samePort }, samePort, count, keepPrevious = keepPrevious)
         val selected = selection.selected
         val shortage = (count.coerceAtLeast(1) - selected.size).coerceAtLeast(0)
         val message = if (shortage > 0) {
