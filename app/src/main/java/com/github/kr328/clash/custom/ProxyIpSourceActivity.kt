@@ -225,7 +225,13 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     }
 
     private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
-        readConfig(profile)?.let(ProxyServerScanner::scan)
+        readConfig(profile)?.let { text ->
+            val scanned = ProxyServerScanner.scan(text)
+            // CUSTOM #180: IPv6 literal nodes are not part of the IPv4 IP pool.
+            scanned.copy(nodes = scanned.nodes.filterNot { node ->
+                node.server.trim().removePrefix("[").removeSuffix("]").contains(':')
+            })
+        }
     }
 
     private suspend fun scanTarget(
