@@ -232,7 +232,13 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         profile: Profile,
     ): Pair<ProxyServerScanner.Result, ProxyHostsKeyScanner.Result>? = withContext(Dispatchers.IO) {
         val text = readConfig(profile) ?: return@withContext null
-        ProxyServerScanner.scan(text) to ProxyHostsKeyScanner.scan(text)
+        val scanned = ProxyServerScanner.scan(text)
+        // CUSTOM #180: omit IPv6 literal server addresses from the selectable node list.
+        val nodes = scanned.nodes.filterNot { node ->
+            val address = node.server.trim().removePrefix("[").removeSuffix("]")
+            address.contains(':')
+        }
+        scanned.copy(nodes = nodes) to ProxyHostsKeyScanner.scan(text)
     }
 
     private fun readConfig(profile: Profile): String? {
