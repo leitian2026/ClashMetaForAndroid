@@ -9,6 +9,7 @@ object ProxyIpSourceRename {
     ): ProxyIpSourceRule? {
         val merged = CarrierSwitchRename.merge(renames)
         if (merged.isEmpty()) return null
+        val directTargets = renames.toMap()
 
         fun renamed(name: String): String? {
             val target = merged[name] ?: return null
@@ -21,9 +22,12 @@ object ProxyIpSourceRename {
             values.forEach { (name, value) ->
                 if (renamed(name) == null) result[name] = value
             }
-            values.forEach { (name, value) ->
-                val target = renamed(name) ?: return@forEach
-                if (!result.containsKey(target)) result[target] = value
+            val renamedEntries = values.entries
+                .mapNotNull { entry -> renamed(entry.key)?.let { it to entry } }
+                .groupBy({ it.first }, { it.second })
+            renamedEntries.forEach { (target, entries) ->
+                val winner = entries.firstOrNull { directTargets[it.key] == target } ?: entries.first()
+                if (!result.containsKey(target)) result[target] = winner.value
             }
             return result
         }
