@@ -59,6 +59,14 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refreshSourceUpdatedAt()
+        refreshAutoNodeWhenForeground()
+    }
+
+    private fun refreshAutoNodeWhenForeground() {
+        val profile = selectedTarget ?: return
+        val scan = selectedTargetScan ?: return
+        val rule = selectedTargetRule ?: return
+        if (rule.hostsAutoTarget) launch { refreshAutoNode(profile, scan.first, rule) }
     }
 
     override fun onStop() {
@@ -98,6 +106,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             page.showTarget(
                 recentTarget, target?.first, recentRule, target?.second?.keys.orEmpty(),
             )
+            selectedTarget = recentTarget
+            selectedTargetScan = target
+            selectedTargetRule = recentRule
+            if (recentRule.hostsAutoTarget) refreshAutoNode(recentTarget, target?.first, recentRule)
         }
 
         while (isActive) {
@@ -130,8 +142,12 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             if (savedSource != null) page.showSource(savedSource, scan(savedSource))
                             val target = scanTarget(request.profile)
                             page.showTarget(request.profile, target?.first, rule, target?.second?.keys.orEmpty())
+                            selectedTarget = request.profile
+                            selectedTargetScan = target
+                            selectedTargetRule = rule
+                            if (rule?.hostsAutoTarget == true) refreshAutoNode(request.profile, target?.first, rule)
                         }
-                        is ProxyIpSourceDesign.Request.RefreshAutoNode -> {\n                            val profile = selectedTarget\n                            val scan = selectedTargetScan\n                            val rule = selectedTargetRule\n                            if (profile != null && scan != null && rule != null && rule.hostsAutoTarget) {\n                                launch { refreshAutoNode(profile, scan.first, rule) }\n                            }\n                        }\n                        is ProxyIpSourceDesign.Request.Preview -> launch {
+                        is ProxyIpSourceDesign.Request.RefreshAutoNode -> {\n                                            val profile = selectedTarget\n                            val scan = selectedTargetScan\n                            val rule = selectedTargetRule\n                            if (profile != null && scan != null && rule != null && rule.hostsAutoTarget) {\n                                launch { refreshAutoNode(profile, scan.first, rule) }\n                            }\n                        }\n                        is ProxyIpSourceDesign.Request.Preview -> launch {
                             // Runs in :background (core, locks); the page only gets a short summary back.
                             page.showPreview(
                                 ProxyIpSourceRemote.preview(this@ProxyIpSourceActivity, request.rule.targetUuid),
@@ -171,7 +187,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         }
     }
 
-    private suspend fun refreshAutoNode(\n        profile: Profile,\n        scan: ProxyServerScanner.Result?,\n        rule: ProxyIpSourceRule,\n    ) {\n        val nodeName = try {\n            if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {\n                withClash {\n                    val groupNames = queryProxyGroupNames(true)\n                    val servers = scan.nodes.mapNotNull { it.server.trim().takeIf(String::isNotEmpty) }.toSet()\n                    groupNames.asSequence().mapNotNull { name ->\n                        runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()\n                    }.firstOrNull { group ->\n                        group.type == "Selector" && group.proxies.any { it.name in servers }\n                    }?.now\n                }\n            }\n        } catch (e: CancellationException) {\n            throw e\n        } catch (_: Exception) {\n            null\n        }\n        val display = nodeName?.takeIf { it.isNotBlank() }\n            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }\n            ?: "核心未运行"\n        design?.showAutoNode(display)\n    }\n\n    private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
+    private suspend fun refreshAutoNode(
+        profile: Profile,
+        scan: ProxyServerScanner.Result?,
+        rule: ProxyIpSourceRule,
+    ) {\n        val nodeName = try {\n            if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {\n                withClash {\n                    val groupNames = queryProxyGroupNames(true)\n                    val servers = scan.nodes.mapNotNull { it.server.trim().takeIf(String::isNotEmpty) }.toSet()\n                    groupNames.asSequence().mapNotNull { name ->\n                        runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()\n                    }.firstOrNull { group ->\n                        group.type == "Selector" && group.proxies.any { it.name in servers }\n                    }?.now\n                }\n            }\n        } catch (e: CancellationException) {\n            throw e\n        } catch (_: Exception) {\n            null\n        }\n        val display = nodeName?.takeIf { it.isNotBlank() }\n            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }\n            ?: "核心未运行"\n        design?.showAutoNode(display)\n    }\n\n    private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
         readConfig(profile)?.let(ProxyServerScanner::scan)
     }
 
