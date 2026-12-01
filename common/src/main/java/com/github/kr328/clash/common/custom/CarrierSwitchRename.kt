@@ -32,7 +32,7 @@ object CarrierSwitchRename {
         return result.takeIf { it != config }
     }
 
-    private fun merge(renames: List<Pair<String, String>>): Map<String, String> {
+    internal fun merge(renames: List<Pair<String, String>>): Map<String, String> {
         val next = LinkedHashMap<String, String>()
         renames.forEach { (old, new) ->
             if (old.isNotEmpty() && new.isNotEmpty()) next[old] = new
