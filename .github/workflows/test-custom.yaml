@@ -36,6 +36,8 @@ on:
       - 'common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpResultText.kt'
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortRewrite.kt'
       - 'common/src/main/java/com/github/kr328/clash/common/custom/ProxyServerScanner.kt'
+      - 'common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt'
+      - 'tests/custom/ProxyIpSourceAutoTargetTests.kt'
       - 'common/src/main/java/com/github/kr328/clash/common/custom/ProxyHostsKeyScanner.kt'
       - 'common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpTextRewrite.kt'
       - 'common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceRule.kt'
