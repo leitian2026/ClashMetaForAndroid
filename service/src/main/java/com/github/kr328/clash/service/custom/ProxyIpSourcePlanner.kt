@@ -52,7 +52,8 @@ internal object ProxyIpSourcePlanner {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
-        val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget)\n            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain).toList() else rule.selectedCountries).distinct()
+        val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget)
+            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain).toList() else rule.selectedCountries).distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
         var shortage = 0
         var keptIncomplete = 0
