@@ -50,6 +50,7 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpResultText.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyServerScanner.kt" \
+  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyHostsKeyScanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpTextRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceRule.kt" \
@@ -75,6 +76,7 @@ fi
   "$ROOT/tests/custom/ProxyHostsKeyScannerTests.kt" \
   "$ROOT/tests/custom/ProxyIpTextRewriteTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourcePlanTests.kt" \
+  "$ROOT/tests/custom/ProxyIpSourceAutoTargetTests.kt" \
   "$ROOT/tests/custom/CarrierSwitchTargetCheckTests.kt" \
   "$ROOT/tests/custom/RestoreCarrierSwitchTests.kt" \
   "$ROOT/tests/custom/BackupExtrasRestoreTests.kt" \
