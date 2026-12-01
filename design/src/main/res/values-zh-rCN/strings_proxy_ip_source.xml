@@ -18,4 +18,7 @@
     <string name="proxy_ip_source_delete_only">仅删除</string>
     <string name="proxy_ip_source_deleted">规则已删除</string>
     <string name="proxy_ip_source_delete_failed">还原失败，规则已保留</string>
+    <string name="proxy_ip_source_node_countries_section">按目标节点选择国家</string>
+    <string name="proxy_ip_source_node_country_summary">%1$s · %2$s</string>
+    <string name="proxy_ip_source_node_country_unselected">未选择国家</string>
 </resources>
