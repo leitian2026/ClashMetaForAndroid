@@ -204,7 +204,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {
                 withClash {
                     val groupNames = queryProxyGroupNames(true)
-                    val servers = scan.nodes.mapNotNull { it.server.trim().takeIf(String::isNotEmpty) }.toSet()
+                    val servers = scan.nodes.map { it.name }.toSet()
                     groupNames.asSequence().mapNotNull { name ->
                         runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
                     }.firstOrNull { group ->
