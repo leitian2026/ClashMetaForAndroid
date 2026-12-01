@@ -123,6 +123,9 @@ object ProxyIpSourceStore {
         put("targetUuid", rule.targetUuid)
         put("mode", rule.mode.name)
         put("selectedCountries", JSONArray(rule.selectedCountries))
+        put("nodeCountries", JSONObject().apply {
+            rule.nodeCountries.forEach { (node, countries) -> put(node, JSONArray(countries.sorted())) }
+        })
         put("countPerCountry", rule.countPerCountry)
         put("hostsDomain", rule.hostsDomain)
         put("hostsAutoTarget", rule.hostsAutoTarget)
@@ -153,6 +156,7 @@ object ProxyIpSourceStore {
             sourceUuid = UUID.fromString(json.getString("sourceUuid")).toString(),
             targetUuid = UUID.fromString(json.getString("targetUuid")).toString(),
             mode = ProxyIpSourceRule.Mode.valueOf(json.getString("mode")),
+            nodeCountries = countrySets(json.optJSONObject("nodeCountries")),
             selectedCountries = json.optJSONArray("selectedCountries").let { array ->
                 if (array == null) emptyList() else (0 until array.length()).map { array.optString(it) }
             },
@@ -172,6 +176,18 @@ object ProxyIpSourceStore {
             lastAppliedAt = json.optLong("lastAppliedAt"),
             lastResult = json.optString("lastResult"),
         )
+    }
+
+    private fun countrySets(json: JSONObject?): Map<String, Set<String>> {
+        if (json == null) return emptyMap()
+        val result = LinkedHashMap<String, Set<String>>()
+        val keys = json.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val values = json.optJSONArray(key) ?: JSONArray()
+            result[key] = (0 until values.length()).map { values.optString(it) }.filter { it.isNotBlank() }.toSet()
+        }
+        return result
     }
 
     private fun stringMap(json: JSONObject?): Map<String, String> {
