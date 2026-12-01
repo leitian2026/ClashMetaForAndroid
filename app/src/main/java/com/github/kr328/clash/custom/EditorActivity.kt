@@ -429,6 +429,7 @@ class EditorActivity : BaseActivity<EditorDesign>() {
             val definedNames = withContext(Dispatchers.Default) {
                 YamlLint.links(design.currentText()).names.keys
             }
+            syncProxyIpSourceRename(this@EditorActivity, uuid, renames, definedNames)
             val updated = withContext(Dispatchers.Default) {
                 CarrierSwitchRename.apply(config, renames, definedNames)
             }
