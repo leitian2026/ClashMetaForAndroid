@@ -306,6 +306,10 @@ class ProxyIpSourceDesign(
             selectedCountries.addAll(rule.selectedCountries)
             selectedNodes.clear()
             selectedNodes.addAll(rule.serverNodeNames)
+            nodeCountrySelections.clear()
+            nodeCountrySelections.putAll(rule.nodeCountries)
+            selectedNodeCountries.clear()
+            selectedNodeCountries.putAll(rule.serverNodeCountries)
             suppressRuleInvalidation = true
             domainInput.setText(rule.hostsDomain)
             suppressRuleInvalidation = false
