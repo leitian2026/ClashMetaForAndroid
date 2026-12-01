@@ -2,7 +2,6 @@ package com.github.kr328.clash.custom
 
 import com.github.kr328.clash.design.custom.editor.YamlLint
 import com.github.kr328.clash.design.custom.editor.EditorRenameFlow
-import com.github.kr328.clash.design.custom.editor.YamlRename
 import com.github.kr328.clash.common.custom.CarrierSwitchRename
 import com.github.kr328.clash.common.custom.CarrierSwitchStore
 import android.content.Context
@@ -122,7 +121,7 @@ class EditorActivity : BaseActivity<EditorDesign>() {
                     } else {
                         EditorRenameFlow.show(this, text, offset) { replacement, plan ->
                             launch {
-                                val newName = renamedName(text, plan)
+                                val newName = EditorRenameNames.renamedName(text, plan)
                                 if (design.replaceWholeText(replacement)) {
                                     val oldName = plan.oldName
                                     if (canCheck && oldName != null && newName != null) {
@@ -418,39 +417,6 @@ class EditorActivity : BaseActivity<EditorDesign>() {
         design.setApplied(matches)
     }
 
-
-    // CUSTOM: recover the new scalar from the definition edit without reparsing the YAML document.
-    private fun renamedName(source: String, plan: YamlRename.Plan): String? {
-        val definition = plan.changes.firstOrNull { change ->
-            val lineStart = source.lastIndexOf('\n', (change.start - 1).coerceAtLeast(0)) + 1
-            val prefix = source.substring(lineStart, change.start).trimEnd()
-            prefix.endsWith("name:") || prefix.endsWith("'name':") || prefix.endsWith("\"name\":")
-        } ?: return null
-        val previous = source.getOrNull(definition.start - 1)
-        val raw = definition.replacement
-        return when {
-            previous == '\'' -> raw.replace("''", "'")
-            previous == '"' -> decodeYamlDoubleQuoted(raw)
-            raw.length >= 2 && raw.first() == '"' && raw.last() == '"' ->
-                decodeYamlDoubleQuoted(raw.substring(1, raw.length - 1))
-            else -> raw
-        }
-    }
-
-    private fun decodeYamlDoubleQuoted(value: String): String {
-        val result = StringBuilder(value.length)
-        var index = 0
-        while (index < value.length) {
-            if (value[index] == '\\' && index + 1 < value.length) {
-                val next = value[index + 1]
-                result.append(when (next) { 'n' -> '\n'; 'r' -> '\r'; 't' -> '\t'; else -> next })
-                index += 2
-            } else {
-                result.append(value[index++])
-            }
-        }
-        return result.toString()
-    }
 
     private suspend fun commitPendingRenames(design: EditorDesign) {
         if (pendingRenames.isEmpty()) return
