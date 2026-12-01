@@ -5,6 +5,7 @@ import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
@@ -239,7 +240,16 @@ object ProxyIpSourceApplier {
             record(context, rule, "读取目标配置失败")
             return
         }
-        val plan = ProxyIpSourcePlanner.buildPlan(rule, targetText, candidates, manual, retry)
+        val planningRule = if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
+            val selectedNodeName = rule.hostsDomain
+            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(selectedNodeName, ProxyServerScanner.scan(targetText))
+            if (resolvedDomain == null) {
+                record(context, rule, "自动目标查不到（所选节点 server 不存在或为空），跳过")
+                return
+            }
+            rule.copy(hostsDomain = resolvedDomain)
+        } else rule
+        val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry)
         if (plan.text == targetText) {
             record(context, plan.rule, plan.result)
             return
