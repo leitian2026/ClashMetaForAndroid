@@ -135,6 +135,7 @@ class ProxyIpSourceDesign(
     private var currentRule: ProxyIpSourceRule? = null
     private var suppressRuleInvalidation = false
     private var mode = ProxyIpSourceRule.Mode.Hosts
+    private var hostsAutoTarget = false
     private val selectedCountries = LinkedHashSet<String>()
     private val selectedNodes = LinkedHashSet<String>()
 
@@ -181,9 +182,8 @@ class ProxyIpSourceDesign(
             override fun afterTextChanged(s: Editable?) = Unit
         })
         hostsKeyButton.setOnClickListener {
-            ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString()) { key ->
-                domainInput.setText(key)
-            }
+            if (hostsAutoTarget) hostsAutoTarget = false else hostsAutoTarget = true
+            renderMode()
         }
         domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->
             domainInput.setText(key)
@@ -405,6 +405,7 @@ class ProxyIpSourceDesign(
             else R.string.proxy_ip_source_mode_server,
         )
         hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
+        hostsKeyButton.text = if (hostsAutoTarget) "自动跟随节点（点击取消）" else context.getString(R.string.proxy_ip_source_choose_hosts_key)
         applyPortCheck.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
@@ -495,7 +496,7 @@ class ProxyIpSourceDesign(
             return
         }
         val domain = domainInput.text.toString().trim()
-        if (mode == ProxyIpSourceRule.Mode.Hosts && domain.isBlank()) {
+        if (mode == ProxyIpSourceRule.Mode.Hosts && domain.isBlank() && !hostsAutoTarget) {
             Toast.makeText(context, R.string.proxy_ip_source_need_domain, Toast.LENGTH_SHORT).show()
             return
         }
@@ -516,6 +517,7 @@ class ProxyIpSourceDesign(
             selectedCountries = selectedCountries.toList(),
             countPerCountry = countInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1,
             hostsDomain = if (mode == ProxyIpSourceRule.Mode.Hosts) domain else "",
+            hostsAutoTarget = mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget,
             applyPort = mode == ProxyIpSourceRule.Mode.Hosts && applyPortCheck.isChecked,
             serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
             serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
