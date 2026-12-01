@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
+import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
@@ -187,6 +188,7 @@ class ProxyIpSourceDesign(
         hostsKeyButton.setOnClickListener {
             if (hostsAutoTarget) hostsAutoTarget = false else hostsAutoTarget = true
             renderMode()
+            renderNodes()
         }
         domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->
             domainInput.setText(key)
