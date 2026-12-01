@@ -9,6 +9,7 @@ import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
