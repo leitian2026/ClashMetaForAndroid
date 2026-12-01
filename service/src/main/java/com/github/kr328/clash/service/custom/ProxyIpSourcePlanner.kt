@@ -4,6 +4,7 @@ import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 
@@ -51,7 +52,7 @@ internal object ProxyIpSourcePlanner {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
-        val selectedCountries = rule.selectedCountries.distinct()
+        val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget)\n            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain).toList() else rule.selectedCountries).distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
         var shortage = 0
         var keptIncomplete = 0
