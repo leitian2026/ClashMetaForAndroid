@@ -56,6 +56,17 @@ internal object ProxyIpSourcePickers {
             .show()
     }
 
+    fun chooseCountries(context: Context, countries: List<String>, selected: Set<String>, onSelected: (Set<String>) -> Unit) {
+        val choices = countries.distinct().sorted()
+        val checked = BooleanArray(choices.size) { choices[it] in selected }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_node_countries_section)
+            .setMultiChoiceItems(choices.toTypedArray(), checked) { _, index, value -> checked[index] = value }
+            .setPositiveButton(android.R.string.ok) { _, _ -> onSelected(choices.filterIndexed { index, _ -> checked[index] }.toSet()) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     fun chooseCountry(context: Context, current: String?, onSelected: (String) -> Unit) {
         val input = EditText(context).apply {
             inputType = InputType.TYPE_CLASS_TEXT
