@@ -151,8 +151,8 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                             val profile = selectedTarget
                             val scan = selectedTargetScan
                             val rule = selectedTargetRule
-                            if (profile != null && scan != null && rule != null && rule.hostsAutoTarget) {
-                                launch { refreshAutoNode(profile, scan.first, rule) }
+                            if (profile != null && scan != null && rule != null) {
+                                launch { refreshAutoNode(profile, scan.first, rule.copy(hostsAutoTarget = true)) }
                             }
                         }
                         is ProxyIpSourceDesign.Request.Preview -> launch {
