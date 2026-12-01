@@ -1,6 +1,7 @@
 package custom
 
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
+import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 
 fun proxyIpSourceAutoTargetTests() {
@@ -17,4 +18,57 @@ proxies:
     check(ProxyIpSourceAutoTarget.resolve("missing", scan) == null)
     check(ProxyIpSourceAutoTarget.resolve("Empty", scan) == null)
     check(ProxyIpSourceAutoTarget.resolve(null, scan) == null)
+
+    val sameName = rule("node-a", mapOf("node-a" to setOf("US")))
+    val samePlan = ProxyIpSourceAutoTarget.planningRule(sameName, "node-a")
+    check(samePlan.hostsDomain == "node-a")
+    check(samePlan.nodeCountries["node-a"] == setOf("US"))
+
+    val differentName = rule("node-a", mapOf("node-a" to setOf("JP")))
+    val differentPlan = ProxyIpSourceAutoTarget.planningRule(differentName, "server.example")
+    check(differentPlan.hostsDomain == "server.example")
+    check(differentPlan.nodeCountries["server.example"] == setOf("JP"))
+
+    val inherited = rule("node-inherited", emptyMap(), selected = listOf("DE", "FR"))
+    val inheritedPlan = ProxyIpSourceAutoTarget.planningRule(inherited, "shared.example")
+    check(inheritedPlan.nodeCountries["shared.example"] == setOf("DE", "FR"))
+
+    val firstNode = rule("node-one", mapOf("node-one" to setOf("US"), "node-two" to setOf("JP")))
+    val secondNode = rule("node-two", mapOf("node-one" to setOf("US"), "node-two" to setOf("JP")))
+    check(ProxyIpSourceAutoTarget.planningRule(firstNode, "same.example").nodeCountries["same.example"] == setOf("US"))
+    check(ProxyIpSourceAutoTarget.planningRule(secondNode, "same.example").nodeCountries["same.example"] == setOf("JP"))
+
+    val original = rule("node-a", mapOf("node-a" to setOf("US")))
+    val planned = original.copy(
+        hostsDomain = "server.example",
+        nodeCountries = mapOf("server.example" to setOf("JP")),
+        lastWrittenIps = mapOf("US" to listOf("1.1.1.1")),
+        hostsOriginalEntry = "original",
+        pendingRerun = "pending",
+    )
+    val kept = ProxyIpSourceAutoTarget.keepSelected(planned, original)
+    check(kept.hostsDomain == "node-a")
+    check(kept.nodeCountries == original.nodeCountries)
+    check(kept.lastWrittenIps == planned.lastWrittenIps)
+    check(kept.hostsOriginalEntry == "original")
+    check(kept.pendingRerun == "pending")
+
+    val manual = original.copy(hostsAutoTarget = false)
+    check(ProxyIpSourceAutoTarget.keepSelected(planned, manual) === planned)
+    val server = original.copy(mode = ProxyIpSourceRule.Mode.Server, hostsAutoTarget = true)
+    check(ProxyIpSourceAutoTarget.keepSelected(planned, server) === planned)
 }
+
+private fun rule(
+    selectedName: String,
+    nodeCountries: Map<String, Set<String>>,
+    selected: List<String> = listOf("CA"),
+) = ProxyIpSourceRule(
+    sourceUuid = "source-auto-target-test",
+    targetUuid = "target-auto-target-test",
+    mode = ProxyIpSourceRule.Mode.Hosts,
+    selectedCountries = selected,
+    nodeCountries = nodeCountries,
+    hostsDomain = selectedName,
+    hostsAutoTarget = true,
+)
