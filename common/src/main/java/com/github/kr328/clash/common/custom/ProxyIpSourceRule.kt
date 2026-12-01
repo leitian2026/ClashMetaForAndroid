@@ -8,6 +8,8 @@ data class ProxyIpSourceRule(
     val selectedCountries: List<String> = emptyList(),
     val countPerCountry: Int = 1,
     val hostsDomain: String = "",
+    /** Automatically follow the currently selected proxy node server domain. */
+    val hostsAutoTarget: Boolean = false,
     val hostsOriginalEntry: String = "",
     /** Apply source ports together with hosts IPs; disabled by default. */
     val applyPort: Boolean = false,
