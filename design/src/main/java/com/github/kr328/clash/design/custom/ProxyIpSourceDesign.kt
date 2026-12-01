@@ -316,7 +316,12 @@ class ProxyIpSourceDesign(
         showWritten(ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty()))
     }
 
-    fun showAutoNode(text: String) {\n        autoNodeText = text\n        if (hostsAutoTarget) renderMode()\n    }\n\n    fun showWritten(text: String) {
+    fun showAutoNode(text: String) {
+        autoNodeText = text
+        if (hostsAutoTarget) renderMode()
+    }
+
+    fun showWritten(text: String) {
         writtenText.text = text
         writtenText.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
     }
@@ -409,7 +414,9 @@ class ProxyIpSourceDesign(
             else R.string.proxy_ip_source_mode_server,
         )
         hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
-        hostsKeyButton.text = if (hostsAutoTarget) {\n            "自动${autoNodeText.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""}"\n        } else context.getString(R.string.proxy_ip_source_choose_hosts_key)
+        hostsKeyButton.text = if (hostsAutoTarget) {
+            "自动${autoNodeText.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""}"
+        } else context.getString(R.string.proxy_ip_source_choose_hosts_key)
         applyPortCheck.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
