@@ -38,6 +38,7 @@ fun main() {
     YamlRenameTests.run()
     YamlFixTests.run()
     CarrierSwitchRenameTests.run()
+    ProxyIpSourceRenameTests.run()
     ConfigProxyCountTests.run()
     SavedIpSortVisibilityTests.run()
     UptimeFormatTests.run()
