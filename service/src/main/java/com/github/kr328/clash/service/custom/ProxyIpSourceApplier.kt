@@ -92,9 +92,15 @@ object ProxyIpSourceApplier {
         val targetText = readText(targetFile) ?: return "读取目标配置失败"
         val scan = ProxyServerScanner.scan(sourceText)
         if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
-        val countries = if (rule.hostsAutoTarget) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
+        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
+        val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
+        val planningRule = if (automaticHosts) {
+            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, ProxyServerScanner.scan(targetText))
+                ?: return "自动目标查不到（所选节点 server 不存在或为空）"
+            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
+        } else rule
         val candidates = collectCandidates(scan, countries)
-        val plan = ProxyIpSourcePlanner.buildPlan(rule, targetText, candidates, manual = false)
+        val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual = false)
         if (plan.text == targetText) return "预览无变更；" + plan.result
         return buildString {
             append("预览结果：").append(plan.result)
@@ -226,7 +232,8 @@ object ProxyIpSourceApplier {
             record(context, rule, "来源配置没有 proxies 列表")
             return
         }
-        val effectiveCountries = if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
+        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
+        val effectiveCountries = if (automaticHosts) {
             ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain)
         } else rule.selectedCountries.toSet()
         val candidates = collectCandidates(sourceScan, effectiveCountries)
@@ -245,18 +252,18 @@ object ProxyIpSourceApplier {
             record(context, rule, "读取目标配置失败")
             return
         }
-        val planningRule = if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
+        val planningRule = if (automaticHosts) {
             val selectedNodeName = rule.hostsDomain
             val resolvedDomain = ProxyIpSourceAutoTarget.resolve(selectedNodeName, ProxyServerScanner.scan(targetText))
             if (resolvedDomain == null) {
                 record(context, rule, "自动目标查不到（所选节点 server 不存在或为空），跳过")
                 return
             }
-            rule.copy(hostsDomain = resolvedDomain)
+            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
         } else rule
         val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry)
         if (plan.text == targetText) {
-            record(context, plan.rule, plan.result)
+            record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result)
             return
         }
 
@@ -290,7 +297,7 @@ object ProxyIpSourceApplier {
             record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry)), "目标配置正在编辑或已变化，本次跳过")
             return
         }
-        record(context, plan.rule, plan.result)
+        record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result)
     }
 
     private fun collectCandidates(scan: ProxyServerScanner.Result, selectedCountries: Set<String>): CandidateData {
