@@ -157,7 +157,7 @@
 #153｜勾叉后圆点放大、满饱和、像素对齐（r174）
 #154｜勾叉改为“实心圆 + 白色勾 / 叉”的图标（r175）
 #155｜勾叉图标缩小到字号的 0.6 倍（r176）
-#156｜已保存 IP 清单：筛选 / 展开状态重启持久化、按数据版本判断是否刷新、Store 解析结果按版本缓存、首次打开异步读取、配置来源局部刷新、批量删除撤销、测速请…；增加已保存页「显示直连速度」开关，隐藏时不显示直连速度列及其排序入口，保留直连筛选 / 排序状态；运营商标题行不再显示最快 IP 摘要，给运营商名称留出空间；配置来源胶囊下显示 hosts 名称或 server 节点名，最多预览两个，点击查看完整列表，字号与胶囊一致。新增 SavedIpSourcePills.kt、SavedIpRowSelection.kt；测试：SavedIpSortVisibilityTests.kt
+#156｜已保存 IP：筛选 / 展开持久化；按数据版本刷新、Store 解析缓存；首次异步读、来源局刷、批删撤销、测速请…；「显示直连速度」开关关闭时隐藏直连速度列 / 排序入口，保留直连筛选 / 排序状态；运营商标题隐藏最快 IP 摘要；来源胶囊下显示 hosts 名 / server 节点名（最多 2 个，点击看全，字号同胶囊）。新增 SavedIpSourcePills.kt、SavedIpRowSelection.kt；测试：SavedIpSortVisibilityTests.kt
 #157｜文档规范：建立 docs/v2 三文档，冻结旧文档并增加检查。
 #158｜已保存 IP 独立直连 / 经节点下载测速
 #159｜已保存 IP 按运营商独立保存双测速列排序：直连 / 经节点表头分别按各自速度值排序
@@ -166,19 +166,19 @@
 #162｜测 IP 结果表与已保存 IP 共用同一张表，保存完整结果快照
 #163｜已保存 IP 新增上限 300，单运营商展开，整表横向滚动
 #164｜已保存页搜索匹配 IP 及表格八个可筛选列的显示文字
-#165｜表格横向滚动恢复：主表格实时缓存 liveTableScrollX，同帧多次刷新合并为一次重建，新表布局完成后通过一次性 OnLayoutChangeListen…
+#165｜表格横向滚动恢复：缓存 liveTableScrollX，同帧多次刷新合并为一次重建；新表布局完成后用一次性 OnLayoutChangeListener 恢复滚动位置
 #166｜测 IP 表与已保存 IP 表按综合指标标出前三名推荐 IP（橙色“推荐”标签
 #167｜配置检查页测 IP 表移除精简 / 完整显示列切换，始终显示完整列
-#168｜网络运营商识别：移动卡优先读取 MCC/MNC；其他网络绑定底层网络，先并发查询 IPIP、PConline，仅两者无共识时再查询 Bilibili，并设置总超时；至少两个接口结果一致才采信。跨进程保存三个接口的识别明细，在自动切换设置页自定义运营商下方以 14sp 展示；首页卡片只显示总识别结果。识别缓存键不含 IPv6，测速网络签名仍包含 IPv6；链路变化回调仅响应当前网络。多数判定测试：CarrierOperatorConsensusTests.kt
-#169｜按运营商自动切换节点：识别完成、配置载入 / 恢复完成、设置页保存及开关打开时按当前运营商套用；默认开启的全局开关跨进程持久化，任务串行并校验当前网络签名，手动换节点 / 载入清理旧记录，目标已选中时跳过重复切换和写入，空组 / 空节点规则跳过，已识别但未配置的固定运营商提示但不计错误；支持电信、联通、移动、广电固定映射及自定义关键词，映射页按需加载所选代理组节点。运行中套用前查询核心组，以核心当前选中节点判断是否需要切换；组或节点不存在时在首页和错误诊断页提示并计入问题，映射页对不存在的目标标红“已不存在”；首页卡片里提示语（到第一个冒号）为红色。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
+#168｜网络运营商识别：移动卡优先 MCC/MNC；其他网络绑定底层网络，并发查 IPIP/PConline，无共识再查 Bilibili；总超时，至少两接口一致才采信。跨进程保存三接口明细；设置页自定义运营商下 14sp 展示，首页仅显示总结果。识别缓存键不含 IPv6、测速签名含 IPv6；链路回调仅响应当前网络。测试：CarrierOperatorConsensusTests.kt
+#169｜按运营商自动切换节点：识别、配置载入 / 恢复、设置保存、开关开启时按当前运营商套用；默认开启的全局开关跨进程持久化；任务串行校验网络签名。手动换节点 / 载入清旧记录；目标已选中跳过重复切换 / 写入；空组 / 空节点跳过；已识别但未配置的固定运营商提示但不计错。支持电信、联通、移动、广电映射及自定义关键词；映射页按需加载所选组节点。运行前查核心组并按当前选中节点判断是否切换；目标组 / 节点不存在时首页和诊断页提示并计问题，映射页标红「已不存在」；首页提示首个冒号前标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
 #170｜订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数
 #171｜纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch、恢复映射策略、开关策略、运营商关键词匹配（含无效映射跳过及后续有效规则）；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug。测试：YamlLintTests.kt、YamlPairsTests.kt、TextSearchTests.kt、RestoreCarrierSwitchTests.kt、CarrierSwitchMatcherTests.kt
-#172｜编辑器重命名：按 YAML 结构同步修改代理组 / 节点定义及 proxy / policy 引用；应用成功后更新运营商映射。测试：YamlRenameTests.kt、CarrierSwitchRenameTests.kt
+#172｜编辑器重命名：按 YAML 结构同步代理组 / 节点定义及 proxy / policy 引用；应用成功后更新运营商映射。renamedName、decodeYamlDoubleQuoted 拆至 EditorRenameNames.kt。测试：YamlRenameTests.kt、CarrierSwitchRenameTests.kt
 #173｜订阅更新后节点数骤降提醒：更新前至少 10 个节点且更新后不超过一半时，在首页和错误诊断页提示并可忽略。测试：ConfigProxyCountTests.kt
 #174｜首页“运行中”后显示已运行时间（如“运行中 · 1小时23分”，满一天为“2天1小时23分”，不足一分钟显示“0分”）：服务启动时在 :background 进程记录 elapsedRealtime（StatusProvider 三处挂钩：serviceRunning setter 调 ServiceUptimeClock.onRunningChanged、call() 加 startedAt 分支、import），首页只在 fetch() 时读一次，复用已有 1 秒 ticker（仅运行且在前台）每分钟重建一次文字；配置重载不清零，真正停止再启动才清零。测试：UptimeFormatTests.kt
-#175｜拆分已保存 IP 页和配置检查长函数：将 IpTestView、IpTestDialog.ask、SavedIpDesign 及配置检查批量保存对话框按功能拆分为独立组件；新增函数长度检查并识别多行参数签名；Kotlin daemon 仅保留 `-Xmx3g`。新增 IpTestCells.kt、IpTestColumnWidths.kt、IpTestDiagnosticsView.kt、IpTestDialogLifecycle.kt、IpTestDialogOptions.kt、IpTestDialogResolve.kt、SavedIpFilterMenus.kt、SavedIpRenderer.kt、SavedIpTableRenderer.kt、SavedIpTableView.kt 等拆分文件、scripts/size-limits.txt、scripts/check-function-length.py。
+#175｜拆分已保存 IP 页及配置检查长函数：IpTestView、IpTestDialog.ask、SavedIpDesign、批量保存对话框拆为独立组件；新增函数长度检查（识别多行参数签名）；Kotlin daemon 仅保留 `-Xmx3g`。新增 IpTestCells.kt、IpTestColumnWidths.kt、IpTestDiagnosticsView.kt、IpTestDialogLifecycle.kt、IpTestDialogOptions.kt、IpTestDialogResolve.kt、SavedIpFilterMenus.kt、SavedIpRenderer.kt、SavedIpTableRenderer.kt、SavedIpTableView.kt 等拆分文件及 scripts/size-limits.txt、scripts/check-function-length.py。
 #176｜通知栏拆分为独立流量行与 IP 行：原“显示流量”开关控制实时速度与累计流量，新增默认开启的“显示 IP”开关并按内核事件更新；收起通知时将实时速度与 IP/节点合并显示在同一正文行，展开时分行显示；仅流量开启时亮屏每 5 秒刷新、息屏暂停，旧备份缺少 showIp 时恢复为开启。测试：NotificationDisplayPolicyTests.kt
-#177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选并逐项用 YamlLint 验证；应用前后核对全文，整段替换形成单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt，UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt；EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
-#178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选择地址族，IPv6 独立最多显示 4 个且不测速；域名解析并发查询 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
+#177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选，逐项经 YamlLint 验证；应用前后核对全文，整段替换为单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt；UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt，EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
+#178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选地址族，IPv6 独立最多显示 4 个且不测速；域名并发查 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数，按 1024 进位；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
-#180｜国家 IP 自动应用：自动保留池内上次 IP、手动轮换；显示变化数和写入 IP；解析限时 30 秒，不变不写 JSON；自动提交不存历史，编辑、释放、核心载入后按需补跑。测试：ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt、ProxyIpSourceRecordPolicyTests.kt、ProxyIpRerunMarkTests.kt、ProxyIpResultTextTests.kt、ProxyIpResolveGuardTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpTextRewriteTests.kt、ProxyServerScannerTests.kt、ProxyHostsKeyScannerTests.kt；Hosts 目标列表排除 IPv6，按页面/前台/目标切换/自动模式开启事件查询，无轮询；节点国家选择可恢复，存储仅 hostsAutoTarget。
+#180｜国家 IP 自动应用：自动保留池内上次 IP、手动轮换；显示变化数 / 写入 IP；解析限时 30 秒，不变不写 JSON；自动提交不存历史，编辑 / 释放 / 核心载入后按需补跑。Hosts 排除 IPv6；仅页面、前台、目标切换、自动模式开启事件查询，无轮询；节点国家可恢复，仅存 hostsAutoTarget。自动目标规划时临时将所选节点名换成 server，写回保留节点名；编辑器改名同步节点设置（ProxyIpSourceRename.kt、EditorIpSourceRename.kt、EditorRenameNames.kt）。测试：ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt、ProxyIpSourceRecordPolicyTests.kt、ProxyIpRerunMarkTests.kt、ProxyIpResultTextTests.kt、ProxyIpResolveGuardTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpTextRewriteTests.kt、ProxyServerScannerTests.kt、ProxyHostsKeyScannerTests.kt、ProxyIpSourceAutoTargetTests.kt、ProxyIpSourceRenameTests.kt
