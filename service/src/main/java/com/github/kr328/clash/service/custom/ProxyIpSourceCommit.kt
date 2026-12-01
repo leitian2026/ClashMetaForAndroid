@@ -36,7 +36,7 @@ internal object ProxyIpSourceCommit {
      * Returns false (leaving nothing behind) when the target is not a plain file profile, is already
      * being edited, or the copy fails; true means the caller must release the pending copy if the commit later fails.
      */
-    fun stagePending(context: Context, targetUuid: UUID, text: String): Boolean {
+    suspend fun stagePending(context: Context, targetUuid: UUID, text: String): Boolean {
         val imported = ImportedDao().queryByUUID(targetUuid) ?: return false
         if (imported.type != Profile.Type.File || PendingDao().queryByUUID(targetUuid) != null) return false
         val pendingFolder = context.pendingDir.resolve(targetUuid.toString())
