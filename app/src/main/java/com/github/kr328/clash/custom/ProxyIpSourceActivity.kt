@@ -147,7 +147,15 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             selectedTargetRule = rule
                             if (rule?.hostsAutoTarget == true) refreshAutoNode(request.profile, target?.first, rule)
                         }
-                        is ProxyIpSourceDesign.Request.RefreshAutoNode -> {\n                                            val profile = selectedTarget\n                            val scan = selectedTargetScan\n                            val rule = selectedTargetRule\n                            if (profile != null && scan != null && rule != null && rule.hostsAutoTarget) {\n                                launch { refreshAutoNode(profile, scan.first, rule) }\n                            }\n                        }\n                        is ProxyIpSourceDesign.Request.Preview -> launch {
+                        is ProxyIpSourceDesign.Request.RefreshAutoNode -> {
+                                            val profile = selectedTarget
+                            val scan = selectedTargetScan
+                            val rule = selectedTargetRule
+                            if (profile != null && scan != null && rule != null && rule.hostsAutoTarget) {
+                                launch { refreshAutoNode(profile, scan.first, rule) }
+                            }
+                        }
+                        is ProxyIpSourceDesign.Request.Preview -> launch {
                             // Runs in :background (core, locks); the page only gets a short summary back.
                             page.showPreview(
                                 ProxyIpSourceRemote.preview(this@ProxyIpSourceActivity, request.rule.targetUuid),
@@ -191,7 +199,31 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         profile: Profile,
         scan: ProxyServerScanner.Result?,
         rule: ProxyIpSourceRule,
-    ) {\n        val nodeName = try {\n            if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {\n                withClash {\n                    val groupNames = queryProxyGroupNames(true)\n                    val servers = scan.nodes.mapNotNull { it.server.trim().takeIf(String::isNotEmpty) }.toSet()\n                    groupNames.asSequence().mapNotNull { name ->\n                        runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()\n                    }.firstOrNull { group ->\n                        group.type == "Selector" && group.proxies.any { it.name in servers }\n                    }?.now\n                }\n            }\n        } catch (e: CancellationException) {\n            throw e\n        } catch (_: Exception) {\n            null\n        }\n        val display = nodeName?.takeIf { it.isNotBlank() }\n            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }\n            ?: "核心未运行"\n        design?.showAutoNode(display)\n    }\n\n    private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
+    ) {
+        val nodeName = try {
+            if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {
+                withClash {
+                    val groupNames = queryProxyGroupNames(true)
+                    val servers = scan.nodes.mapNotNull { it.server.trim().takeIf(String::isNotEmpty) }.toSet()
+                    groupNames.asSequence().mapNotNull { name ->
+                        runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
+                    }.firstOrNull { group ->
+                        group.type == "Selector" && group.proxies.any { it.name in servers }
+                    }?.now
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        val display = nodeName?.takeIf { it.isNotBlank() }
+            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }
+            ?: "核心未运行"
+        design?.showAutoNode(display)
+    }
+
+    private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
         readConfig(profile)?.let(ProxyServerScanner::scan)
     }
 
