@@ -35,6 +35,7 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/CarrierSwitchTogglePolicy.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/CarrierSwitchModel.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/CarrierSwitchRename.kt" \
+  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceRename.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ConfigProxyCount.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/NetworkIdentitySnapshot.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/CarrierOperatorConsensus.kt" \
@@ -63,6 +64,7 @@ fi
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/EditorWrapStyle.kt" \
   "$ROOT/tests/custom/CarrierOperatorConsensusTests.kt" \
   "$ROOT/tests/custom/CarrierSwitchRenameTests.kt" \
+  "$ROOT/tests/custom/ProxyIpSourceRenameTests.kt" \
   "$ROOT/tests/custom/ConfigProxyCountTests.kt" \
   "$ROOT/tests/custom/SavedIpSortVisibilityTests.kt" \
   "$ROOT/tests/custom/CarrierSwitchMatcherTests.kt" \
