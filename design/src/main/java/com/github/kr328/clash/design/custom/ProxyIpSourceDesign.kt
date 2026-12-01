@@ -133,6 +133,7 @@ class ProxyIpSourceDesign(
     private var targetScan: ProxyServerScanner.Result? = null
     private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()
     private val selectedNodeCountries = LinkedHashMap<String, String>()
+    private val nodeCountrySelections = LinkedHashMap<String, Set<String>>()
     private var currentRule: ProxyIpSourceRule? = null
     private var suppressRuleInvalidation = false
     private var mode = ProxyIpSourceRule.Mode.Hosts
@@ -420,7 +421,8 @@ class ProxyIpSourceDesign(
         applyPortCheck.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
-        nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server) View.VISIBLE else View.GONE
+        countryRows.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) View.GONE else View.VISIBLE
+        nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server || (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget)) View.VISIBLE else View.GONE
     }
 
     private fun renderCountries() {
@@ -454,10 +456,20 @@ class ProxyIpSourceDesign(
 
     private fun renderNodes() {
         nodeRows.removeAllViews()
-        if (mode != ProxyIpSourceRule.Mode.Server) return
+        if (mode != ProxyIpSourceRule.Mode.Server && !(mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget)) return
         val scan = targetScan ?: return
         val unknown = ArrayList<String>()
         scan.nodes.forEach { node ->
+            if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
+                val countries = sourceScan?.nodes.orEmpty().mapNotNull { ProxyCountryMatcher.match(it.name).countryCode }.distinct().sorted()
+                val chosen = nodeCountrySelections[node.name] ?: ruleCountriesForNode(node.name)
+                nodeRows.addView(TextView(context).apply {
+                    text = context.getString(R.string.proxy_ip_source_node_country_summary, node.name, ProxyIpNodeCountries.summary(chosen))
+                    setPadding(0, dp(4), 0, dp(4))
+                    setOnClickListener { ProxyIpSourcePickers.chooseCountries(context, countries, chosen) { nodeCountrySelections[node.name] = it; renderNodes() } }
+                })
+                return@forEach
+            }
             val country = ProxyCountryMatcher.match(node.name).countryCode
             val effectiveCountry = country ?: selectedNodeCountries[node.name]
             if (effectiveCountry == null) unknown += node.name
@@ -495,6 +507,8 @@ class ProxyIpSourceDesign(
         }
     }
 
+    private fun ruleCountriesForNode(name: String): Set<String> = currentRule?.nodeCountries?.get(name) ?: selectedCountries.toSet()
+
     private fun save() {
         val sourceProfile = source
         val targetProfile = target
@@ -502,7 +516,7 @@ class ProxyIpSourceDesign(
             Toast.makeText(context, R.string.proxy_ip_source_choose_profiles_first, Toast.LENGTH_SHORT).show()
             return
         }
-        if (selectedCountries.isEmpty()) {
+        if (selectedCountries.isEmpty() && !(mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget && nodeCountrySelections.values.any { it.isNotEmpty() })) {
             Toast.makeText(context, R.string.proxy_ip_source_need_country, Toast.LENGTH_SHORT).show()
             return
         }
@@ -532,6 +546,7 @@ class ProxyIpSourceDesign(
             applyPort = mode == ProxyIpSourceRule.Mode.Hosts && applyPortCheck.isChecked,
             serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
             serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
+            nodeCountries = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) nodeCountrySelections.toMap() else base.nodeCountries,
         )
         requests.trySend(Request.Save(rule))
     }
