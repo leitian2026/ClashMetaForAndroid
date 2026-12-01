@@ -64,7 +64,7 @@ internal object ProxyIpSourcePlanner {
 
         val updatedText = when (rule.mode) {
             ProxyIpSourceRule.Mode.Hosts -> {
-                if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, "hosts 域名为空")
+                if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, if (rule.hostsAutoTarget) "自动目标域名查不到，跳过" else "hosts 域名为空")
                 val combined = LinkedHashSet<String>()
                 val targetPortScan = if (rule.applyPort) ProxyServerScanner.scan(targetText) else null
                 val targetPortNodes = targetPortScan?.nodes.orEmpty().filter {
