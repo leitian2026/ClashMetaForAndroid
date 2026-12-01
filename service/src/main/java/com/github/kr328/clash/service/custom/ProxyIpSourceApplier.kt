@@ -5,6 +5,7 @@ import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
@@ -91,7 +92,8 @@ object ProxyIpSourceApplier {
         val targetText = readText(targetFile) ?: return "读取目标配置失败"
         val scan = ProxyServerScanner.scan(sourceText)
         if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
-        val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
+        val countries = if (rule.hostsAutoTarget) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
+        val candidates = collectCandidates(scan, countries)
         val plan = ProxyIpSourcePlanner.buildPlan(rule, targetText, candidates, manual = false)
         if (plan.text == targetText) return "预览无变更；" + plan.result
         return buildString {
@@ -224,7 +226,10 @@ object ProxyIpSourceApplier {
             record(context, rule, "来源配置没有 proxies 列表")
             return
         }
-        val candidates = collectCandidates(sourceScan, rule.selectedCountries.toSet())
+        val effectiveCountries = if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
+            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain)
+        } else rule.selectedCountries.toSet()
+        val candidates = collectCandidates(sourceScan, effectiveCountries)
         val targetUuid = try {
             UUID.fromString(rule.targetUuid)
         } catch (_: Exception) {
