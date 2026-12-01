@@ -1,6 +1,6 @@
 package com.github.kr328.clash.service.custom
 
-/** CUSTOM #180: pure rules for the persisted rerun marker; "target", "core" or empty (none). */
+/** #180: pure rules for the persisted rerun marker; "target", "core" or empty (none). */
 object ProxyIpRerunMark {
     const val TARGET = "target"
     const val CORE = "core"

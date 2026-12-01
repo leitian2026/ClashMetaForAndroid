@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
+import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
@@ -21,10 +22,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /** CUSTOM #180: configure one subscription source for one local file profile. */
 class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     private var selectedSource: Profile? = null
+
+    /** The IPs the last run wrote (shown under the result); the rule file is shared with :background. */
+    private suspend fun writtenOf(targetUuid: String): String = withContext(Dispatchers.IO) {
+        val rule = runCatching { ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(targetUuid)) }.getOrNull()
+        ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty())
+    }
     private var sourceUpdatedAt: Long = 0L
 
     private val timeTickReceiver = object : BroadcastReceiver() {
@@ -128,6 +136,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 page.showRunFinished(
                                     ProxyIpSourceRemote.runNow(this@ProxyIpSourceActivity, request.rule.targetUuid),
                                 )
+                                page.showWritten(writtenOf(request.rule.targetUuid))
                             }
                         }
                         is ProxyIpSourceDesign.Request.Restore -> {
@@ -136,6 +145,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 page.showRestoreFinished(
                                     ProxyIpSourceRemote.restore(this@ProxyIpSourceActivity, request.rule.targetUuid),
                                 )
+                                page.showWritten(writtenOf(request.rule.targetUuid))
                             }
                         }
                         is ProxyIpSourceDesign.Request.DeleteRule -> launch {

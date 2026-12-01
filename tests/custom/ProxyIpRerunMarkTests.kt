@@ -2,7 +2,7 @@ package com.github.kr328.clash.design.custom.editor
 
 import com.github.kr328.clash.service.custom.ProxyIpRerunMark
 
-object ProxyIpRerunMarkTests { // CUSTOM #180
+object ProxyIpRerunMarkTests { // #180
     fun run() {
         check(ProxyIpRerunMark.afterPlan(false, false, 0) == "", "successful automatic run clears the marker")
         check(ProxyIpRerunMark.afterPlan(false, false, 2) == "core", "skipped domain nodes ask for a core rerun")

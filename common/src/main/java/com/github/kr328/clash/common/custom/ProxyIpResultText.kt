@@ -1,0 +1,24 @@
+package com.github.kr328.clash.common.custom
+
+/** #180: pure texts shown for a rule's last run. */
+object ProxyIpResultText {
+    private const val MAX_LINES = 20
+
+    /** First part of the result: how many entries (countries in hosts mode, nodes in server mode) got other IPs. */
+    fun head(changed: Int, hosts: Boolean): String = when {
+        changed <= 0 -> "应用完成，IP 无变化"
+        hosts -> "应用完成，$changed 个国家有变化"
+        else -> "应用完成，$changed 个节点有变化"
+    }
+
+    /** The IPs written by the last run: keys are country codes (hosts) or node names (server). Empty when nothing was written. */
+    fun written(ips: Map<String, List<String>>): String {
+        val entries = ips.entries.filter { it.value.isNotEmpty() }
+        if (entries.isEmpty()) return ""
+        return buildString {
+            append("当前写入：")
+            entries.take(MAX_LINES).forEach { append('\n').append(it.key).append("：").append(it.value.joinToString("、")) }
+            if (entries.size > MAX_LINES) append("\n…等 ").append(entries.size).append(" 项")
+        }
+    }
+}

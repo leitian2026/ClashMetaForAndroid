@@ -8,7 +8,7 @@ import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import kotlin.concurrent.thread
 
-/** CUSTOM #180: event-triggered reruns of rules marked by [ProxyIpRerunMark]. Cheap checks run on the caller's thread. */
+/** #180: event-triggered reruns of rules marked by [ProxyIpRerunMark]. Cheap checks run on the caller's thread. */
 object ProxyIpSourceRerun {
     fun onTargetReleasedAsync(context: Context, targetUuid: UUID) {
         if (ProxyIpSourceApplier.applyingTargetUuid == targetUuid) return

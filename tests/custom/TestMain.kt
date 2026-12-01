@@ -26,6 +26,8 @@ fun main() {
     ProxyIpPortPlanTests.run()
     ProxyIpSourceRecordPolicyTests.run()
     ProxyIpRerunMarkTests.run()
+    ProxyIpResultTextTests.run()
+    ProxyIpResolveGuardTests.run()
     ProxyServerScannerTests.run()
     ProxyIpTextRewriteTests.run()
     ProxyIpSourcePlanTests.run()

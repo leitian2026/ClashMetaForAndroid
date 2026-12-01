@@ -4,23 +4,15 @@ import android.content.Context
 import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
-import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
-import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
-import com.github.kr328.clash.service.custom.ProxyIpPortRewrite
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.IpTestReport
 import com.github.kr328.clash.service.ProfileProcessor
 import com.github.kr328.clash.service.custom.CoreLoadedState
-import com.github.kr328.clash.service.data.ImportedDao
-import com.github.kr328.clash.service.data.Pending
-import com.github.kr328.clash.service.data.PendingDao
-import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
-import com.github.kr328.clash.service.util.pendingDir
 import com.github.kr328.clash.service.util.sendBroadcastSelf
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -99,7 +91,7 @@ object ProxyIpSourceApplier {
         val scan = ProxyServerScanner.scan(sourceText)
         if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
         val candidates = collectCandidates(scan, rule.selectedCountries.toSet())
-        val plan = buildPlan(rule, targetText, candidates, manual = false)
+        val plan = ProxyIpSourcePlanner.buildPlan(rule, targetText, candidates, manual = false)
         if (plan.text == targetText) return "预览无变更；" + plan.result
         return buildString {
             append("预览结果：").append(plan.result)
@@ -148,37 +140,8 @@ object ProxyIpSourceApplier {
                 if (current.lastModified() != modifiedAt || current.length() != length ||
                     readText(current) != targetText
                 ) return@applyCustom false
-                val imported = ImportedDao().queryByUUID(targetUuid) ?: return@applyCustom false
-                if (imported.type != Profile.Type.File || PendingDao().queryByUUID(targetUuid) != null) {
-                    return@applyCustom false
-                }
-                val pendingFolder = context.pendingDir.resolve(targetUuid.toString())
-                try {
-                    pendingFolder.deleteRecursively()
-                    context.importedDir.resolve(targetUuid.toString())
-                        .copyRecursively(pendingFolder, overwrite = true)
-                    PendingDao().insert(
-                        Pending(
-                            uuid = targetUuid,
-                            name = imported.name,
-                            type = imported.type,
-                            source = imported.source,
-                            interval = imported.interval,
-                            upload = 0,
-                            download = 0,
-                            total = 0,
-                            expire = 0,
-                            ageSecretKey = imported.ageSecretKey,
-                        )
-                    )
-                    pendingFolder.resolve("config.yaml").writeText(restore.text, Charsets.UTF_8)
-                    preparedByUs = true
-                    true
-                } catch (_: Exception) {
-                    PendingDao().remove(targetUuid)
-                    pendingFolder.deleteRecursively()
-                    false
-                }
+                preparedByUs = ProxyIpSourceCommit.stagePending(context, targetUuid, restore.text)
+                preparedByUs
             }
         } catch (e: Exception) {
             if (preparedByUs) runCatching { releaseWithoutRetry(context, targetUuid) }
@@ -217,26 +180,6 @@ object ProxyIpSourceApplier {
     }
 
     private data class SourceEntry(val node: ProxyServerScanner.Node, val country: String, val domain: String?)
-    private data class CandidateData(
-        val ips: Map<String, List<String>>,
-        val sourcePorts: Map<String, Set<String>>,
-        val nodeCountries: Map<String, String>,
-        val unknownCount: Int,
-        val unknownNames: List<String>,
-        val mismatchCount: Int,
-        val unreadableCount: Int,
-        val skippedDomains: Int,
-        val failedDomains: Int,
-        val ipv6Count: Int,
-        val incompleteCountries: Set<String>,
-    )
-    private data class Plan(
-        val text: String,
-        val rule: ProxyIpSourceRule,
-        val result: String,
-        val changes: List<String> = emptyList(),
-    )
-
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String,
     ) {
@@ -296,7 +239,7 @@ object ProxyIpSourceApplier {
             record(context, rule, "读取目标配置失败")
             return
         }
-        val plan = buildPlan(rule, targetText, candidates, manual, retry)
+        val plan = ProxyIpSourcePlanner.buildPlan(rule, targetText, candidates, manual, retry)
         if (plan.text == targetText) {
             record(context, plan.rule, plan.result)
             return
@@ -319,38 +262,8 @@ object ProxyIpSourceApplier {
                 // Source snapshot is guarded by mtime + length; full text verification remains for target.
                 if (readText(currentTarget) != targetText) return@applyCustom false
 
-                val imported = ImportedDao().queryByUUID(targetUuid) ?: return@applyCustom false
-                if (imported.type != Profile.Type.File || PendingDao().queryByUUID(targetUuid) != null) {
-                    return@applyCustom false
-                }
-
-                val pendingFolder = context.pendingDir.resolve(targetUuid.toString())
-                try {
-                    pendingFolder.deleteRecursively()
-                    context.importedDir.resolve(targetUuid.toString())
-                        .copyRecursively(pendingFolder, overwrite = true)
-                    PendingDao().insert(
-                        Pending(
-                            uuid = targetUuid,
-                            name = imported.name,
-                            type = imported.type,
-                            source = imported.source,
-                            interval = imported.interval,
-                            upload = 0,
-                            download = 0,
-                            total = 0,
-                            expire = 0,
-                            ageSecretKey = imported.ageSecretKey,
-                        )
-                    )
-                    pendingFolder.resolve("config.yaml").writeText(plan.text, Charsets.UTF_8)
-                    preparedByUs = true
-                    true
-                } catch (_: Exception) {
-                    PendingDao().remove(targetUuid)
-                    pendingFolder.deleteRecursively()
-                    false
-                }
+                preparedByUs = ProxyIpSourceCommit.stagePending(context, targetUuid, plan.text)
+                preparedByUs
             }
         } catch (e: Exception) {
             if (preparedByUs) runCatching { releaseWithoutRetry(context, targetUuid) }
@@ -407,7 +320,12 @@ object ProxyIpSourceApplier {
                         .put("mode", "resolve")
                         .put("domains", domains.joinToString(" "))
                         .toString()
-                    val report = IpTestReport.parse(CustomConnections.query(CustomConnections.SORT_CHECK, request))
+                    // A stuck core query must not hold applyLock forever; a timeout takes the "domains unresolved" path below.
+                    val answer = ProxyIpResolveGuard.runWithTimeout(
+                        ProxyIpResolveGuard.TIMEOUT_MS,
+                        { CustomConnections.close(CustomConnections.CANCEL_CHECK) },
+                    ) { CustomConnections.query(CustomConnections.SORT_CHECK, request) } ?: error("resolve timeout")
+                    val report = IpTestReport.parse(answer)
                     report.resolved.forEach { item ->
                         resolved[item.domain.lowercase().trimEnd('.')] = item.ips.filter(::isPublicIpv4)
                     }
@@ -449,249 +367,6 @@ object ProxyIpSourceApplier {
             incompleteCountries,
         )
     }
-
-    private data class ServerPlan(
-        val replacements: List<ProxyIpTextRewrite.Replacement>,
-        val shortage: Int,
-        val noCandidates: Int,
-        val unknownTargets: Int,
-        val unreadableTargets: Int,
-        val missingTargets: Int,
-        val keptIncomplete: Int = 0,
-        val changes: List<String> = emptyList(),
-    )
-
-    private fun buildPlan(
-        rule: ProxyIpSourceRule,
-        targetText: String,
-        candidates: CandidateData,
-        manual: Boolean,
-        retry: Boolean = false,
-    ): Plan {
-        val nextWritten = LinkedHashMap(rule.lastWrittenIps)
-        val nextOriginal = LinkedHashMap(rule.originalServers)
-        var nextHostsOriginalEntry = rule.hostsOriginalEntry
-        val selectedCountries = rule.selectedCountries.distinct()
-        if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
-        var shortage = 0
-        var keptIncomplete = 0
-        val changes = ArrayList<String>()
-        var noCandidates = 0
-        val portShortageNotes = ArrayList<String>()
-        var missingTargets = 0
-        var unknownTargets = 0
-        var unreadableTargets = 0
-
-        val updatedText = when (rule.mode) {
-            ProxyIpSourceRule.Mode.Hosts -> {
-                if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, "hosts 域名为空")
-                val combined = LinkedHashSet<String>()
-                val targetPortScan = if (rule.applyPort) ProxyServerScanner.scan(targetText) else null
-                val targetPortNodes = targetPortScan?.nodes.orEmpty().filter {
-                    it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
-                }
-                targetPortScan?.unreadable?.forEach {
-                    portShortageNotes += "目标节点第${it.line}行无法读取：${it.reason}，已跳过"
-                }
-                val targetPortValues = LinkedHashMap<String, String>()
-                selectedCountries.forEach { country ->
-                    val previous = rule.lastWrittenIps[country].orEmpty()
-                    if (country in candidates.incompleteCountries && previous.isNotEmpty()) {
-                        // Some domain nodes of this country could not be resolved: the pool is incomplete,
-                        // so keep what was written last time instead of switching on partial data.
-                        keptIncomplete++
-                        previous.forEach(combined::add)
-                        return@forEach
-                    }
-                    val selection = if (rule.applyPort) {
-                        val decision = ProxyIpPortPlan.select(
-                            previous, candidates.ips[country].orEmpty(),
-                            candidates.sourcePorts, rule.countPerCountry, keepPrevious = !manual,
-                        )
-                        decision.error?.let {
-                            portShortageNotes += "$country：$it，已跳过"
-                            previous.forEach(combined::add)
-                            return@forEach
-                        }
-                        decision.result
-                    } else null
-                    if (rule.applyPort && selection == null && candidates.ips[country].orEmpty().isNotEmpty()) {
-                        return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
-                    }
-                    val chosen = if (rule.applyPort) selection?.selected ?: previous else {
-                        // Automatic runs keep the previous IPs that are still in the pool and only replace vanished ones.
-                        val normal = ProxyIpSelection.selectCountry(
-                            previous, candidates.ips[country].orEmpty(), rule.countPerCountry,
-                            keepPrevious = !manual,
-                        )
-                        if (!normal.hasCandidates) {
-                            noCandidates++
-                            previous
-                        } else {
-                            shortage += normal.shortage
-                            normal.selected
-                        }
-                    }
-                    if (rule.applyPort && selection == null) noCandidates++
-                    if (rule.applyPort && selection != null) {
-                        val conflict = targetPortNodes.any { node ->
-                            targetPortValues[node.name]?.let { it != selection.port } == true
-                        }
-                        if (conflict) {
-                            portShortageNotes += "$country：端口 ${selection.port} 与已处理国家不同，已跳过"
-                            previous.forEach(combined::add)
-                            return@forEach
-                        }
-                        if (selection.message.isNotEmpty()) portShortageNotes += selection.message
-                        targetPortNodes.forEach { node -> targetPortValues[node.name] = selection.port }
-                    }
-                    if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
-                        nextWritten[country] = chosen
-                    }
-                    chosen.forEach(combined::add)
-                }
-                val portPlan = ProxyIpPortRewrite.apply(targetText, targetPortNodes, targetPortValues)
-                if (portPlan.error != null) return Plan(targetText, rule, portPlan.error)
-                changes += portPlan.changes
-                val portUpdated = portPlan.text ?: return Plan(targetText, rule, "目标 port 文本位置无效，未修改")
-                if (combined.isEmpty()) portUpdated
-                else {
-                    changes += "hosts ${rule.hostsDomain} ← " + combined.joinToString(", ")
-                    val hosts = ProxyIpSourcePlan.hosts(
-                        portUpdated, rule, linkedMapOf(rule.hostsDomain to combined.toList()),
-                    )
-                    if (hosts.duplicate) return Plan(targetText, rule, "检测到重复的 hosts 键，未修改")
-                    if (hosts.badMarkers) return Plan(targetText, rule, "检测到重复或不成对的 IP 来源标记，未修改，请手动清理")
-                    if (hosts.unsupported) return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
-                    val rewritten = hosts.text
-                        ?: return Plan(targetText, rule, "目标 hosts 格式不支持，未修改")
-                    nextHostsOriginalEntry = hosts.originalEntry
-                    rewritten
-                }
-            }
-            ProxyIpSourceRule.Mode.Server -> {
-                val targetScan = ProxyServerScanner.scan(targetText)
-                unreadableTargets = targetScan.unreadable.size
-                val selectedNames = rule.serverNodeNames.toSet()
-                val targets = targetScan.nodes.filter { it.name in selectedNames }
-                missingTargets = (selectedNames - targets.map { it.name }.toSet()).size
-                val serverPlan = buildServerReplacements(
-                    targets, selectedCountries, candidates, rule, nextWritten, nextOriginal,
-                )
-                shortage += serverPlan.shortage
-                noCandidates += serverPlan.noCandidates
-                unknownTargets = serverPlan.unknownTargets
-                keptIncomplete += serverPlan.keptIncomplete
-                changes += serverPlan.changes
-                ProxyIpTextRewrite.replaceServerValues(targetText, serverPlan.replacements)
-                    ?: return Plan(targetText, rule, "目标 server 文本位置无效，未修改")
-            }
-        }
-
-        val nextRule = rule.copy(
-            lastWrittenIps = nextWritten,
-            pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, candidates.skippedDomains),
-            hostsOriginalEntry = nextHostsOriginalEntry,
-            originalServers = nextOriginal,
-            lastNodeCountries = candidates.nodeCountries,
-        )
-        val result = planResult(
-            rule, candidates, missingTargets, unknownTargets, unreadableTargets,
-            noCandidates, shortage, keptIncomplete, portShortageNotes,
-        )
-        return Plan(updatedText, nextRule, result, changes)
-    }
-
-    private fun planResult(
-        rule: ProxyIpSourceRule,
-        candidates: CandidateData,
-        missingTargets: Int,
-        unknownTargets: Int,
-        unreadableTargets: Int,
-        noCandidates: Int,
-        shortage: Int,
-        keptIncomplete: Int,
-        portShortageNotes: List<String>,
-    ): String {
-        val notes = buildList {
-            if (candidates.skippedDomains > 0) add("核心尚未成功载入配置，跳过 " + candidates.skippedDomains + " 个域名节点")
-            if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
-            if (candidates.ipv6Count > 0) add(candidates.ipv6Count.toString() + " 个 IPv6 节点未纳入 IPv4 应用")
-            if (candidates.unknownCount > 0) add(unknownNote(candidates))
-            val regressed = candidates.unknownNames.filter { it in rule.lastNodeCountries }
-            if (regressed.isNotEmpty()) add(regressed.size.toString() + " 个节点以前能识别国家、现在认不出（" + nameList(regressed) + "）")
-            if (keptIncomplete > 0) add("来源候选池不完整，" + keptIncomplete + " 个国家保留上次值")
-            if (candidates.mismatchCount > 0) add(candidates.mismatchCount.toString() + " 个旗帜与文字国家不一致（以旗帜为准）")
-            if (candidates.unreadableCount > 0) add(candidates.unreadableCount.toString() + " 个来源节点未读取")
-            if (missingTargets > 0) add(missingTargets.toString() + " 个目标节点未找到")
-            if (unknownTargets > 0) add(unknownTargets.toString() + " 个目标节点未识别国家")
-            if (unreadableTargets > 0) add(unreadableTargets.toString() + " 个目标节点未读取")
-            if (noCandidates > 0) add(noCandidates.toString() + " 个国家没有可用新 IP，保留上次值")
-            if (shortage > 0) add("IP 数量不足 " + shortage + " 个，未匹配项保留原值")
-            portShortageNotes.forEach(::add)
-        }
-        val result = if (notes.isEmpty()) "应用完成" else "应用完成；" + notes.joinToString("；")
-        return result
-    }
-
-    private fun buildServerReplacements(
-        targets: List<ProxyServerScanner.Node>,
-        selectedCountries: List<String>,
-        candidates: CandidateData,
-        rule: ProxyIpSourceRule,
-        written: MutableMap<String, List<String>>,
-        originals: MutableMap<String, String>,
-    ): ServerPlan {
-        val replacements = ArrayList<ProxyIpTextRewrite.Replacement>()
-        var shortage = 0
-        var noCandidates = 0
-        var unknownTargets = 0
-        var keptIncomplete = 0
-        val changes = ArrayList<String>()
-        val countryByName = LinkedHashMap(rule.lastNodeCountries)
-        countryByName.putAll(candidates.nodeCountries)
-        val targetCountries = targets.mapNotNull { node ->
-            val country = ProxyIpSourcePlan.targetCountry(
-                node.name,
-                rule.serverNodeCountries,
-                ProxyCountryMatcher.match(node.name).countryCode,
-                countryByName,
-            )
-            if (country == null) {
-                unknownTargets++
-                null
-            } else node to country
-        }
-        selectedCountries.forEach { country ->
-            val group = targetCountries.filter { it.second == country }.map { it.first }
-            if (group.isEmpty()) return@forEach
-            if (country in candidates.incompleteCountries && group.any { written[it.name] != null }) {
-                keptIncomplete++
-                return@forEach
-            }
-            val pool = candidates.ips[country].orEmpty()
-            if (pool.isEmpty()) noCandidates++
-            val previous = group.map { node -> node.server.takeIf { it in pool } }
-            val assignments = ProxyIpSelection.selectServerAssignments(previous, pool)
-            shortage += assignments.count { it == null }
-            group.forEachIndexed { index, node ->
-                val ip = assignments[index] ?: return@forEachIndexed
-                originals.putIfAbsent(node.name, node.server)
-                if (node.server != ip) {
-                    replacements += ProxyIpTextRewrite.Replacement(node.serverStart, node.serverEnd, ip)
-                    changes += "${node.name}: ${node.server} → $ip"
-                }
-                written[node.name] = listOf(ip)
-            }
-        }
-        return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes)
-    }
-
-    private fun nameList(names: List<String>): String =
-        names.take(3).joinToString("、") + if (names.size > 3) " 等" else ""
-
-    private fun unknownNote(candidates: CandidateData): String =
-        candidates.unknownCount.toString() + " 个节点未识别国家（" + nameList(candidates.unknownNames) + "）"
 
     private fun readableConfig(file: File): Boolean =
         file.isFile && file.length() > 0L && file.length() <= ConfigUpdateSnapshot.MAX_BYTES

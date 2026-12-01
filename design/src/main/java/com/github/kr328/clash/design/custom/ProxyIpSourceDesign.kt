@@ -15,6 +15,7 @@ import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
+import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyServerScanner
@@ -118,6 +119,13 @@ class ProxyIpSourceDesign(
         setPadding(0, dp(8), 0, dp(8))
     }
 
+    private val writtenText = TextView(context).apply {
+        textSize = 12f
+        setTextColor(Color.GRAY)
+        setPadding(0, 0, 0, dp(8))
+        visibility = View.GONE
+    }
+
     private var source: Profile? = null
     private var target: Profile? = null
     private var sourceScan: ProxyServerScanner.Result? = null
@@ -209,6 +217,7 @@ class ProxyIpSourceDesign(
         body.addView(restoreButton, fullWidth())
         body.addView(deleteButton, fullWidth())
         body.addView(statusText, fullWidth())
+        body.addView(writtenText, fullWidth())
 
         content.addView(MaterialButton(context).apply {
             setText(R.string.proxy_ip_source_save)
@@ -300,6 +309,12 @@ class ProxyIpSourceDesign(
         renderCountries()
         renderNodes()
         rule?.lastResult?.takeIf { it.isNotBlank() }?.let { statusText.text = it }
+        showWritten(ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty()))
+    }
+
+    fun showWritten(text: String) {
+        writtenText.text = text
+        writtenText.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
     }
 
     fun showSaved(rule: ProxyIpSourceRule) {
