@@ -285,6 +285,8 @@ class ProxyIpSourceDesign(
         target = profile
         targetScan = scan
         currentRule = if (targetChanged) rule?.copy(lastResult = "") else rule
+        hostsAutoTarget = rule?.hostsAutoTarget ?: false
+        autoNodeText = ""
         targetButton.text = profile.name
         if (rule == null) {
             mode = ProxyIpSourceRule.Mode.Hosts
