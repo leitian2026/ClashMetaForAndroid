@@ -181,4 +181,4 @@
 #177｜编辑器问题一键修复：后台计算 Tab、缩进、引用名候选并逐项用 YamlLint 验证；应用前后核对全文，整段替换形成单次撤销。逻辑拆为 YamlFix.kt、YamlFixIndent.kt、YamlFixName.kt，UI 拆为 EditorProblemsDialog.kt、EditorFixDialog.kt、EditorFixController.kt；EditorDesign.kt 仅转发。测试：YamlFixTests.kt。
 #178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选择地址族，IPv6 独立最多显示 4 个且不测速；域名解析并发查询 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数，按 1024 进位；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
-#180｜国家 IP 自动应用：自动保留上次 IP、手动轮换；解析限时 30 秒，不变不写 JSON；编辑、释放或载入后按需补跑。测试：ProxyIpSelectionTests.kt 等
+#180｜国家 IP 自动应用：自动保留池内上次 IP、手动轮换；显示变化数和写入 IP；解析限时 30 秒，不变不写 JSON；自动提交不存历史，编辑、释放、核心载入后按需补跑。测试：ProxyIpSelectionTests.kt、ProxyIpPortPlanTests.kt、ProxyIpSourceRecordPolicyTests.kt、ProxyIpRerunMarkTests.kt、ProxyIpResultTextTests.kt、ProxyIpResolveGuardTests.kt、ProxyIpSourcePlanTests.kt、ProxyIpTextRewriteTests.kt、ProxyServerScannerTests.kt、ProxyHostsKeyScannerTests.kt；Hosts 目标列表排除 IPv6，按页面/前台/目标切换/自动模式开启事件查询，无轮询；节点国家选择可恢复，存储仅 hostsAutoTarget。
