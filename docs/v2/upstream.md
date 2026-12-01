@@ -15,7 +15,7 @@
 |`core/src/main/golang/native/delegate/init.go`|#7|低|重加 ipdelay.InstallSocketHook(home)（必须在上游给 DefaultSocketHook 赋值之后；home 是 Init 的第一个参数，用来定位 #10详见旧文档对应编号|
 |`core/src/main/java/com/github/kr328/clash/core/model/Proxy.kt`|#1|低|重加 ipDelays 参数|
 |`core/src/main/java/com/github/kr328/clash/core/model/TunnelState.kt`|#7 #37 #147|低|重加 current* 参数（currentNode / currentIp / currentCountry / currentIps / currentMore）、CurrentI详见旧文档对应编号|
-|`design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`|#1 #12 #55 #151|高|以上游新版为底，按 #1 表格的描述重做 IP 行的高度和绘制，再按 #12 加最后一行"N 分钟前测速"，不要硬合|
+|`design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`|#1 #12 #55 #151|高|重做 #1 IP 行绘制与高度，按 #12 显示测速时间；勿硬合|
 |`design/src/main/res/layout/design_main.xml`|#7 #8 #20 #21 #22 #32 #53 #168 #174|中|详见下方“细节”。|
 |`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
 |`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 停止分支清除 CoreLoadedState，并在 call() 加 proxyIpSource 分支转给 ProxyIpSourceBridge。|
@@ -54,9 +54,9 @@
 
 ## 细节
 ### `.github/workflows/build-debug.yaml`
-以上游为底，重加：只留 workflow_dispatch、预下载 Gradle、预下载 geo 文件并加 geo 文件缓存兜底（#14 #18）、签名步骤、arm64 参数（含 -x :app:downloadGeoFiles）与上传、Checkout submodules 之后的 Apply mihomo patches 步骤（#20）、上传前的 Artifact name 步骤和上传步骤里的 name:（#40）、Apply mihomo patches 前的 Remove deleted custom files 步骤（#54）
+仅 workflow_dispatch；预下载 Gradle/geo（#14 #18）、签名、arm64、上传；保留补丁应用（#20）、产物命名（#40）及删除文件清理（#54）
 ### `core/src/main/golang/native/tunnel.go`
-重加 ipdelay.TestGroup(name) 和 queryTunnelState 里的 current 字段（CurrentSet()、currentNode / currentIp / currentCountry / currentIps / currentMore），以及 reach 字段（ipdelay.Reach(node)，#37）；#147 追加 reachReason / reachAt 两个 JSON 字段
+重加 ipdelay.TestGroup、current/current* 与 reach（#37）；#147 增加 reachReason/reachAt
 ### `design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`
 以上游新版为底，按 #1 表格的描述重做 IP 行的高度和绘制，再按 #12 加最后一行"N 分钟前测速"，不要硬合
 ### `design/src/main/res/layout/design_main.xml`
@@ -66,7 +66,7 @@
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`
 重加 fetch() 里的 setCustomCards(...)、customNodeIpEvents() 和 select 里的 customNodeIp.onReceive 分支；OpenConnections 分支（#8）、OpenMux 分支和 import（#20）、OpenErrors 分支和 import（#21）、OpenConfigCheck 分支和 import（#22）；#35 流量定时器那一支的条件由 clashRunning 改成 clashRunning && activityStarted
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`
-在 StatusProvider.currentProfile 成功更新后标记 CoreLoadedState 已载入并触发 #180 pending core 重跑；ProfileProcessor.release 和 apply 清理 pending 后触发 target 补跑（ProxyIpSourceRerun）。恢复时保留挂钩。
+载入成功标记 CoreLoadedState 并触发 #180 core 补跑；release/apply 清 pending 后触发 target 补跑。
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`
 复用已有亮灭屏广播，在启动、屏幕状态变化和配置载入后通过 SORT_ISSUES 推送 isInteractive；不新增屏幕监听
 ### `service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`
