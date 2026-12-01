@@ -4,6 +4,7 @@ import android.content.Context
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
+import com.github.kr328.clash.common.custom.ProxyServerScanner
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -23,6 +24,24 @@ object ProxyIpSourceRerun {
                         ProxyIpSourceStore.read(app, targetUuid)
                             ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET }
                             ?.let { runOnce(app, it) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Selection-event entry: records the chosen node name for automatic hosts rules and reruns. */
+    fun onProxySelectionChanged(context: Context, selectedName: String) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+        val app = context.applicationContext
+        ProxyIpSourceStore.list(app).filter {
+            it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget
+        }.forEach { rule ->
+            val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (CoreLoadedState.isLoaded) "" else ProxyIpRerunMark.CORE)
+            if (ProxyIpSourceStore.write(app, updated) && CoreLoadedState.isLoaded) {
+                thread(name = "custom-proxy-ip-selection") {
+                    synchronized(ProxyIpSourceApplier.applyLock) {
+                        runCatching { runBlocking { runOnce(app, updated) } }
                     }
                 }
             }
