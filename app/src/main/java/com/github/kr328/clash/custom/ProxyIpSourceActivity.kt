@@ -7,7 +7,6 @@ import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.core.model.ProxySort
-import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
