@@ -1,6 +1,6 @@
 package com.github.kr328.clash.service.custom
 
-/** Pure persistence decision for rule-result recording. */
+/** CUSTOM #180: pure persistence decision for rule-result recording. */
 object ProxyIpSourceRecordPolicy {
     fun shouldWrite(
         previousLastAppliedAt: Long,
