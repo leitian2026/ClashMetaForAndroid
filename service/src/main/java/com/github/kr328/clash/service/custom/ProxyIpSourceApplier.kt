@@ -456,7 +456,7 @@ object ProxyIpSourceApplier {
         if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result, stateChanged, applied)) return
         val resultChanged = previous?.lastResult != result
         val lastAppliedAt = if (applied) System.currentTimeMillis() else previous?.lastAppliedAt ?: rule.lastAppliedAt
-        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt)) && resultChanged) {
+        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt)) && (resultChanged || applied)) { // #180: the home line shows the time too
             context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
         }
     }

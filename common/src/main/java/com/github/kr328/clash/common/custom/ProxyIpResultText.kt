@@ -1,5 +1,10 @@
 package com.github.kr328.clash.common.custom
 
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
 /** #180: pure texts shown for a rule's last run. */
 object ProxyIpResultText {
     private const val MAX_LINES = 20
@@ -15,6 +20,18 @@ object ProxyIpResultText {
         changed <= 0 -> "应用完成，IP 无变化"
         hosts -> "应用完成，$changed 个国家有变化"
         else -> "应用完成，$changed 个节点有变化"
+    }
+
+    /**
+     * Home card line: the result followed by the time of the last real write, no brackets and no "前"
+     * (same year "MM-dd HH:mm", otherwise "yyyy-MM-dd HH:mm"). Without a time ([appliedAt] <= 0) the result alone.
+     */
+    fun withTime(result: String, appliedAt: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
+        if (appliedAt <= 0L) return result
+        val sameYear = Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.YEAR) ==
+            Calendar.getInstance(zone).apply { timeInMillis = appliedAt }.get(Calendar.YEAR)
+        val format = SimpleDateFormat(if (sameYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm", Locale.ROOT).apply { timeZone = zone }
+        return result + " " + format.format(java.util.Date(appliedAt))
     }
 
     /** Second line of a node row: what its chosen countries currently have written ("JP：a、b；US：c"); empty when nothing. */

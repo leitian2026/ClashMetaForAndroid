@@ -19,6 +19,14 @@ object ProxyIpResultTextTests { // #180
                 "当前写入：\nJP：1.1.1.1、2.2.2.2\nUS：3.3.3.3",
             "written IPs are listed per key",
         )
+        val utc = java.util.TimeZone.getTimeZone("UTC")
+        fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
+            java.util.Calendar.getInstance(utc).apply { clear(); set(year, month - 1, day, hour, minute) }.timeInMillis
+        val now = at(2026, 12, 2, 20, 0)
+        check(ProxyIpResultText.withTime("应用完成，1 个国家有变化", at(2026, 12, 2, 14, 5), now, utc) == "应用完成，1 个国家有变化 12-02 14:05", "same year shows MM-dd HH:mm, no brackets, no 前")
+        check(ProxyIpResultText.withTime("应用完成，IP 无变化", at(2025, 12, 31, 23, 59), now, utc) == "应用完成，IP 无变化 2025-12-31 23:59", "other year shows the year")
+        check(ProxyIpResultText.withTime("应用完成，IP 无变化", 0L, now, utc) == "应用完成，IP 无变化", "no time keeps the result alone")
+        check(ProxyIpResultText.withTime("应用完成，1 个国家有变化；IP 数量不足 1 个", at(2026, 1, 1, 0, 0), now, utc).endsWith("；IP 数量不足 1 个 01-01 00:00"), "time follows the notes")
         val many = (1..25).associate { "K$it" to listOf("1.1.1.$it") }
         val text = ProxyIpResultText.written(many)
         check(text.lines().size == 22 && text.endsWith("…等 25 项"), "long lists are cut at 20 lines")

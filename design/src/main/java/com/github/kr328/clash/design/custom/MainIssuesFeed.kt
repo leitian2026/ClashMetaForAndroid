@@ -6,6 +6,7 @@ import com.github.kr328.clash.common.custom.FileStamp
 import com.github.kr328.clash.common.custom.IssuesInputKey
 import com.github.kr328.clash.common.custom.NetworkIdentitySnapshot
 import com.github.kr328.clash.common.custom.NetworkIdentityStore
+import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.RenderGate
 import com.github.kr328.clash.common.custom.StampedValue
@@ -77,7 +78,8 @@ class MainIssuesFeed(
             identity = identity.get(identityStamp) { NetworkIdentityStore.read(context) },
             proxyIpStatus = proxyIpStatus.get(ruleStamp) {
                 ProxyIpSourceStore.mostRecentlySaved(context)
-                    ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }?.lastResult
+                    ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }
+                    ?.let { ProxyIpResultText.withTime(it.lastResult, it.lastAppliedAt, System.currentTimeMillis()) } // CUSTOM #180: plus the time of the last write
             },
             automaticEnabled = switchEnabled.get(switchStamp) { CarrierSwitchEnabledStore.read(context) },
             updateGuard = updateGuard.get(guardStamp) { readUpdateGuard(guardFiles) },
