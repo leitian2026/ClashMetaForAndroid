@@ -8,6 +8,8 @@ internal data class DomainResolution(
     val failed: Int,
     /** Domains (lower case, no trailing dot) without a usable result: their countries have an incomplete pool. */
     val unresolved: Set<String>,
+    /** The core query itself failed or timed out (as opposed to single domains having no usable IPv4). */
+    val queryFailed: Boolean = false,
 ) {
     companion object {
         val EMPTY = DomainResolution(emptyMap(), 0, 0, emptySet())
@@ -32,6 +34,12 @@ internal class ProxyIpPreResolved(private val items: List<Item> = emptyList()) {
         if (stamp == null) return null
         return items.firstOrNull { it.targetUuid == targetUuid && it.stamp == stamp && it.domains == domains }?.resolution
     }
+
+    /** True when something was resolved and nothing failed, was skipped or stayed unresolved. */
+    val complete: Boolean
+        get() = items.isNotEmpty() && items.all {
+            it.resolution.skipped == 0 && it.resolution.failed == 0 && it.resolution.unresolved.isEmpty()
+        }
 
     operator fun plus(other: ProxyIpPreResolved): ProxyIpPreResolved = ProxyIpPreResolved(items + other.items)
 

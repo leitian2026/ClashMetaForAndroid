@@ -13,6 +13,9 @@ object ProxyIpSelectionGate {
         FOLLOW,
     }
 
+    /** Wait before a selection event acts, so a quick series of node switches only acts on the last one. */
+    const val DEBOUNCE_MS = 2_000L
+
     /** A rule follows only [followGroup] when it is set; an empty value follows every group. */
     fun groupMatches(followGroup: String, selectedGroup: String): Boolean =
         followGroup.isEmpty() || followGroup == selectedGroup

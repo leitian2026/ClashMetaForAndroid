@@ -49,6 +49,7 @@ internal object ProxyIpSourcePlanner {
         candidates: CandidateData,
         manual: Boolean,
         retry: Boolean = false,
+        targetScan: (() -> ProxyServerScanner.Result)? = null, // CUSTOM #180: the caller's cached scan of exactly targetText
     ): Plan {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
@@ -70,7 +71,7 @@ internal object ProxyIpSourcePlanner {
             ProxyIpSourceRule.Mode.Hosts -> {
                 if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, if (rule.hostsAutoTarget) "自动目标域名查不到，跳过" else "hosts 域名为空")
                 val combined = LinkedHashSet<String>()
-                val targetPortScan = if (rule.applyPort) ProxyServerScanner.scan(targetText) else null
+                val targetPortScan = if (rule.applyPort) targetScan?.invoke() ?: ProxyServerScanner.scan(targetText) else null
                 val targetPortNodes = targetPortScan?.nodes.orEmpty().filter {
                     it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
                 }
@@ -158,10 +159,10 @@ internal object ProxyIpSourcePlanner {
                 }
             }
             ProxyIpSourceRule.Mode.Server -> {
-                val targetScan = ProxyServerScanner.scan(targetText)
-                unreadableTargets = targetScan.unreadable.size
+                val scanned = targetScan?.invoke() ?: ProxyServerScanner.scan(targetText)
+                unreadableTargets = scanned.unreadable.size
                 val selectedNames = rule.serverNodeNames.toSet()
-                val targets = targetScan.nodes.filter { it.name in selectedNames }
+                val targets = scanned.nodes.filter { it.name in selectedNames }
                 missingTargets = (selectedNames - targets.map { it.name }.toSet()).size
                 val serverPlan = buildServerReplacements(
                     targets, selectedCountries, candidates, rule, nextWritten, nextOriginal, manual,

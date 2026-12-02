@@ -25,6 +25,30 @@ object ProxyIpSourceDomains {
         return domains
     }
 
+    /**
+     * #180: per selected country, the pool entries in node order (a domain to resolve or a literal public IPv4, exactly
+     * what the candidate pool is built from) with the IPs written last time, for the staged resolve of automatic runs.
+     */
+    fun needs(
+        scan: ProxyServerScanner.Result,
+        countries: Set<String>,
+        matches: List<ProxyCountryMatcher.Match>?,
+        previous: Map<String, List<String>>,
+        count: Int,
+        isLiteral: (String) -> Boolean,
+    ): List<ProxyIpStagedResolve.Need> {
+        val orders = LinkedHashMap<String, ArrayList<ProxyIpStagedResolve.Item>>()
+        countries.forEach { orders[it] = ArrayList() }
+        scan.nodes.forEachIndexed { index, node ->
+            val match = matches?.getOrNull(index) ?: ProxyCountryMatcher.match(node.name)
+            val order = orders[match.countryCode ?: return@forEachIndexed] ?: return@forEachIndexed
+            val server = node.server.trim()
+            if (isLiteral(node.server)) order.add(ProxyIpStagedResolve.Item(null, node.server))
+            else if (isDomain(server)) order.add(ProxyIpStagedResolve.Item(server.lowercase().trimEnd('.'), null))
+        }
+        return orders.map { (country, order) -> ProxyIpStagedResolve.Need(order, previous[country].orEmpty(), count) }
+    }
+
     fun isDomain(value: String): Boolean {
         if (value.length !in 3..253 || value.contains(':') || value.contains('/') || value.contains(' ')) return false
         val labels = value.trimEnd('.').split('.')

@@ -53,5 +53,10 @@ object ProxyIpSelectionGateTests { // #180
         val c = tickets.next("G2")
         check(tickets.isLatest(b, "G1", "G1"), "an event of another group does not cancel a followed group")
         check(!tickets.isLatest(b, "G1", "") && tickets.isLatest(c, "G2", ""), "an every-group rule is superseded by any newer event")
+        check(ProxyIpSelectionGate.DEBOUNCE_MS in 1_000L..5_000L, "selection events wait a short while so quick switches act only once")
+        val quick = ProxyIpSelectionTickets()
+        val first = quick.next("G1")
+        val second = quick.next("G1")
+        check(!quick.isLatest(first, "G1", "G1") && quick.isLatest(second, "G1", "G1"), "after the wait only the last of two quick switches is still the latest")
     }
 }

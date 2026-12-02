@@ -12,16 +12,16 @@ import com.github.kr328.clash.service.util.importedDir
  * problem returns nothing and the locked step resolves by itself exactly as before.
  */
 internal object ProxyIpPreResolver {
-    fun forRule(context: Context, rule: ProxyIpSourceRule): ProxyIpPreResolved {
+    fun forRule(context: Context, rule: ProxyIpSourceRule, manual: Boolean = false): ProxyIpPreResolved {
         if (!CoreLoadedState.isLoaded) return ProxyIpPreResolved.NONE // nothing would be asked; the locked step reports it
         return try {
-            resolve(context, rule)
+            resolve(context, rule, manual)
         } catch (_: Exception) {
             ProxyIpPreResolved.NONE
         }
     }
 
-    private fun resolve(context: Context, rule: ProxyIpSourceRule): ProxyIpPreResolved {
+    private fun resolve(context: Context, rule: ProxyIpSourceRule, manual: Boolean): ProxyIpPreResolved {
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         if (!sourceFile.isFile || sourceFile.length() !in 1L..ConfigUpdateSnapshot.MAX_BYTES) return ProxyIpPreResolved.NONE
         val indexed = ProxyIpSourceCaches.scans.get(sourceFile, ::readText) ?: return ProxyIpPreResolved.NONE
@@ -37,6 +37,14 @@ internal object ProxyIpPreResolver {
         val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
         val domains = ProxyIpSourceDomains.of(indexed.scan, countries, indexed.matches)
         if (domains.isEmpty()) return ProxyIpPreResolved.NONE
+        if (ProxyIpStagedResolve.eligible(rule, manual)) {
+            // #180: staged: resolve only what the chosen IPs need; the cache is filled and the locked step reads it.
+            val needs = ProxyIpSourceDomains.needs(
+                indexed.scan, countries, indexed.matches, rule.lastWrittenIps, rule.countPerCountry, ProxyIpSourceApplier::isPublicIpv4,
+            )
+            ProxyIpStagedResolve.run(needs) { ProxyIpDomainResolver.resolve(it, stamp) }
+            return ProxyIpPreResolved.NONE
+        }
         val resolution = ProxyIpDomainResolver.resolve(domains, stamp)
         return ProxyIpPreResolved(listOf(ProxyIpPreResolved.Item(rule.targetUuid, stamp, domains, resolution)))
     }

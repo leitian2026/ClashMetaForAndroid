@@ -57,6 +57,13 @@ object ProxyIpSourceRerun {
         selectionInFlight.incrementAndGet()
         thread(name = "custom-proxy-ip-selection") {
             try {
+                // CUSTOM #180: debounce. Quick successive node switches only act on the last one: an older event finds
+                // a newer ticket after this wait and neither resolves nor writes anything (see ProxyIpSelectionTickets).
+                try {
+                    Thread.sleep(ProxyIpSelectionGate.DEBOUNCE_MS)
+                } catch (_: InterruptedException) {
+                    // go on without waiting
+                }
                 val pre = runCatching { preResolveFollow(app, groupName, selectedName, ticket) }
                     .getOrDefault(ProxyIpPreResolved.NONE)
                 synchronized(ProxyIpSourceApplier.applyLock) {

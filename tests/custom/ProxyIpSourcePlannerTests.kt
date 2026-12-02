@@ -1,6 +1,7 @@
 package com.github.kr328.clash.design.custom.editor
 
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.service.custom.CandidateData
 import com.github.kr328.clash.service.custom.ProxyIpSourcePlanner
 
@@ -62,5 +63,14 @@ object ProxyIpSourcePlannerTests { // #180
         val hostsManual = ProxyIpSourcePlanner.buildPlan(hostsRule, hostsText, pool, manual = true)
         check(hostsManual.result.contains("US 只有 1 个候选，无法轮换"), "manual hosts run says when the pool is not larger than the count")
         check(!first.result.contains("无法轮换"), "automatic hosts run does not mention rotation")
+
+        var scans = 0
+        val sharedScan = { scans++; ProxyServerScanner.scan(serverText) }
+        val withScan = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("8.8.8.8"))), manual = false, targetScan = sharedScan)
+        check(withScan.text == server.text && scans == 1, "server plan with the caller's scan gives the same text and uses that scan")
+        val portRule = hostsRule.copy(applyPort = true)
+        val noScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false)
+        val withHostsScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false) { ProxyServerScanner.scan(hostsText) }
+        check(withHostsScan.text == noScan.text && withHostsScan.result == noScan.result, "port-aware hosts plan is the same with the caller's scan")
     }
 }

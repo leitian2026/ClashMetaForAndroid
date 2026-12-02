@@ -62,6 +62,8 @@ fi
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSelectionGate.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceDomains.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPreResolved.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpStagedResolve.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpManualHandoff.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourcePlanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/UptimeFormat.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/NotificationDisplayPolicy.kt" \
@@ -90,6 +92,8 @@ fi
   "$ROOT/tests/custom/ProxyIpSelectionGateTests.kt" \
   "$ROOT/tests/custom/ProxyIpPreResolveTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourcePlannerTests.kt" \
+  "$ROOT/tests/custom/ProxyIpStagedResolveTests.kt" \
+  "$ROOT/tests/custom/ProxyIpManualHandoffTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourceAutoTargetTests.kt" \
   "$ROOT/tests/custom/ProxyIpNodeCountriesTests.kt" \
   "$ROOT/tests/custom/CarrierSwitchTargetCheckTests.kt" \

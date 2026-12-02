@@ -15,22 +15,33 @@ internal object ProxyIpDomainResolver {
     /** Serialises the core queries of this feature now that they can run outside the apply lock (never taken before it). */
     private val resolveLock = Any()
 
-    private class Lookup(val resolved: LinkedHashMap<String, List<String>>, val missing: List<String>)
+    private class Lookup(
+        val resolved: LinkedHashMap<String, List<String>>,
+        val failed: Set<String>, // #180: failed recently, not asked again until the failure memory expires
+        val missing: List<String>,
+    )
 
     private fun lookup(domains: Set<String>, stamp: ProxyIpResolveCache.Stamp?): Lookup {
         val cached = stamp?.let { ProxyIpSourceCaches.resolve.lookup(it, domains) }.orEmpty()
-        return Lookup(LinkedHashMap(cached), domains.filter { it !in cached })
+        val rest = domains.filter { it !in cached }
+        val failed = stamp?.let { ProxyIpSourceCaches.resolve.lookupFailed(it, rest) }.orEmpty()
+        return Lookup(LinkedHashMap(cached), failed, rest.filter { it !in failed })
     }
+
+    private fun answered(found: Lookup): DomainResolution =
+        DomainResolution(found.resolved, 0, found.failed.size, found.failed)
 
     fun resolve(domains: Set<String>, stamp: ProxyIpResolveCache.Stamp?): DomainResolution {
         if (domains.isEmpty()) return DomainResolution.EMPTY
         val first = lookup(domains, stamp)
-        if (first.missing.isEmpty()) return DomainResolution(first.resolved, 0, 0, emptySet())
-        if (!CoreLoadedState.isLoaded) return DomainResolution(first.resolved, first.missing.size, 0, first.missing.toSet())
+        if (first.missing.isEmpty()) return answered(first)
+        if (!CoreLoadedState.isLoaded) {
+            return DomainResolution(first.resolved, first.missing.size, first.failed.size, first.missing.toSet() + first.failed)
+        }
         return synchronized(resolveLock) {
             // A thread ahead of us in the queue may have just filled the cache: look again before asking the core.
             val found = lookup(domains, stamp)
-            if (found.missing.isEmpty()) DomainResolution(found.resolved, 0, 0, emptySet()) else query(found, stamp)
+            if (found.missing.isEmpty()) answered(found) else query(found, stamp)
         }
     }
 
@@ -53,11 +64,13 @@ internal object ProxyIpDomainResolver {
                 fresh[item.domain.lowercase().trimEnd('.')] = item.ips.filter(ProxyIpSourceApplier::isPublicIpv4)
             }
         } catch (_: Exception) {
-            return DomainResolution(resolved, 0, missing.size, missing.toSet())
+            stamp?.let { ProxyIpSourceCaches.resolve.storeFailed(it, missing) } // #180: a weak network is not asked again at every event
+            return DomainResolution(resolved, 0, missing.size + found.failed.size, missing.toSet() + found.failed, queryFailed = true)
         }
         stamp?.let { ProxyIpSourceCaches.resolve.store(it, fresh) }
         resolved.putAll(fresh)
-        val unresolved = missing.filter { resolved[it].isNullOrEmpty() }.toSet()
-        return DomainResolution(resolved, 0, unresolved.size, unresolved)
+        val unresolved = missing.filter { resolved[it].isNullOrEmpty() }
+        stamp?.let { ProxyIpSourceCaches.resolve.storeFailed(it, unresolved) }
+        return DomainResolution(resolved, 0, unresolved.size + found.failed.size, unresolved.toSet() + found.failed)
     }
 }
