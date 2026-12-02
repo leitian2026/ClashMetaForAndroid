@@ -62,4 +62,8 @@
     <string name="proxy_ip_source_target_auto">自动（跟随当前配置）</string>
     <string name="proxy_ip_source_target_auto_named">自动（%1$s）</string>
     <string name="proxy_ip_source_target_auto_holding">自动（%1$s，当前激活的不是本地配置）</string>
+    <string name="proxy_ip_source_switch_title">切换目标配置？</string>
+    <string name="proxy_ip_source_switch_message">激活的配置已变为「%1$s」，页面上有未保存的修改，切换会丢弃它们。</string>
+    <string name="proxy_ip_source_switch_confirm">切换并丢弃</string>
+    <string name="proxy_ip_source_switch_keep">保留当前（改为固定）</string>
 </resources>

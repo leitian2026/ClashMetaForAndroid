@@ -33,4 +33,12 @@ fun proxyIpSourceTargetFollowTests() {
     check(ProxyIpSourceTargetFollow.defaultSourceId(listOf("s1", "s2"), "s2") == "s2") { "several: the recent one" }
     check(ProxyIpSourceTargetFollow.defaultSourceId(listOf("s1", "s2"), "gone") == null) { "a vanished recent one is ignored" }
     check(ProxyIpSourceTargetFollow.defaultSourceId(emptyList(), "s1") == null) { "no subscription, no default" }
+
+    val key = ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US", "JP"), "3", mapOf("n" to setOf("US", "JP"), "m" to setOf("DE")), true)
+    check(key == ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("JP", "US"), "3", mapOf("m" to setOf("DE"), "n" to setOf("JP", "US")), true)) { "order does not make a draft dirty" }
+    check(key != ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US"), "3", mapOf("n" to setOf("US", "JP"), "m" to setOf("DE")), true)) { "a removed country is a change" }
+    check(key != ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US", "JP"), "4", mapOf("n" to setOf("US", "JP"), "m" to setOf("DE")), true)) { "another count is a change" }
+    check(key != ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US", "JP"), "3", mapOf("n" to setOf("US", "JP"), "m" to setOf("FR")), true)) { "another node country is a change" }
+    check(key != ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US", "JP"), "3", mapOf("n" to setOf("US", "JP"), "m" to setOf("DE")), false)) { "a flag flip is a change" }
+    check(ProxyIpSourceTargetFollow.draftKey("a", "b") != ProxyIpSourceTargetFollow.draftKey("ab", "")) { "parts stay separate" }
 }

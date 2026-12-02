@@ -167,6 +167,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             page.showTargetFollowing(true)
                             followActiveTarget(page, true)
                         }
+                        is ProxyIpSourceDesign.Request.ConfirmAutoSwitch -> selectTarget(page, request.profile)
+                        is ProxyIpSourceDesign.Request.DeclineAutoSwitch -> {
+                            followActive = false // keep what is on the page and stop following until "auto" is chosen again
+                            page.showTargetFollowing(false)
+                        }
                         is ProxyIpSourceDesign.Request.RefreshAutoNode -> {
                                             val profile = selectedTarget
                             val scan = selectedTargetScan
@@ -258,6 +263,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         lastActiveId = activeId
         page.showTargetFollowing(true, ProxyIpSourceTargetFollow.holding(true, activeId, targetIds))
         val profile = allTargets.firstOrNull { it.uuid.toString() == next } ?: return false
+        if (page.hasUnsavedChanges()) { // ask first; the answer arrives as ConfirmAutoSwitch / DeclineAutoSwitch
+            page.askDiscardForAutoSwitch(profile)
+            return false
+        }
         selectTarget(page, profile)
         return true
     }

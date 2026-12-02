@@ -65,4 +65,8 @@
     <string name="proxy_ip_source_target_auto">Auto (follow active profile)</string>
     <string name="proxy_ip_source_target_auto_named">Auto (%1$s)</string>
     <string name="proxy_ip_source_target_auto_holding">Auto (%1$s, active profile is not a local file)</string>
+    <string name="proxy_ip_source_switch_title">Switch target profile?</string>
+    <string name="proxy_ip_source_switch_message">The active profile is now \"%1$s\" and this page has unsaved changes; switching discards them.</string>
+    <string name="proxy_ip_source_switch_confirm">Switch and discard</string>
+    <string name="proxy_ip_source_switch_keep">Keep current (pin it)</string>
 </resources>

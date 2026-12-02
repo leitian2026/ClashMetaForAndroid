@@ -31,4 +31,15 @@ object ProxyIpSourceTargetFollow {
     /** The subscription to preselect for a target without a rule: the only one, else the most recently saved one. */
     fun defaultSourceId(sourceIds: List<String>, recentSourceId: String?): String? =
         sourceIds.singleOrNull() ?: recentSourceId?.takeIf { it in sourceIds }
+
+    /** A comparable fingerprint of the page's editable fields; collections and maps ignore their order. */
+    fun draftKey(vararg parts: Any?): String = parts.joinToString("\u0001") { normalize(it) }
+
+    private fun normalize(value: Any?): String = when (value) {
+        null -> ""
+        is Map<*, *> -> value.entries.map { normalize(it.key) to normalize(it.value) }
+            .sortedBy { it.first }.joinToString("\u0002") { it.first + "=" + it.second }
+        is Collection<*> -> value.map { normalize(it) }.sorted().joinToString("\u0003")
+        else -> value.toString()
+    }
 }

@@ -20,6 +20,7 @@ import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
+import com.github.kr328.clash.common.custom.ProxyIpSourceTargetFollow
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.Design
 import com.github.kr328.clash.design.R
@@ -37,6 +38,8 @@ class ProxyIpSourceDesign(
         data class SelectSource(val profile: Profile) : Request()
         data class SelectTarget(val profile: Profile) : Request()
         data object SelectTargetAuto : Request()
+        data class ConfirmAutoSwitch(val profile: Profile) : Request()
+        data object DeclineAutoSwitch : Request()
         data class Save(val rule: ProxyIpSourceRule) : Request()
         data class SetEnabled(val enabled: Boolean) : Request()
         data class RunNow(val rule: ProxyIpSourceRule) : Request()
@@ -137,6 +140,8 @@ class ProxyIpSourceDesign(
     private var target: Profile? = null
     private var targetFollowing = false
     private var targetHolding = false
+    private var savedKey = ""
+    private var switchDialog: android.app.Dialog? = null
     private var sources: List<Profile> = initialSources
     private var targets: List<Profile> = initialTargets
     private var sourceScan: ProxyServerScanner.Result? = null
@@ -330,6 +335,7 @@ class ProxyIpSourceDesign(
         renderMode()
         renderCountries()
         renderNodes()
+        savedKey = draftKey()
         rule?.lastResult?.takeIf { it.isNotBlank() }?.let { statusText.text = it }
         showWritten(ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty()))
     }
@@ -364,6 +370,7 @@ class ProxyIpSourceDesign(
 
     fun showSaved(rule: ProxyIpSourceRule) {
         currentRule = rule
+        savedKey = draftKey()
         statusText.setText(R.string.proxy_ip_source_saved_pending)
         Toast.makeText(context, R.string.proxy_ip_source_saved_pending, Toast.LENGTH_SHORT).show()
     }
@@ -440,6 +447,27 @@ class ProxyIpSourceDesign(
                 requests.trySend(if (index == 0) Request.SelectTargetAuto else Request.SelectTarget(targets[index - 1]))
             }
             .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** CUSTOM #180: a fingerprint of the editable fields; compared only when an automatic switch is about to happen. */
+    private fun draftKey(): String = ProxyIpSourceTargetFollow.draftKey(
+        source?.uuid?.toString(), mode.name, selectedCountries, countInput.text.toString().trim(),
+        domainInput.text.toString().trim(), hostsAutoTarget, followGroup, applyPortCheck.isChecked,
+        selectedNodes, selectedNodeCountries, nodeCountrySelections,
+    )
+
+    fun hasUnsavedChanges(): Boolean = target != null && draftKey() != savedKey
+
+    /** CUSTOM #180: asks before an automatic switch throws away unsaved edits; the answer comes back as a request. */
+    fun askDiscardForAutoSwitch(profile: Profile) {
+        switchDialog?.dismiss()
+        switchDialog = MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_switch_title)
+            .setMessage(context.getString(R.string.proxy_ip_source_switch_message, profile.name))
+            .setPositiveButton(R.string.proxy_ip_source_switch_confirm) { _, _ -> requests.trySend(Request.ConfirmAutoSwitch(profile)) }
+            .setNegativeButton(R.string.proxy_ip_source_switch_keep) { _, _ -> requests.trySend(Request.DeclineAutoSwitch) }
+            .setOnCancelListener { requests.trySend(Request.DeclineAutoSwitch) }
             .show()
     }
 
