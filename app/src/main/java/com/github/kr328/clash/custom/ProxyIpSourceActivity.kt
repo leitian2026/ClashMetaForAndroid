@@ -57,11 +57,6 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         autoNodeJob = launch { refreshAutoNode(profile, scan, rule) }
     }
 
-    /** The IPs the last run wrote (shown under the result); the rule file is shared with :background. */
-    private suspend fun writtenOf(targetUuid: String): String = withContext(Dispatchers.IO) {
-        val rule = runCatching { ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(targetUuid)) }.getOrNull()
-        ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty())
-    }
     private var sourceUpdatedAt: Long = 0L
 
     private val timeTickReceiver = object : BroadcastReceiver() {
