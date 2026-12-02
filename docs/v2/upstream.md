@@ -29,7 +29,7 @@
 |`service/src/main/java/com/github/kr328/clash/service/TunService.kt`|#176|低|动态通知模块的选择条件改为 `dynamicNotification || showIp`；两项都关闭时仍使用静态通知。|
 |`service/src/main/java/com/github/kr328/clash/service/ClashService.kt`|#176|低|动态通知模块的选择条件改为 `dynamicNotification || showIp`；两项都关闭时仍使用静态通知。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`|#53|低|复用已有亮灭屏广播，在启动、屏幕状态变化和配置载入后通过 SORT_ISSUES 推送 isInteractive；不新增屏幕监听|
-|`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #169 #180|低|queryTunnelState() 启动 NodeIpNotifier；实现自定义连接查询 / 关闭（#8/#15）、复用 logcat 转发下载进度（#158），增加 applyCarrierSwitch()（#169），patchSelector 成功后调用 ProxyIpSourceRerun.onProxySelectionChanged（#180）。|
+|`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #169 #180|低|queryTunnelState() 启动 NodeIpNotifier；实现连接查询 / 关闭（#8/#15）、下载进度转发（#158）和运营商切换（#169）；patchSelector 成功后触发 #180 自动目标跟随。|
 |`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #169|低|重加 queryCustomConnections(sort: Int, filter: String): String 和 closeCustomConnection(id: Str…|
 |`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169 #180|中|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/FilesActivity.kt`|#46 #50|低|OpenFile 分支：EditorActivity.canOpen(...) 为真就 startActivity(EditorActivity.intent(..., uuid, "详见旧文档对应编号|
@@ -92,4 +92,4 @@ subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtext
 `0004-lookup-fresh.patch` 新增 `dns/fresh.go`；依赖锁定 mihomo 的 `Resolver.exchangeWithoutCache`、`msgToIP`。升级子模块前核对接口并 dry-run。
 
 ### `common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt` / `ProxyIpSourceRule.kt` / `ProxyIpSourceStore.kt` / `ProxyIpNodeCountries.kt` / `service/.../ProxyIpSource*.kt` / `design/.../ProxyIpSourceDesign.kt` / `app/src/main/java/com/github/kr328/clash/custom/ProxyIpSourceActivity.kt`
-#180 Hosts 自动目标：代理选择事件触发，目标配置 scanner 将选中节点名映射到真实 server；自动目标解析失败跳过，复用 Hosts managed 标记和 originalEntry 还原/替换流程；自动 Hosts 国家选择按代理节点名覆盖规则国家。
+#180 Hosts 自动目标：选择事件触发；scanner 将节点名映射为 server，失败跳过；复用 managed/originalEntry 还原替换，国家按节点名覆盖规则国家。
