@@ -13,7 +13,7 @@ suspend fun MainDesign.refreshCustom(running: Boolean) {
     val state = withClash { queryTunnelState() }
 
     setCustomCards(running, state)
-    val issues = refreshIssues(running) // CUSTOM.md #53
+    val issues = queryIssues(running) // CUSTOM.md #53 (not refreshIssues: an event here does not mean the active profile changed, changes.md #38)
 
     // CUSTOM.md #147: only mark a reachable node when the issues snapshot confirms no active problems
     if (running && state.reach > 0 && issues is IssuesDisplayState.Summary &&
@@ -26,6 +26,11 @@ suspend fun MainDesign.refreshCustom(running: Boolean) {
 // fetched or refreshed by an event; nothing here runs on its own. Only the core's text is asked for here; reading the
 // small files, parsing, and redrawing only when an input changed are done by MainIssuesFeed (off the main thread).
 suspend fun MainDesign.refreshIssues(running: Boolean): IssuesDisplayState {
+    ConfigVerified.invalidate() // changes.md #38: fetch() path, the active profile / loaded config may have changed
+    return queryIssues(running)
+}
+
+private suspend fun MainDesign.queryIssues(running: Boolean): IssuesDisplayState {
     var raw: String? = null
     var readFailed: String? = null
     if (running) {

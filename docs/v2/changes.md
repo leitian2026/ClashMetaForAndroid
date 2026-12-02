@@ -38,7 +38,7 @@
 #35｜省电：通知栏、首页后台、noteUse（r40；连接页数据未变化时不重复解析；息屏停止可达性探测，亮屏补一次；节点 IP 通知息屏延后到亮屏补一次，使用记录照常记；首页问题卡片（#53）：网络身份、已保存规则、自动切换开关、更新保护四处小文件按“文件名+修改时间+大小”缓存，文件变了才在后台线程重读，核心返回文字和各文件标记都没变时不重新解析、不重绘，见 MainIssuesFeed.kt、StampedCache.kt（CarrierSwitchEnabledStore.kt、NetworkIdentityStore.kt 各加 stamp()）；测试：screenstate_test.go、screen_test.go、StampedCacheTests.kt）
 #36｜云端备份：删除入口，恢复确认框里列出订阅名（r40）
 #37｜首页代理卡片显示"现在通不通"（r43；网络变化后的可达性重测，息屏时推迟到亮屏补一次；测试：screen_test.go）
-#38｜配置历史里标出"节点能连通"（r43）
+#38｜配置历史里标出"节点能连通"（r43；首页 fetch() 后只问一次激活配置，之后的事件刷新只看配置文件状态，不再每次进程间调用，见 ConfigVerified.kt、MainCustomRefresh.kt）
 #39｜连接页写明"为什么直连 / 被拒绝"（r43）
 #40｜构建产物名带版本号和时间（r43）
 #41｜上游差异报告（手动，r43）
