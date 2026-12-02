@@ -14,6 +14,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpResultText
@@ -335,7 +339,7 @@ class ProxyIpSourceDesign(
         renderCountries()
         renderNodes()
         savedKey = draftKey()
-        rule?.lastResult?.takeIf { it.isNotBlank() }?.let { statusText.text = it }
+        showResult(currentRule?.lastResult.orEmpty(), currentRule?.lastAppliedAt ?: 0L)
         showWritten(ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty()))
     }
 
@@ -395,12 +399,22 @@ class ProxyIpSourceDesign(
             .show()
     }
 
-    fun showRunFinished(result: String) {
-        statusText.text = result
+    fun showRunFinished(result: String, lastAppliedAt: Long) {
+        showResult(result, lastAppliedAt)
     }
 
     fun showRestoreFinished(result: String) {
-        statusText.text = result
+        showResult(result, currentRule?.lastAppliedAt ?: 0L)
+    }
+
+    private fun showResult(result: String, lastAppliedAt: Long) {
+        val time = if (lastAppliedAt > 0L) {
+            val nowYear = Calendar.getInstance().get(Calendar.YEAR)
+            val appliedYear = Calendar.getInstance().apply { timeInMillis = lastAppliedAt }.get(Calendar.YEAR)
+            val pattern = if (nowYear == appliedYear) "MM-dd HH:mm '前'" else "yyyy-MM-dd HH:mm '前'"
+            "应用完成：" + SimpleDateFormat(pattern, Locale.getDefault()).format(Date(lastAppliedAt))
+        } else ""
+        statusText.text = listOf(result, time).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     fun showRuleDeleted() {

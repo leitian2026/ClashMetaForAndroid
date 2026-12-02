@@ -341,7 +341,7 @@ object ProxyIpSourceApplier {
             record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry)), "目标配置正在编辑或已变化，本次跳过")
             return
         }
-        record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result)
+        record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true)
     }
 
     private fun collectCandidates(
@@ -448,14 +448,15 @@ object ProxyIpSourceApplier {
         return true
     }
 
-    private fun record(context: Context, rule: ProxyIpSourceRule, result: String) {
+    private fun record(context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false) {
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
         val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
         val next = rule.copy(lastResult = result)
         val stateChanged = previous != null && rule.copy(lastAppliedAt = previous.lastAppliedAt, lastResult = previous.lastResult) != previous
-        if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result, stateChanged)) return
+        if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result, stateChanged, applied)) return
         val resultChanged = previous?.lastResult != result
-        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = System.currentTimeMillis())) && resultChanged) {
+        val lastAppliedAt = if (applied) System.currentTimeMillis() else previous?.lastAppliedAt ?: rule.lastAppliedAt
+        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt)) && resultChanged) {
             context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
         }
     }

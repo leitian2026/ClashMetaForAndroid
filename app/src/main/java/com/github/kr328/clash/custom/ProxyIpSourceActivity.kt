@@ -220,10 +220,13 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                         is ProxyIpSourceDesign.Request.RunNow -> {
                             page.showRunStarted()
                             launch {
-                                page.showRunFinished(
-                                    ProxyIpSourceRemote.runNow(this@ProxyIpSourceActivity, request.rule.targetUuid),
-                                )
-                                page.showWritten(writtenOf(request.rule.targetUuid))
+                                val result = ProxyIpSourceRemote.runNow(this@ProxyIpSourceActivity, request.rule.targetUuid)
+                                val updatedRule = withContext(Dispatchers.IO) {
+                                    ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(request.rule.targetUuid))
+                                }
+                                selectedTargetRule = updatedRule
+                                page.showRunFinished(result, updatedRule?.lastAppliedAt ?: 0L)
+                                page.showWritten(ProxyIpResultText.written(updatedRule?.lastWrittenIps.orEmpty()))
                             }
                         }
                         is ProxyIpSourceDesign.Request.Restore -> {
