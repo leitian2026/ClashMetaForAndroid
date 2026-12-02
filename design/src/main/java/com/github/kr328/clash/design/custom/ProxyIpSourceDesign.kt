@@ -14,10 +14,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpResultText
@@ -408,12 +404,7 @@ class ProxyIpSourceDesign(
     }
 
     private fun showResult(result: String, lastAppliedAt: Long) {
-        val time = if (lastAppliedAt > 0L) {
-            val nowYear = Calendar.getInstance().get(Calendar.YEAR)
-            val appliedYear = Calendar.getInstance().apply { timeInMillis = lastAppliedAt }.get(Calendar.YEAR)
-            val pattern = if (nowYear == appliedYear) "MM-dd HH:mm '前'" else "yyyy-MM-dd HH:mm '前'"
-            "应用完成：" + SimpleDateFormat(pattern, Locale.getDefault()).format(Date(lastAppliedAt))
-        } else ""
+        val time = ProxyIpResultText.writeTime(lastAppliedAt, System.currentTimeMillis()) // same text as the home card
         statusText.text = listOf(result, time).filter { it.isNotBlank() }.joinToString("\n")
     }
 

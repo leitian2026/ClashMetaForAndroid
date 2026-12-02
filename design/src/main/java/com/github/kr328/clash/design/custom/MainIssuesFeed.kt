@@ -33,11 +33,14 @@ class MainIssuesFeed(
     private val cards: MainCustomCards,
 ) {
     private val identity = StampedValue<NetworkIdentitySnapshot?>()
-    private val proxyIpStatus = StampedValue<String?>()
+    private val proxyIpStatus = StampedValue<Pair<String, Long>?>() // last result text + time of the last write
     private val switchEnabled = StampedValue<Boolean>()
     private val updateGuard = StampedValue<UpdateGuardRecord?>()
     private val gate = RenderGate<IssuesInputKey>()
     private var lastState: IssuesDisplayState.Summary? = null
+    private var parsedRaw: String? = null
+    private var parsedSnapshot: IssuesSnapshot? = null
+    private var parsedFailure: String? = null
 
     private class Built(val key: IssuesInputKey, val summary: IssuesDisplayState.Summary?)
 
@@ -58,29 +61,44 @@ class MainIssuesFeed(
         val switchStamp = CarrierSwitchEnabledStore.stamp(context)
         val guardFiles = updateGuardFiles()
         val guardStamp = FileStamp.ofAll(guardFiles)
-        val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp)
+        // CUSTOM #180: the rule file is read only when its stamp changed; the "how long ago" text is rebuilt on every call (a few
+        // string operations) and is part of the key, so the card is redrawn exactly when that text changes (about once a minute).
+        val proxyIpRaw = proxyIpStatus.get(ruleStamp) {
+            ProxyIpSourceStore.mostRecentlySaved(context)
+                ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }
+                ?.let { it.lastResult to it.lastAppliedAt }
+        }
+        val proxyIpText = proxyIpRaw?.let { ProxyIpResultText.withTime(it.first, it.second, System.currentTimeMillis()) }
+        val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIpText)
         if (lastState != null && !gate.needsRender(key)) return Built(key, null)
 
         var snapshot: IssuesSnapshot? = null
         var failed = readFailed
         if (raw != null && failed == null) {
-            try {
-                snapshot = IssuesSnapshot.parse(raw)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                failed = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            // the same raw text is parsed once, even when only the "how long ago" text made the card redraw
+            if (raw == parsedRaw && parsedFailure == null) {
+                snapshot = parsedSnapshot
+            } else {
+                try {
+                    snapshot = IssuesSnapshot.parse(raw)
+                    parsedRaw = raw
+                    parsedSnapshot = snapshot
+                    parsedFailure = null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    parsedRaw = null
+                    parsedSnapshot = null
+                    parsedFailure = failed
+                }
             }
         }
         val summary = IssuesDisplayState.Summary(
             running = running,
             snapshot = snapshot,
             identity = identity.get(identityStamp) { NetworkIdentityStore.read(context) },
-            proxyIpStatus = proxyIpStatus.get(ruleStamp) {
-                ProxyIpSourceStore.mostRecentlySaved(context)
-                    ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }
-                    ?.let { ProxyIpResultText.withTime(it.lastResult, it.lastAppliedAt, System.currentTimeMillis()) } // CUSTOM #180: plus the time of the last write
-            },
+            proxyIpStatus = proxyIpText,
             automaticEnabled = switchEnabled.get(switchStamp) { CarrierSwitchEnabledStore.read(context) },
             updateGuard = updateGuard.get(guardStamp) { readUpdateGuard(guardFiles) },
             readFailed = failed,

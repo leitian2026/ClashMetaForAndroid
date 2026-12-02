@@ -23,10 +23,17 @@ object ProxyIpResultTextTests { // #180
         fun at(year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
             java.util.Calendar.getInstance(utc).apply { clear(); set(year, month - 1, day, hour, minute) }.timeInMillis
         val now = at(2026, 12, 2, 20, 0)
-        check(ProxyIpResultText.withTime("应用完成，1 个国家有变化", at(2026, 12, 2, 14, 5), now, utc) == "应用完成，1 个国家有变化 12-02 14:05", "same year shows MM-dd HH:mm, no brackets, no 前")
-        check(ProxyIpResultText.withTime("应用完成，IP 无变化", at(2025, 12, 31, 23, 59), now, utc) == "应用完成，IP 无变化 2025-12-31 23:59", "other year shows the year")
-        check(ProxyIpResultText.withTime("应用完成，IP 无变化", 0L, now, utc) == "应用完成，IP 无变化", "no time keeps the result alone")
-        check(ProxyIpResultText.withTime("应用完成，1 个国家有变化；IP 数量不足 1 个", at(2026, 1, 1, 0, 0), now, utc).endsWith("；IP 数量不足 1 个 01-01 00:00"), "time follows the notes")
+        check(ProxyIpResultText.withTime("应用完成，1 个国家有变化", at(2026, 12, 2, 14, 5), now, utc) == "应用完成，1 个国家有变化 · 上次写入 5 小时 55 分前 (14:05)", "same day shows hours and minutes ago plus HH:mm")
+        check(ProxyIpResultText.withTime("应用完成，IP 无变化", at(2026, 12, 2, 18, 40), now, utc) == "应用完成，IP 无变化 · 上次写入 1 小时 20 分前 (18:40)", "result and write time are separated")
+        check(ProxyIpResultText.writeTime(at(2026, 12, 2, 19, 0), now, utc) == "上次写入 1 小时前 (19:00)", "whole hours omit the minutes")
+        check(ProxyIpResultText.writeTime(at(2026, 12, 2, 19, 41), now, utc) == "上次写入 19 分钟前 (19:41)", "under an hour shows minutes")
+        check(ProxyIpResultText.writeTime(now - 30_000L, now, utc) == "上次写入 刚刚 (19:59)", "under a minute says just now")
+        check(ProxyIpResultText.writeTime(at(2026, 12, 1, 22, 40), now, utc) == "上次写入 21 小时 20 分前 (12-01 22:40)", "yesterday shows MM-dd HH:mm")
+        check(ProxyIpResultText.writeTime(at(2026, 11, 28, 20, 0), now, utc) == "上次写入 4 天前 (11-28 20:00)", "a day or more shows whole days")
+        check(ProxyIpResultText.writeTime(at(2025, 12, 31, 23, 59), now, utc) == "上次写入 335 天前 (2025-12-31 23:59)", "other year shows the year")
+        check(ProxyIpResultText.writeTime(now + 60_000L, now, utc) == "上次写入 20:01", "a time in the future shows the clock time alone")
+        check(ProxyIpResultText.writeTime(0L, now, utc) == "" && ProxyIpResultText.withTime("应用完成，IP 无变化", 0L, now, utc) == "应用完成，IP 无变化", "no time keeps the result alone")
+        check(ProxyIpResultText.withTime("应用完成，1 个国家有变化；IP 数量不足 1 个", at(2026, 1, 1, 0, 0), now, utc).endsWith("；IP 数量不足 1 个 · 上次写入 335 天前 (01-01 00:00)"), "time follows the notes")
         val many = (1..25).associate { "K$it" to listOf("1.1.1.$it") }
         val text = ProxyIpResultText.written(many)
         check(text.lines().size == 22 && text.endsWith("…等 25 项"), "long lists are cut at 20 lines")

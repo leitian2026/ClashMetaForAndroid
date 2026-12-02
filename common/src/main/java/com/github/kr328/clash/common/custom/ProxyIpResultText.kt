@@ -23,15 +23,37 @@ object ProxyIpResultText {
     }
 
     /**
-     * Home card line: the result followed by the time of the last real write, no brackets and no "前"
-     * (same year "MM-dd HH:mm", otherwise "yyyy-MM-dd HH:mm"). Without a time ([appliedAt] <= 0) the result alone.
+     * "上次写入 1 小时 18 分前 (22:40)": how long ago the last real write was, plus its clock time (same day "HH:mm",
+     * same year "MM-dd HH:mm", otherwise "yyyy-MM-dd HH:mm"). Empty when there is no time. Over 24 h the age is whole days;
+     * a time in the future (clock moved back) shows the clock time alone. Pure arithmetic, no timers: callers format it when they draw.
      */
+    fun writeTime(appliedAt: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
+        if (appliedAt <= 0L) return ""
+        val applied = Calendar.getInstance(zone).apply { timeInMillis = appliedAt }
+        val current = Calendar.getInstance(zone).apply { timeInMillis = now }
+        val sameYear = applied.get(Calendar.YEAR) == current.get(Calendar.YEAR)
+        val sameDay = sameYear && applied.get(Calendar.DAY_OF_YEAR) == current.get(Calendar.DAY_OF_YEAR)
+        val pattern = if (sameDay) "HH:mm" else if (sameYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm"
+        val clock = SimpleDateFormat(pattern, Locale.ROOT).apply { timeZone = zone }.format(java.util.Date(appliedAt))
+        val ago = ageText(now - appliedAt)
+        return if (ago.isEmpty()) "上次写入 $clock" else "上次写入 $ago ($clock)"
+    }
+
+    private fun ageText(millis: Long): String {
+        if (millis < 0L) return ""
+        val minutes = millis / 60_000L
+        return when {
+            minutes < 1L -> "刚刚"
+            minutes < 60L -> "$minutes 分钟前"
+            minutes < 24L * 60L -> (minutes / 60L).toString() + " 小时" + (if (minutes % 60L > 0L) " " + minutes % 60L + " 分" else "") + "前"
+            else -> (minutes / (24L * 60L)).toString() + " 天前"
+        }
+    }
+
+    /** Home card line: the result, then [writeTime] after " · ". Without a time ([appliedAt] <= 0) the result alone. */
     fun withTime(result: String, appliedAt: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
-        if (appliedAt <= 0L) return result
-        val sameYear = Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.YEAR) ==
-            Calendar.getInstance(zone).apply { timeInMillis = appliedAt }.get(Calendar.YEAR)
-        val format = SimpleDateFormat(if (sameYear) "MM-dd HH:mm" else "yyyy-MM-dd HH:mm", Locale.ROOT).apply { timeZone = zone }
-        return result + " " + format.format(java.util.Date(appliedAt))
+        val time = writeTime(appliedAt, now, zone)
+        return if (time.isEmpty()) result else "$result · $time"
     }
 
     /** Second line of a node row: what its chosen countries currently have written ("JP：a、b；US：c"); empty when nothing. */

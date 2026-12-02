@@ -62,4 +62,6 @@ data class IssuesInputKey(
     val ruleStamp: String,
     val switchStamp: String,
     val guardStamp: String,
+    /** Drawn text of the country-IP line; its "how long ago" part changes with time, not with any file. */
+    val proxyIpStatus: String? = null,
 )

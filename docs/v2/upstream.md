@@ -54,7 +54,7 @@
 
 |`service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceApplier.kt`|#180|低|仅在 ProxyIpSourceCommit.applyCustom 成功返回后刷新 lastAppliedAt；计划无变化、应用失败或跳过时保留旧时间。|
 |`service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceRecordPolicy.kt`|#180|低|applied=true 时即使结果文字相同也允许写入时间；其他结果记录不改 lastAppliedAt。|
-|`design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpSourceDesign.kt`|#180|低|状态区显示已保存的应用完成时间；同年不显示年份，跨年显示年份。|
+|`design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpSourceDesign.kt`|#180|低|状态区第二行显示 ProxyIpResultText.writeTime（上次写入的相对时间加时刻），不再自带时间格式化；恢复时删掉自写格式化、改回调用它。|
 |`app/src/main/java/com/github/kr328/clash/custom/ProxyIpSourceActivity.kt`|#180|低|手动应用完成后重新读取规则，刷新结果、时间和已写入 IP。|
 
 ## 细节
