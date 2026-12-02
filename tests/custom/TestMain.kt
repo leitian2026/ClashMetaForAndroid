@@ -34,6 +34,7 @@ fun main() {
     ProxyIpResolveCacheTests.run()
     ProxyIpScanCacheTests.run()
     ProxyIpSelectionGateTests.run()
+    ProxyIpPreResolveTests.run()
     ProxyIpSourcePlannerTests.run()
     custom.proxyIpSourceAutoTargetTests()
     ProxyHostsKeyScannerTests.run()

@@ -17,19 +17,30 @@ object ProxyIpSelectionGate {
     fun groupMatches(followGroup: String, selectedGroup: String): Boolean =
         followGroup.isEmpty() || followGroup == selectedGroup
 
-    /** The few fields of an automatic hosts rule that decide whether a selection event can matter. */
-    data class FollowEntry(val hostsDomain: String, val followGroup: String, val pendingRerun: String)
+    /** The few fields of an automatic hosts rule that decide whether a selection event can matter ([targetUuid] names its rule file). */
+    data class FollowEntry(val hostsDomain: String, val followGroup: String, val pendingRerun: String, val targetUuid: String = "")
+
+    /** False when this one rule would ignore or keep for the event, so its rule file need not be read. */
+    fun entryMayAct(entry: FollowEntry, selectedGroup: String, selectedName: String): Boolean =
+        selectedName.isNotBlank() && groupMatches(entry.followGroup, selectedGroup) &&
+            !(selectedName == entry.hostsDomain && entry.pendingRerun.isEmpty())
+
+    /**
+     * Followed groups the user never chose a node in: after a core load the core uses the config's default node there,
+     * which no selection event or stored selection reports, so the core is asked once. A rule without a followGroup
+     * has no group to ask about.
+     */
+    fun groupsToQuery(entries: List<FollowEntry>, restoredGroups: Set<String>): Set<String> =
+        entries.mapNotNullTo(LinkedHashSet<String>()) { entry ->
+            entry.followGroup.takeIf { it.isNotEmpty() && it !in restoredGroups }
+        }
 
     /**
      * Cheap pre-check without reading the target config: false when every rule would ignore or keep for this event,
      * so the caller can skip starting a thread and reading files. True never means a rule will really follow.
      */
-    fun anyMayAct(entries: List<FollowEntry>, selectedGroup: String, selectedName: String): Boolean {
-        if (selectedName.isBlank()) return false
-        return entries.any {
-            groupMatches(it.followGroup, selectedGroup) && !(selectedName == it.hostsDomain && it.pendingRerun.isEmpty())
-        }
-    }
+    fun anyMayAct(entries: List<FollowEntry>, selectedGroup: String, selectedName: String): Boolean =
+        entries.any { entryMayAct(it, selectedGroup, selectedName) }
 
     /** [isTargetNode] is only asked when the cheap checks cannot decide, because it needs the target config. */
     fun decide(

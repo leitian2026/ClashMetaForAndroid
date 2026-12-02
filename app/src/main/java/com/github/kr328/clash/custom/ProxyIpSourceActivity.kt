@@ -13,7 +13,6 @@ import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
-import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.custom.ProxyIpSourceDesign
@@ -88,7 +87,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val targets = all.filter { it.imported && !it.pending && it.type == Profile.Type.File }
         val page = ProxyIpSourceDesign(this, sources, targets)
         setContentDesign(page)
-        page.showEnabled(ProxyIpSourceEnabledStore.isEnabled(this))
+        page.showEnabled(ProxyIpSourceRemote.getEnabled(this) ?: true) // CUSTOM #180: the switch is owned by :background
 
         val recentRule = withContext(Dispatchers.IO) {
             ProxyIpSourceStore.mostRecentlySaved(this@ProxyIpSourceActivity)
@@ -125,8 +124,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                 page.requests.onReceive { request ->
                     when (request) {
                         is ProxyIpSourceDesign.Request.SetEnabled -> {
-                            ProxyIpSourceEnabledStore.setEnabled(this@ProxyIpSourceActivity, request.enabled)
-                            page.showEnabled(request.enabled)
+                            // The :background process stores it; show what it confirmed, or undo the tap when it did not answer.
+                            page.showEnabled(
+                                ProxyIpSourceRemote.setEnabled(this@ProxyIpSourceActivity, request.enabled) ?: !request.enabled,
+                            )
                         }
                         is ProxyIpSourceDesign.Request.SelectSource -> {
                             selectedSource = request.profile

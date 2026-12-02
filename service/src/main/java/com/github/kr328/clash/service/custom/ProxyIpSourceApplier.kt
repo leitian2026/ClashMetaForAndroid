@@ -47,23 +47,39 @@ object ProxyIpSourceApplier {
         }
     }
 
-    fun previewBlocking(context: Context, targetUuid: UUID): String = synchronized(applyLock) {
-        runCatching { previewSummary(context.applicationContext, targetUuid) }
-            .getOrElse { "预览失败：" + (it.message ?: it.javaClass.simpleName) }
+    fun previewBlocking(context: Context, targetUuid: UUID): String {
+        val app = context.applicationContext
+        val pre = manualPreResolve(app, targetUuid) // before the lock: a slow resolve must not block other runs
+        return synchronized(applyLock) {
+            runCatching { previewSummary(app, targetUuid, pre) }
+                .getOrElse { "预览失败：" + (it.message ?: it.javaClass.simpleName) }
+        }
     }
 
-    fun runNowBlocking(context: Context, targetUuid: UUID): String = synchronized(applyLock) {
+    fun runNowBlocking(context: Context, targetUuid: UUID): String {
         val app = context.applicationContext
-        val rule = ProxyIpSourceStore.read(app, targetUuid)
-        if (rule == null) "尚未保存规则" else {
-            ProxyIpSourceCaches.resolve.clear(rule.sourceUuid) // CUSTOM #180: manual apply is a cache-invalidating event
-            try {
-                runBlocking { applyRule(app, rule, true) }
-            } catch (e: Exception) {
-                record(app, rule, "执行失败：" + (e.message ?: e.javaClass.simpleName))
+        val pre = manualPreResolve(app, targetUuid)
+        return synchronized(applyLock) {
+            val rule = ProxyIpSourceStore.read(app, targetUuid)
+            if (rule == null) "尚未保存规则" else {
+                try {
+                    runBlocking { applyRule(app, rule, true, pre = pre) }
+                } catch (e: Exception) {
+                    record(app, rule, "执行失败：" + (e.message ?: e.javaClass.simpleName))
+                }
+                ProxyIpSourceStore.read(app, targetUuid)?.lastResult.orEmpty()
             }
-            ProxyIpSourceStore.read(app, targetUuid)?.lastResult.orEmpty()
         }
+    }
+
+    /**
+     * CUSTOM #180: a manual preview / apply is a cache-invalidating event (policy B): the cache of the source is
+     * cleared, then its domains are resolved here, outside [applyLock]; the locked step takes the result over.
+     */
+    private fun manualPreResolve(context: Context, targetUuid: UUID): ProxyIpPreResolved {
+        val rule = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull() ?: return ProxyIpPreResolved.NONE
+        ProxyIpSourceCaches.resolve.clear(rule.sourceUuid)
+        return ProxyIpPreResolver.forRule(context, rule)
     }
 
     fun restoreBlocking(context: Context, targetUuid: UUID): String = synchronized(applyLock) {
@@ -84,10 +100,9 @@ object ProxyIpSourceApplier {
      * Summary only: which target gets which values. It plans exactly like "apply now" (manual, rotating), so what the
      * dialog shows is what the button will write. The full config is never shown or sent anywhere.
      */
-    private fun previewSummary(context: Context, targetUuid: UUID): String {
+    private fun previewSummary(context: Context, targetUuid: UUID, pre: ProxyIpPreResolved): String {
         val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return "尚未保存规则"
-        ProxyIpSourceCaches.resolve.clear(rule.sourceUuid) // CUSTOM #180: manual preview is a cache-invalidating event
-        val built = when (val result = buildPlan(context, rule, manual = true)) {
+        val built = when (val result = buildPlan(context, rule, manual = true, pre = pre)) {
             is Built.Failed -> return result.message
             is Built.Ok -> result
         }
@@ -169,10 +184,17 @@ object ProxyIpSourceApplier {
         if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         if (!ProxyIpSourceStore.hasAnyRule(context)) return // file names only; most subscriptions have no rule
         thread(name = "custom-proxy-ip-source") {
+            val app = context.applicationContext
+            ProxyIpSourceCaches.resolve.clear(sourceUuid.toString()) // CUSTOM #180: subscription update invalidates resolved IPs
+            // Resolved before the lock is taken; best effort, nothing here may fail the subscription update.
+            var pre = ProxyIpPreResolved.NONE
+            runCatching {
+                ProxyIpSourceStore.list(app).filter { it.sourceUuid == sourceUuid.toString() }
+                    .forEach { pre += ProxyIpPreResolver.forRule(app, it) }
+            }
             synchronized(applyLock) {
                 try {
-                    ProxyIpSourceCaches.resolve.clear(sourceUuid.toString()) // CUSTOM #180: subscription update invalidates resolved IPs
-                    runBlocking { applyRules(context.applicationContext, sourceUuid, false, updatedSourceText) }
+                    runBlocking { applyRules(app, sourceUuid, false, updatedSourceText, pre) }
                 } catch (_: Exception) {
                     // This optional operation must never turn a successful subscription update into a failure.
                 }
@@ -196,7 +218,7 @@ object ProxyIpSourceApplier {
     }
 
     private suspend fun applyRules(
-        context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String,
+        context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String, pre: ProxyIpPreResolved,
     ) {
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
@@ -211,7 +233,7 @@ object ProxyIpSourceApplier {
         val indexed = ProxyIpSourceCaches.scans.getForText(sourceFile, updatedSourceText, ::readText)
         rules.forEach { rule ->
             if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-            applyRule(context, rule, manual, indexed)
+            applyRule(context, rule, manual, indexed, pre = pre)
         }
     }
 
@@ -222,6 +244,7 @@ object ProxyIpSourceApplier {
         manual: Boolean,
         sharedIndexed: ProxyIpScanCache.Indexed? = null,
         retry: Boolean = false,
+        pre: ProxyIpPreResolved = ProxyIpPreResolved.NONE,
     ): Built {
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         if (!readableConfig(sourceFile)) return Built.Failed("来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
@@ -244,7 +267,7 @@ object ProxyIpSourceApplier {
         } else rule
         val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
         val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
-        val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp)
+        val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp, pre, rule.targetUuid)
         val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry)
         return Built.Ok(plan, targetText, sourceFile, targetFile, targetUuid)
     }
@@ -255,8 +278,9 @@ object ProxyIpSourceApplier {
         manual: Boolean,
         sharedIndexed: ProxyIpScanCache.Indexed? = null,
         retry: Boolean = false,
+        pre: ProxyIpPreResolved = ProxyIpPreResolved.NONE, // CUSTOM #180: resolved before the lock was taken
     ) {
-        val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry)) {
+        val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry, pre)) {
             is Built.Failed -> {
                 record(context, rule, result.message)
                 return
@@ -311,9 +335,11 @@ object ProxyIpSourceApplier {
         selectedCountries: Set<String>,
         matches: List<ProxyCountryMatcher.Match>? = null, // CUSTOM #180: precomputed per node (cached with the scan)
         stamp: ProxyIpResolveCache.Stamp? = null,
+        pre: ProxyIpPreResolved = ProxyIpPreResolved.NONE,
+        targetUuid: String = "",
     ): CandidateData {
         val entries = ArrayList<SourceEntry>()
-        val domains = LinkedHashSet<String>()
+        val domains = ProxyIpSourceDomains.of(scan, selectedCountries, matches) // same domains the pre-resolve step asked for
         val nodeCountries = LinkedHashMap<String, String>()
         val sourcePorts = LinkedHashMap<String, LinkedHashSet<String>>()
         var unknown = 0
@@ -335,11 +361,11 @@ object ProxyIpSourceApplier {
             if (server.contains(':') && !isDomain(server)) ipv6Count++
             val domain = server.takeIf(::isDomain)
             entries += SourceEntry(node, code, domain)
-            if (domain != null) domains += domain.lowercase().trimEnd('.')
         }
 
-        // CUSTOM #180: cached domains are reused (policy B); only the rest is asked from the core.
-        val resolution = ProxyIpDomainResolver.resolve(domains, stamp)
+        // CUSTOM #180: a resolution made before the lock is used when it is for exactly these inputs; otherwise cached
+        // domains are reused (policy B) and only the rest is asked from the core.
+        val resolution = pre.take(targetUuid, stamp, domains) ?: ProxyIpDomainResolver.resolve(domains, stamp)
         val resolved = resolution.resolved
         val incompleteCountries = LinkedHashSet<String>()
         entries.filter { it.domain != null && it.domain.lowercase().trimEnd('.') in resolution.unresolved }
@@ -384,15 +410,7 @@ object ProxyIpSourceApplier {
         null
     }
 
-    private fun isDomain(value: String): Boolean {
-        if (value.length !in 3..253 || value.contains(':') || value.contains('/') || value.contains(' ')) return false
-        val labels = value.trimEnd('.').split('.')
-        if (labels.size < 2 || labels.last().all(Char::isDigit)) return false
-        return labels.all { label ->
-            label.isNotEmpty() && label.length <= 63 && label.first() != '-' && label.last() != '-' &&
-                label.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' }
-        }
-    }
+    private fun isDomain(value: String): Boolean = ProxyIpSourceDomains.isDomain(value) // CUSTOM #180: moved so the pre-resolve step shares it
 
     internal fun isPublicIpv4(value: String): Boolean { // CUSTOM #180: also used by ProxyIpDomainResolver
         val parts = value.split('.')

@@ -2,6 +2,7 @@ package com.github.kr328.clash.service.custom
 
 import android.content.Context
 import android.os.Bundle
+import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import java.util.UUID
 
@@ -20,12 +21,15 @@ object ProxyIpSourceBridge {
     const val KEY_RESTORE = "restore"
     const val KEY_OK = "ok"
     const val KEY_TEXT = "text"
+    const val KEY_ENABLED = "enabled"
 
     const val OP_SAVE = "save"
     const val OP_PREVIEW = "preview"
     const val OP_RUN = "run"
     const val OP_RESTORE = "restore"
     const val OP_DELETE = "delete"
+    const val OP_GET_ENABLED = "getEnabled"
+    const val OP_SET_ENABLED = "setEnabled"
 
     fun answer(context: Context, extras: Bundle?): Bundle {
         val result = Bundle()
@@ -46,6 +50,12 @@ object ProxyIpSourceBridge {
                         context, target, args.getBoolean(KEY_RESTORE, false),
                     ),
                 )
+                // The master switch lives only in this process: the page and the backup read and write it through here.
+                OP_GET_ENABLED -> result.putEnabled(ProxyIpSourceEnabledStore.isEnabled(context))
+                OP_SET_ENABLED -> {
+                    ProxyIpSourceEnabledStore.setEnabled(context, args.getBoolean(KEY_ENABLED, true))
+                    result.putEnabled(ProxyIpSourceEnabledStore.isEnabled(context))
+                }
                 else -> result.putBoolean(KEY_OK, false)
             }
         } catch (e: Exception) {
@@ -53,6 +63,11 @@ object ProxyIpSourceBridge {
             result.putString(KEY_TEXT, e.message ?: e.javaClass.simpleName)
         }
         return result
+    }
+
+    private fun Bundle.putEnabled(enabled: Boolean) {
+        putBoolean(KEY_OK, true)
+        putBoolean(KEY_ENABLED, enabled)
     }
 
     private fun Bundle.putText(target: UUID?, block: (UUID) -> String) {

@@ -3,6 +3,7 @@ package com.github.kr328.clash.custom
 import android.content.Context
 import android.content.pm.PackageManager
 import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore // CUSTOM: #180
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore // CUSTOM: #180
 import com.github.kr328.clash.design.store.UiStore.Companion.mainActivityAlias
 import com.github.kr328.clash.service.PreferenceProvider
@@ -37,7 +38,7 @@ internal object BackupExtrasRestore {
         return settings
     }
 
-    private fun restorePreferences(context: Context, manifest: JSONObject, failed: MutableList<String>): Boolean {
+    private suspend fun restorePreferences(context: Context, manifest: JSONObject, failed: MutableList<String>): Boolean {
         var restored = false
         // BACKUP-IMPORT prefs:service
         manifest.optJSONObject("servicePrefs")?.let { json ->
@@ -56,8 +57,13 @@ internal object BackupExtrasRestore {
                 val name = names.next()
                 // BACKUP-IMPORT prefs: (dynamic group name)
                 try {
-                    restorePrefs(context.getSharedPreferences(name, Context.MODE_PRIVATE), groups.getJSONObject(name))
-                    restored = true
+                    if (name == ProxyIpSourceEnabledStore.PREFS) {
+                        // CUSTOM #180: the switch is stored by :background; writing it here would leave that process on the old value.
+                        restored = restoreIpSourceSwitch(context, groups.getJSONObject(name), failed) || restored
+                    } else {
+                        restorePrefs(context.getSharedPreferences(name, Context.MODE_PRIVATE), groups.getJSONObject(name))
+                        restored = true
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -66,6 +72,14 @@ internal object BackupExtrasRestore {
             }
         }
         return restored
+    }
+
+    /** True when the switch was restored; a backup without the key restores nothing and is not a failure. */
+    private suspend fun restoreIpSourceSwitch(context: Context, json: JSONObject, failed: MutableList<String>): Boolean {
+        val item = json.optJSONObject(ProxyIpSourceEnabledStore.KEY_ENABLED) ?: return false
+        if (ProxyIpSourceRemote.setEnabled(context, item.getBoolean("v")) != null) return true
+        failed.add("偏好设置 " + ProxyIpSourceEnabledStore.PREFS)
+        return false
     }
 
     private fun restoreLauncherIcon(context: Context, manifest: JSONObject, failed: MutableList<String>) {

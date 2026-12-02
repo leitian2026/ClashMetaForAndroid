@@ -31,6 +31,19 @@ object ProxyIpSelectionGateTests { // #180
         check(!ProxyIpSelectionGate.anyMayAct(listOf(FollowEntry("A", "G1", "")), "G2", "B"), "another group than the followed one: nothing may act")
         check(ProxyIpSelectionGate.anyMayAct(listOf(FollowEntry("A", "G1", ""), FollowEntry("C", "", "")), "G2", "B"), "one matching rule is enough")
 
+        val one = FollowEntry("A", "G1", "", "t1")
+        check(FollowEntry("A", "", "").targetUuid == "", "the target id of an entry is optional")
+        check(ProxyIpSelectionGate.entryMayAct(one, "G1", "B"), "entry: another node of the followed group may act")
+        check(!ProxyIpSelectionGate.entryMayAct(one, "G2", "B"), "entry: another group does not act")
+        check(!ProxyIpSelectionGate.entryMayAct(one, "G1", "A"), "entry: the stored node with nothing pending does not act")
+        check(ProxyIpSelectionGate.entryMayAct(one.copy(pendingRerun = "core"), "G1", "A"), "entry: the stored node with a marker acts")
+        check(!ProxyIpSelectionGate.entryMayAct(one, "G1", "  "), "entry: blank name does not act")
+
+        val mixed = listOf(one, FollowEntry("A", "", "", "t2"), FollowEntry("A", "G3", "", "t3"), FollowEntry("B", "G1", "", "t4"))
+        check(ProxyIpSelectionGate.groupsToQuery(mixed, setOf("G3")) == setOf("G1"), "only followed groups without a stored selection are asked, once each")
+        check(ProxyIpSelectionGate.groupsToQuery(mixed, emptySet()) == setOf("G1", "G3"), "a rule without followGroup has no group to ask about")
+        check(ProxyIpSelectionGate.groupsToQuery(emptyList(), emptySet()).isEmpty(), "no automatic rule: no group is asked")
+
         val tickets = ProxyIpSelectionTickets()
         val a = tickets.next("G1")
         check(tickets.isLatest(a, "G1", "") && tickets.isLatest(a, "G1", "G1"), "a lone event is the latest")

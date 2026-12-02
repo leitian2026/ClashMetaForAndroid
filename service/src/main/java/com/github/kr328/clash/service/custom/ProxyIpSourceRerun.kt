@@ -4,6 +4,8 @@ import android.content.Context
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
+import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.runBlocking
@@ -11,21 +13,25 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
-/** #180: event-triggered reruns of rules marked by [ProxyIpRerunMark]. Cheap checks run on the caller's thread. */
+/**
+ * #180: event-triggered reruns of rules marked by [ProxyIpRerunMark]. Cheap checks run on the caller's thread; the
+ * core is asked to resolve domains before the apply lock is taken (see [ProxyIpPreResolver]).
+ */
 object ProxyIpSourceRerun {
     fun onTargetReleasedAsync(context: Context, targetUuid: UUID) {
         if (ProxyIpSourceApplier.applyingTargetUuid == targetUuid) return
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         val app = context.applicationContext
-        val marked = runCatching { ProxyIpSourceStore.read(app, targetUuid)?.pendingRerun }.getOrNull()
-        if (marked != ProxyIpRerunMark.TARGET) return
+        val marked = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
+            ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET } ?: return
         thread(name = "custom-proxy-ip-target-released") {
+            val pre = ProxyIpPreResolver.forRule(app, marked)
             synchronized(ProxyIpSourceApplier.applyLock) {
                 runCatching {
                     runBlocking {
                         ProxyIpSourceStore.read(app, targetUuid)
                             ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET }
-                            ?.let { runOnce(app, it) }
+                            ?.let { runOnce(app, it, pre) }
                     }
                 }
             }
@@ -51,8 +57,10 @@ object ProxyIpSourceRerun {
         selectionInFlight.incrementAndGet()
         thread(name = "custom-proxy-ip-selection") {
             try {
+                val pre = runCatching { preResolveFollow(app, groupName, selectedName, ticket) }
+                    .getOrDefault(ProxyIpPreResolved.NONE)
                 synchronized(ProxyIpSourceApplier.applyLock) {
-                    runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket) } }
+                    runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket, pre) } }
                 }
             } finally {
                 selectionInFlight.decrementAndGet()
@@ -63,39 +71,73 @@ object ProxyIpSourceRerun {
     /**
      * Selections restored by the core loading a profile (or written while the service was stopped, e.g. by the carrier
      * switch) never pass through [onProxySelectionChanged]; hand them to the automatic targets once after the load.
-     * No tickets: this is a one-shot batch, and the rules are re-read after the lock is taken.
+     * A followed group without any stored selection keeps the config's default node, which no event reports either:
+     * the core is asked for its current node once per such group (never polled). No tickets: this is a one-shot batch,
+     * and the rules are re-read after the lock is taken.
      */
     fun onSelectionsRestoredAsync(context: Context, profileUuid: UUID) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         val app = context.applicationContext
-        if (ProxyIpFollowIndex.entries(app).isEmpty()) return
+        val entries = ProxyIpFollowIndex.entries(app)
+        if (entries.isEmpty()) return
         thread(name = "custom-proxy-ip-selection-restored") {
-            synchronized(ProxyIpSourceApplier.applyLock) {
-                runCatching {
-                    runBlocking {
-                        SelectionDao().querySelections(profileUuid).forEach {
-                            followSelection(app, it.proxy, it.selected, null)
-                        }
-                    }
+            runCatching {
+                val restored = runBlocking { SelectionDao().querySelections(profileUuid) }.map { it.proxy to it.selected }
+                val defaults = ProxyIpSelectionGate.groupsToQuery(entries, restored.map { it.first }.toSet())
+                    .mapNotNull { group -> currentNode(group)?.let { group to it } }
+                val all = restored + defaults
+                var pre = ProxyIpPreResolved.NONE
+                all.forEach { (group, node) -> pre += preResolveFollow(app, group, node, null) }
+                synchronized(ProxyIpSourceApplier.applyLock) {
+                    runBlocking { all.forEach { (group, node) -> followSelection(app, group, node, null, pre) } }
                 }
             }
         }
     }
 
-    private suspend fun followSelection(app: Context, groupName: String, selectedName: String, ticket: Long?) {
-        val coreLoaded = CoreLoadedState.isLoaded
-        ProxyIpSourceStore.list(app).filter {
-            it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget
-        }.forEach { rule ->
-            if (!ProxyIpSelectionGate.groupMatches(rule.followGroup, groupName)) return@forEach
-            if (ticket != null && !selectionTickets.isLatest(ticket, groupName, rule.followGroup)) return@forEach
-            val action = ProxyIpSelectionGate.decide(rule.hostsDomain, rule.pendingRerun, selectedName) {
-                targetHasNode(app, rule, selectedName)
+    /** The node the core currently uses in [group]; null for an unknown group or an empty answer. */
+    private fun currentNode(group: String): String? =
+        runCatching { Clash.queryGroup(group, ProxySort.Default).now }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** True when [rule] should switch to [selectedName] for this event (the same checks the locked step makes). */
+    private fun shouldFollow(app: Context, rule: ProxyIpSourceRule, groupName: String, selectedName: String, ticket: Long?): Boolean {
+        if (rule.mode != ProxyIpSourceRule.Mode.Hosts || !rule.hostsAutoTarget) return false
+        if (!ProxyIpSelectionGate.groupMatches(rule.followGroup, groupName)) return false
+        if (ticket != null && !selectionTickets.isLatest(ticket, groupName, rule.followGroup)) return false
+        val action = ProxyIpSelectionGate.decide(rule.hostsDomain, rule.pendingRerun, selectedName) {
+            targetHasNode(app, rule, selectedName)
+        }
+        return action == ProxyIpSelectionGate.Action.FOLLOW
+    }
+
+    /** The rule files of the rules this event may change; the in-memory index leaves the others unread. */
+    private fun candidateRules(app: Context, groupName: String, selectedName: String): List<ProxyIpSourceRule> =
+        ProxyIpFollowIndex.entries(app)
+            .filter { ProxyIpSelectionGate.entryMayAct(it, groupName, selectedName) }
+            .mapNotNull { entry -> runCatching { UUID.fromString(entry.targetUuid) }.getOrNull() }
+            .mapNotNull { targetUuid -> runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull() }
+
+    /** Resolves, before the apply lock is taken, the source domains of the node this event is about to switch to. */
+    private fun preResolveFollow(app: Context, groupName: String, selectedName: String, ticket: Long?): ProxyIpPreResolved {
+        if (!CoreLoadedState.isLoaded) return ProxyIpPreResolved.NONE
+        var pre = ProxyIpPreResolved.NONE
+        candidateRules(app, groupName, selectedName).forEach { rule ->
+            if (shouldFollow(app, rule, groupName, selectedName, ticket)) {
+                pre += ProxyIpPreResolver.forRule(app, rule.copy(hostsDomain = selectedName))
             }
-            if (action != ProxyIpSelectionGate.Action.FOLLOW) return@forEach
+        }
+        return pre
+    }
+
+    private suspend fun followSelection(
+        app: Context, groupName: String, selectedName: String, ticket: Long?, pre: ProxyIpPreResolved,
+    ) {
+        val coreLoaded = CoreLoadedState.isLoaded
+        candidateRules(app, groupName, selectedName).forEach { rule ->
+            if (!shouldFollow(app, rule, groupName, selectedName, ticket)) return@forEach
             val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (coreLoaded) "" else ProxyIpRerunMark.CORE)
             if (ProxyIpSourceStore.write(app, updated) && coreLoaded) {
-                ProxyIpSourceApplier.applyRule(app, updated, false, retry = true)
+                ProxyIpSourceApplier.applyRule(app, updated, false, retry = true, pre = pre)
             }
         }
     }
@@ -112,15 +154,17 @@ object ProxyIpSourceRerun {
     fun onCoreLoadedAsync(context: Context) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         val app = context.applicationContext
-        val marked = runCatching { ProxyIpSourceStore.list(app).any { it.pendingRerun == ProxyIpRerunMark.CORE } }
-            .getOrDefault(false)
-        if (!marked) return
+        val marked = runCatching { ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE } }
+            .getOrDefault(emptyList())
+        if (marked.isEmpty()) return
         thread(name = "custom-proxy-ip-core-loaded") {
+            var pre = ProxyIpPreResolved.NONE
+            marked.forEach { pre += ProxyIpPreResolver.forRule(app, it) }
             synchronized(ProxyIpSourceApplier.applyLock) {
                 runCatching {
                     runBlocking {
                         ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE }.forEach { rule ->
-                            runOnce(app, rule)
+                            runOnce(app, rule, pre)
                         }
                     }
                 }
@@ -129,9 +173,9 @@ object ProxyIpSourceRerun {
     }
 
     /** Clears the marker before running, so every failure path afterwards writes back an unmarked rule. */
-    private suspend fun runOnce(context: Context, rule: ProxyIpSourceRule) {
+    private suspend fun runOnce(context: Context, rule: ProxyIpSourceRule, pre: ProxyIpPreResolved) {
         val cleared = rule.copy(pendingRerun = "")
         if (!ProxyIpSourceStore.write(context, cleared)) return
-        ProxyIpSourceApplier.applyRule(context, cleared, false, retry = true)
+        ProxyIpSourceApplier.applyRule(context, cleared, false, retry = true, pre = pre)
     }
 }

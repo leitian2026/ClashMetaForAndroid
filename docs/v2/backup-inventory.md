@@ -8,7 +8,7 @@
 | prefs:custom_saved_ip_ui | SharedPreferences custom_saved_ip_ui | 备份 |
 | prefs:custom_editor | SharedPreferences custom_editor | 备份 |
 | prefs:custom_errors | SharedPreferences custom_errors | 备份 |
-| prefs:custom_ip_source | SharedPreferences custom_ip_source（国家 IP 应用总开关） | 备份 |
+| prefs:custom_ip_source | SharedPreferences custom_ip_source（国家 IP 应用总开关；只由 :background 读写，导出/恢复经 StatusProvider 桥，不在 App 进程直接读写） | 备份 |
 | prefs:app | SharedPreferences app | 备份 |
 | prefs:tips | SharedPreferences tips | 备份 |
 | room:imported | profiles Room Imported metadata; profile configs handled by legacy backup | 备份 |

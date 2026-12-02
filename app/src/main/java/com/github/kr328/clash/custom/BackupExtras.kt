@@ -1,6 +1,7 @@
 package com.github.kr328.clash.custom
 
 import android.content.Context
+import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore // CUSTOM #180
 import com.github.kr328.clash.service.PreferenceProvider
 import com.github.kr328.clash.service.custom.SelectionBackup
 import com.github.kr328.clash.service.util.processingDir
@@ -43,7 +44,12 @@ internal object BackupExtras {
         val extraPrefs = JSONObject()
         PREF_NAMES.forEach { name ->
             // BACKUP-EXPORT prefs: (dynamic group name)
-            extraPrefs.put(name, prefsToJson(context.getSharedPreferences(name, Context.MODE_PRIVATE).all))
+            val local: Map<String, *> = context.getSharedPreferences(name, Context.MODE_PRIVATE).all
+            // CUSTOM #180: the ip-source switch lives in :background; this process' cached copy may be stale.
+            val values: Map<String, *> = if (name == ProxyIpSourceEnabledStore.PREFS) {
+                ProxyIpSourceRemote.getEnabled(context)?.let { mapOf(ProxyIpSourceEnabledStore.KEY_ENABLED to it) } ?: local
+            } else local
+            extraPrefs.put(name, prefsToJson(values))
         }
         manifest.put("extraPrefs", extraPrefs)
 

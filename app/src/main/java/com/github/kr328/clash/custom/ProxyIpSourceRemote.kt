@@ -48,6 +48,23 @@ object ProxyIpSourceRemote {
             })?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true
         }
 
+    /** The master switch as the :background process holds it; null when that process cannot be reached. */
+    suspend fun getEnabled(context: Context): Boolean? = withContext(Dispatchers.IO) {
+        enabledOf(call(context, request(ProxyIpSourceBridge.OP_GET_ENABLED)))
+    }
+
+    /** Writes the switch in the :background process; returns the value stored there, or null when unreachable. */
+    suspend fun setEnabled(context: Context, enabled: Boolean): Boolean? = withContext(Dispatchers.IO) {
+        enabledOf(call(context, request(ProxyIpSourceBridge.OP_SET_ENABLED) {
+            putBoolean(ProxyIpSourceBridge.KEY_ENABLED, enabled)
+        }))
+    }
+
+    private fun enabledOf(result: Bundle?): Boolean? =
+        if (result?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true) {
+            result.getBoolean(ProxyIpSourceBridge.KEY_ENABLED, true)
+        } else null
+
     private suspend fun text(context: Context, op: String, targetUuid: String): String =
         withContext(Dispatchers.IO) {
             val result = call(context, request(op, targetUuid))
