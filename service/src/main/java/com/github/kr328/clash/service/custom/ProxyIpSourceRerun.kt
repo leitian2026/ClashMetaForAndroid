@@ -4,9 +4,11 @@ import android.content.Context
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
+import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /** #180: event-triggered reruns of rules marked by [ProxyIpRerunMark]. Cheap checks run on the caller's thread. */
@@ -31,6 +33,7 @@ object ProxyIpSourceRerun {
     }
 
     private val selectionTickets = ProxyIpSelectionTickets()
+    private val selectionInFlight = AtomicInteger()
 
     /**
      * Selection-event entry: follows the chosen node for automatic hosts rules and reruns. Everything runs on one
@@ -39,23 +42,53 @@ object ProxyIpSourceRerun {
      * [groupName] is the proxy group the node was chosen in; a rule with a followGroup ignores other groups.
      */
     fun onProxySelectionChanged(context: Context, groupName: String, selectedName: String) {
-        if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
         val app = context.applicationContext
+        // The ticket is taken even when the pre-check below ends the event, so it still supersedes older queued events.
         val ticket = selectionTickets.next(groupName)
+        // With another selection thread queued or running, the stored node may be about to change: no shortcut then.
+        if (selectionInFlight.get() == 0 && !ProxyIpFollowIndex.mayAct(app, groupName, selectedName)) return
+        selectionInFlight.incrementAndGet()
         thread(name = "custom-proxy-ip-selection") {
-            synchronized(ProxyIpSourceApplier.applyLock) {
-                runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket) } }
+            try {
+                synchronized(ProxyIpSourceApplier.applyLock) {
+                    runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket) } }
+                }
+            } finally {
+                selectionInFlight.decrementAndGet()
             }
         }
     }
 
-    private suspend fun followSelection(app: Context, groupName: String, selectedName: String, ticket: Long) {
+    /**
+     * Selections restored by the core loading a profile (or written while the service was stopped, e.g. by the carrier
+     * switch) never pass through [onProxySelectionChanged]; hand them to the automatic targets once after the load.
+     * No tickets: this is a one-shot batch, and the rules are re-read after the lock is taken.
+     */
+    fun onSelectionsRestoredAsync(context: Context, profileUuid: UUID) {
+        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+        val app = context.applicationContext
+        if (ProxyIpFollowIndex.entries(app).isEmpty()) return
+        thread(name = "custom-proxy-ip-selection-restored") {
+            synchronized(ProxyIpSourceApplier.applyLock) {
+                runCatching {
+                    runBlocking {
+                        SelectionDao().querySelections(profileUuid).forEach {
+                            followSelection(app, it.proxy, it.selected, null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun followSelection(app: Context, groupName: String, selectedName: String, ticket: Long?) {
         val coreLoaded = CoreLoadedState.isLoaded
         ProxyIpSourceStore.list(app).filter {
             it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget
         }.forEach { rule ->
             if (!ProxyIpSelectionGate.groupMatches(rule.followGroup, groupName)) return@forEach
-            if (!selectionTickets.isLatest(ticket, groupName, rule.followGroup)) return@forEach
+            if (ticket != null && !selectionTickets.isLatest(ticket, groupName, rule.followGroup)) return@forEach
             val action = ProxyIpSelectionGate.decide(rule.hostsDomain, rule.pendingRerun, selectedName) {
                 targetHasNode(app, rule, selectedName)
             }

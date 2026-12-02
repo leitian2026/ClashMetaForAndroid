@@ -6,7 +6,6 @@ import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.util.withClash
-import com.github.kr328.clash.service.custom.ProxyIpSourceRerun
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -88,7 +87,6 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
 
                                 states[it.index].now = it.name
                             }
-                            ProxyIpSourceRerun.onProxySelectionChanged(this@ProxyActivity, names[it.index], it.name)
 
                             design.requestRedrawVisible()
                         }

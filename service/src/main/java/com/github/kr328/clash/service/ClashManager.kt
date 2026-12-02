@@ -7,6 +7,7 @@ import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.service.custom.NodeIpNotifier
 import com.github.kr328.clash.service.custom.CarrierSwitch // CUSTOM (CUSTOM.md #169)
+import com.github.kr328.clash.service.custom.ProxyIpSourceRerun // CUSTOM #180
 import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.remote.IClashManager
@@ -108,6 +109,7 @@ class ClashManager(private val context: Context) : IClashManager,
             if (it) {
                 SelectionDao().setSelected(Selection(current, group, name))
                 CarrierSwitch.clearSwitchResult(context) // CUSTOM #169: manual selection invalidates the old auto result
+                ProxyIpSourceRerun.onProxySelectionChanged(context, group, name) // CUSTOM #180: runs here in :background, where the core is
             } else {
                 SelectionDao().removeSelected(current, group)
             }

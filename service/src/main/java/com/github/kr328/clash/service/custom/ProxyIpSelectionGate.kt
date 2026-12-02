@@ -17,6 +17,20 @@ object ProxyIpSelectionGate {
     fun groupMatches(followGroup: String, selectedGroup: String): Boolean =
         followGroup.isEmpty() || followGroup == selectedGroup
 
+    /** The few fields of an automatic hosts rule that decide whether a selection event can matter. */
+    data class FollowEntry(val hostsDomain: String, val followGroup: String, val pendingRerun: String)
+
+    /**
+     * Cheap pre-check without reading the target config: false when every rule would ignore or keep for this event,
+     * so the caller can skip starting a thread and reading files. True never means a rule will really follow.
+     */
+    fun anyMayAct(entries: List<FollowEntry>, selectedGroup: String, selectedName: String): Boolean {
+        if (selectedName.isBlank()) return false
+        return entries.any {
+            groupMatches(it.followGroup, selectedGroup) && !(selectedName == it.hostsDomain && it.pendingRerun.isEmpty())
+        }
+    }
+
     /** [isTargetNode] is only asked when the cheap checks cannot decide, because it needs the target config. */
     fun decide(
         storedName: String,

@@ -31,6 +31,20 @@ object ProxyIpScanCacheTests { // #180
             cache.get(file, reader)
             check(reads == afterClear + 1, "clear forces a new read")
 
+            val seedCache = ProxyIpScanCache()
+            val seedText = "proxies:\n  - name: a\n    server: 3.3.3.3\n"
+            val seedFile = File(dir, "seed.yaml").apply { writeText(seedText, Charsets.UTF_8) }
+            val seeded = seedCache.getForText(seedFile, seedText, reader)
+            check(seeded.scan.nodes.size == 1, "committed update text is scanned")
+            val beforeSeed = reads
+            check(seedCache.get(seedFile, reader) === seeded && reads == beforeSeed, "a later read reuses the scan of the committed text")
+            val mismatchFile = File(dir, "mismatch.yaml").apply { writeText("proxies:\n  - name: x\n    server: 4.4.4.4\n", Charsets.UTF_8) }
+            val given = seedCache.getForText(mismatchFile, "proxies:\n  - name: y\n    server: 5.5.5.5\n", reader)
+            check(given.scan.nodes.firstOrNull()?.name == "y", "the scan is of the given text")
+            val beforeMismatch = reads
+            val viaFile = seedCache.get(mismatchFile, reader)
+            check(reads == beforeMismatch + 1 && viaFile?.scan?.nodes?.firstOrNull()?.name == "x", "text that differs from the file is not cached for it")
+
             val small = ProxyIpScanCache(maxEntries = 1)
             val other = File(dir, "other.yaml").apply { writeText("proxies:\n  - name: a\n    server: 3.3.3.3\n", Charsets.UTF_8) }
             val before = reads

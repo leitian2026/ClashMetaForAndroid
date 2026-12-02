@@ -70,6 +70,7 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
                 StatusProvider.currentProfile = active.name
                 CoreLoadedState.markLoaded() // CUSTOM #180: Clash.load completed successfully
                 ProxyIpSourceRerun.onCoreLoadedAsync(service) // CUSTOM #180: event-triggered pending core resolution
+                ProxyIpSourceRerun.onSelectionsRestoredAsync(service, active.uuid) // CUSTOM #180: restored selections reach auto targets
 
                 service.sendProfileLoaded(current)
 

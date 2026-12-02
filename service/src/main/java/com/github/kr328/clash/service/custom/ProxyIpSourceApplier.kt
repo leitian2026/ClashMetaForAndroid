@@ -80,31 +80,21 @@ object ProxyIpSourceApplier {
         ok
     }
 
-    /** Summary only: which target gets which values. The full config is never shown or sent anywhere. */
+    /**
+     * Summary only: which target gets which values. It plans exactly like "apply now" (manual, rotating), so what the
+     * dialog shows is what the button will write. The full config is never shown or sent anywhere.
+     */
     private fun previewSummary(context: Context, targetUuid: UUID): String {
         val rule = ProxyIpSourceStore.read(context, targetUuid) ?: return "尚未保存规则"
-        val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
-        val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
-        if (!readableConfig(sourceFile) || !readableConfig(targetFile)) return "来源或目标配置不存在，或超过大小限制"
         ProxyIpSourceCaches.resolve.clear(rule.sourceUuid) // CUSTOM #180: manual preview is a cache-invalidating event
-        val indexed = ProxyIpSourceCaches.scans.get(sourceFile, ::readText) ?: return "读取来源配置失败"
-        val targetText = readText(targetFile) ?: return "读取目标配置失败"
-        val scan = indexed.scan
-        if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
-        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
-        val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
-        val planningRule = if (automaticHosts) {
-            val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: ProxyServerScanner.scan(targetText)
-            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan)
-                ?: return "自动目标查不到（所选节点 server 不存在或为空）"
-            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
-        } else rule
-        val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
-        val candidates = collectCandidates(scan, countries, indexed.matches, stamp)
-        val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual = false)
-        if (plan.text == targetText) return "预览无变更；" + plan.result
+        val built = when (val result = buildPlan(context, rule, manual = true)) {
+            is Built.Failed -> return result.message
+            is Built.Ok -> result
+        }
+        val plan = built.plan
+        if (plan.text == built.targetText) return "预览无变更；" + plan.result
         return buildString {
-            append("预览结果：").append(plan.result)
+            append("预览结果（与“立即应用”一致）：").append(plan.result)
             plan.changes.take(PREVIEW_MAX_LINES).forEach { append('\n').append(it) }
             if (plan.changes.size > PREVIEW_MAX_LINES) {
                 append("\n…等 ").append(plan.changes.size).append(" 项")
@@ -191,6 +181,20 @@ object ProxyIpSourceApplier {
     }
 
     private data class SourceEntry(val node: ProxyServerScanner.Node, val country: String, val domain: String?)
+
+    /** Everything one run needs, or the reason it cannot run; shared by preview and apply so they cannot drift apart. */
+    private sealed class Built {
+        class Ok(
+            val plan: Plan,
+            val targetText: String,
+            val sourceFile: File,
+            val targetFile: File,
+            val targetUuid: UUID,
+        ) : Built()
+
+        class Failed(val message: String) : Built()
+    }
+
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String,
     ) {
@@ -203,74 +207,67 @@ object ProxyIpSourceApplier {
             return
         }
         // Use the exact source snapshot committed by the subscription update, avoiding a detached
-        // task re-reading a different file version.
-        val sourceText = updatedSourceText
-        val sourceScan = ProxyServerScanner.scan(sourceText)
+        // task re-reading a different file version. The scan is kept for the rules below and for later selection events.
+        val indexed = ProxyIpSourceCaches.scans.getForText(sourceFile, updatedSourceText, ::readText)
         rules.forEach { rule ->
             if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-            applyRule(context, rule, manual, sourceText, sourceScan)
+            applyRule(context, rule, manual, indexed)
         }
+    }
+
+    /** Reads source and target, resolves the automatic target, collects candidates and plans; writes nothing. */
+    private fun buildPlan(
+        context: Context,
+        rule: ProxyIpSourceRule,
+        manual: Boolean,
+        sharedIndexed: ProxyIpScanCache.Indexed? = null,
+        retry: Boolean = false,
+    ): Built {
+        val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
+        if (!readableConfig(sourceFile)) return Built.Failed("来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
+        val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull()
+            ?: return Built.Failed("目标配置 UUID 无效")
+        val targetFile = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
+        if (!readableConfig(targetFile)) return Built.Failed("目标配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
+        // CUSTOM #180: reuse the scan of an unchanged source file (event reruns on node switch no longer re-parse it).
+        val indexed = sharedIndexed ?: ProxyIpSourceCaches.scans.get(sourceFile, ::readText)
+            ?: return Built.Failed("读取来源配置失败")
+        if (!indexed.scan.hasProxiesSection) return Built.Failed("来源配置没有 proxies 列表")
+        val targetText = readText(targetFile) ?: return Built.Failed("读取目标配置失败")
+        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
+        // The target is checked before any domain is resolved, so a missing target never costs a core query.
+        val planningRule = if (automaticHosts) {
+            val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: ProxyServerScanner.scan(targetText)
+            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan)
+                ?: return Built.Failed("自动目标查不到（所选节点 server 不存在或为空），跳过")
+            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
+        } else rule
+        val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
+        val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
+        val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp)
+        val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry)
+        return Built.Ok(plan, targetText, sourceFile, targetFile, targetUuid)
     }
 
     internal suspend fun applyRule(
         context: Context,
         rule: ProxyIpSourceRule,
         manual: Boolean,
-        sharedSourceText: String? = null,
-        sharedSourceScan: ProxyServerScanner.Result? = null,
+        sharedIndexed: ProxyIpScanCache.Indexed? = null,
         retry: Boolean = false,
     ) {
-        val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
-        if (!readableConfig(sourceFile)) {
-            record(context, rule, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
-            return
-        }
-        // CUSTOM #180: reuse the scan of an unchanged source file (event reruns on node switch no longer re-parse it).
-        val indexed: ProxyIpScanCache.Indexed? = when {
-            sharedSourceScan != null -> null
-            sharedSourceText != null -> ProxyIpScanCache.Indexed(ProxyServerScanner.scan(sharedSourceText))
-            else -> ProxyIpSourceCaches.scans.get(sourceFile, ::readText)
-        }
-        val sourceScan = sharedSourceScan ?: indexed?.scan ?: run {
-            record(context, rule, "读取来源配置失败")
-            return
-        }
-        if (!sourceScan.hasProxiesSection) {
-            record(context, rule, "来源配置没有 proxies 列表")
-            return
-        }
-        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
-        val effectiveCountries = if (automaticHosts) {
-            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain)
-        } else rule.selectedCountries.toSet()
-        val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
-        val candidates = collectCandidates(sourceScan, effectiveCountries, indexed?.matches, stamp)
-        val targetUuid = try {
-            UUID.fromString(rule.targetUuid)
-        } catch (_: Exception) {
-            record(context, rule, "目标配置 UUID 无效")
-            return
-        }
-        val targetFile = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
-        if (!readableConfig(targetFile)) {
-            record(context, rule, "目标配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
-            return
-        }
-        val targetText = readText(targetFile) ?: run {
-            record(context, rule, "读取目标配置失败")
-            return
-        }
-        val planningRule = if (automaticHosts) {
-            val selectedNodeName = rule.hostsDomain
-            val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: ProxyServerScanner.scan(targetText)
-            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(selectedNodeName, targetScan)
-            if (resolvedDomain == null) {
-                record(context, rule, "自动目标查不到（所选节点 server 不存在或为空），跳过")
+        val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry)) {
+            is Built.Failed -> {
+                record(context, rule, result.message)
                 return
             }
-            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
-        } else rule
-        val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry)
+            is Built.Ok -> result
+        }
+        val plan = built.plan
+        val targetText = built.targetText
+        val sourceFile = built.sourceFile
+        val targetFile = built.targetFile
+        val targetUuid = built.targetUuid
         if (plan.text == targetText) {
             record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result)
             return

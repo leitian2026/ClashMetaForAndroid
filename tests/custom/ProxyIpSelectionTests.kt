@@ -88,5 +88,27 @@ object ProxyIpSelectionTests {
         check(vanished.selected == listOf("B", "C"), "keepPrevious replaces only the vanished IP")
         val keep = ProxyIpSelection.selectCountry(listOf("B", "A"), listOf("A", "B", "C", "D"), 2, keepPrevious = true)
         check(keep.selected == listOf("B", "A"), "keepPrevious retains valid prior selection")
+
+        val serverPool = listOf("A", "B", "C", "D")
+        check(
+            ProxyIpSelection.selectServerAssignments(listOf("A", "B"), serverPool) == listOf("A", "B"),
+            "automatic server assignment keeps the IPs still in the pool",
+        )
+        check(
+            ProxyIpSelection.selectServerAssignments(listOf("A", "B"), serverPool, rotate = true) == listOf("C", "D"),
+            "manual server rotation moves every node to the next batch",
+        )
+        check(
+            ProxyIpSelection.selectServerAssignments(listOf("C", "D"), serverPool, rotate = true) == listOf("A", "B"),
+            "manual server rotation wraps around the pool",
+        )
+        check(
+            ProxyIpSelection.selectServerAssignments(listOf("A", "B"), listOf("A", "B"), rotate = true) == listOf("A", "B"),
+            "manual server rotation without a spare candidate keeps the stable assignment",
+        )
+        check(
+            ProxyIpSelection.selectServerAssignments(listOf("9.9.9.9", null), listOf("A", "B", "C"), rotate = true) == listOf("A", "B"),
+            "manual server rotation starts at the pool head when no IP in use is in the pool",
+        )
     }
 }

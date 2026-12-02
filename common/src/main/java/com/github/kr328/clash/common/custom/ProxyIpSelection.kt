@@ -38,12 +38,22 @@ object ProxyIpSelection {
      * when still available; remaining nodes are filled in target order and subscription order.
      * A null result means there was no unused candidate and the caller must keep that node's
      * original server value.
+     *
+     * [rotate] is the manual "next batch": when the pool is larger than the node count, every node gets a new IP,
+     * taken in subscription order from the position after the last IP in use (wrapping around). With no spare
+     * candidate there is nothing to rotate and the stable assignment above applies.
      */
     fun selectServerAssignments(
         previous: List<String?>,
         candidates: List<String>,
+        rotate: Boolean = false,
     ): List<String?> {
         val available = candidates.distinct()
+        if (rotate && previous.isNotEmpty() && available.size > previous.size) {
+            val lastUsed = previous.lastOrNull { it != null && it in available }?.let(available::indexOf)
+            val start = lastUsed?.let { (it + 1) % available.size } ?: 0
+            return List(previous.size) { available[(start + it) % available.size] }
+        }
         val used = HashSet<String>()
         val result = MutableList<String?>(previous.size) { null }
 

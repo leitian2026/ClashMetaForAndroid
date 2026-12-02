@@ -51,6 +51,13 @@ object ProxyIpSourceStore {
             item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
         }.orEmpty().isNotEmpty()
 
+    /** Cheap change marker of all rule files (name, modified time, length); empty when there is no rule. Nothing is parsed. */
+    fun ruleStamp(context: Context): String =
+        context.filesDir.listFiles { item ->
+            item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
+        }.orEmpty().sortedBy { it.name }
+            .joinToString("|") { it.name + ":" + it.lastModified() + ":" + it.length() }
+
     /**
      * Returns the valid saved rule whose backing file was modified most recently. Only the newest
      * files are parsed (newest first), normally exactly one.

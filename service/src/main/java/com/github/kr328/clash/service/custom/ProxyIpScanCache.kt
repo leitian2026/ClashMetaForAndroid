@@ -37,6 +37,25 @@ class ProxyIpScanCache(private val maxEntries: Int = 8) {
         return indexed
     }
 
+    /**
+     * Scan of [text], the content that a subscription update just committed to [file]. An unchanged cached scan is
+     * reused; otherwise [text] is scanned and kept for the file's current stamp, but only when the file still holds
+     * exactly [text], so later selection events reuse it instead of parsing the file again.
+     */
+    @Synchronized
+    fun getForText(file: File, text: String, readText: (File) -> String?): Indexed {
+        val modified = file.lastModified()
+        val length = file.length()
+        val cached = entries[file.path]
+        if (cached != null && cached.modified == modified && cached.length == length) return cached.indexed
+        val indexed = Indexed(ProxyServerScanner.scan(text))
+        if (file.lastModified() == modified && file.length() == length && readText(file) == text) {
+            if (entries.size >= maxEntries && file.path !in entries) entries.clear()
+            entries[file.path] = Entry(modified, length, indexed)
+        }
+        return indexed
+    }
+
     @Synchronized
     fun clear() {
         entries.clear()

@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.custom.editor
 import com.github.kr328.clash.service.custom.ProxyIpSelectionTickets
 import com.github.kr328.clash.service.custom.ProxyIpSelectionGate
 import com.github.kr328.clash.service.custom.ProxyIpSelectionGate.Action
+import com.github.kr328.clash.service.custom.ProxyIpSelectionGate.FollowEntry
 
 object ProxyIpSelectionGateTests { // #180
     fun run() {
@@ -20,6 +21,15 @@ object ProxyIpSelectionGateTests { // #180
         check(ProxyIpSelectionGate.groupMatches("", "A"), "empty followGroup follows every group")
         check(ProxyIpSelectionGate.groupMatches("A", "A"), "the followed group matches")
         check(!ProxyIpSelectionGate.groupMatches("A", "B"), "another group does not match a followGroup")
+
+        val plain = listOf(FollowEntry("A", "", ""))
+        check(!ProxyIpSelectionGate.anyMayAct(emptyList(), "G", "B"), "no automatic rule: nothing may act")
+        check(!ProxyIpSelectionGate.anyMayAct(plain, "G", "  "), "blank name: nothing may act")
+        check(!ProxyIpSelectionGate.anyMayAct(plain, "G", "A"), "the stored node again with nothing pending: nothing may act")
+        check(ProxyIpSelectionGate.anyMayAct(plain, "G", "B"), "another node may act")
+        check(ProxyIpSelectionGate.anyMayAct(listOf(FollowEntry("A", "", "core")), "G", "A"), "the stored node with a pending marker may act")
+        check(!ProxyIpSelectionGate.anyMayAct(listOf(FollowEntry("A", "G1", "")), "G2", "B"), "another group than the followed one: nothing may act")
+        check(ProxyIpSelectionGate.anyMayAct(listOf(FollowEntry("A", "G1", ""), FollowEntry("C", "", "")), "G2", "B"), "one matching rule is enough")
 
         val tickets = ProxyIpSelectionTickets()
         val a = tickets.next("G1")

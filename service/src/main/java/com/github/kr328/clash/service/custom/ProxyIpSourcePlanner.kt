@@ -40,6 +40,7 @@ internal object ProxyIpSourcePlanner {
         val missingTargets: Int,
         val keptIncomplete: Int = 0,
         val changes: List<String> = emptyList(),
+        val rotationNotes: List<String> = emptyList(),
     )
 
     fun buildPlan(
@@ -60,6 +61,7 @@ internal object ProxyIpSourcePlanner {
         val changes = ArrayList<String>()
         var noCandidates = 0
         val portShortageNotes = ArrayList<String>()
+        val rotationNotes = ArrayList<String>()
         var missingTargets = 0
         var unknownTargets = 0
         var unreadableTargets = 0
@@ -111,6 +113,10 @@ internal object ProxyIpSourcePlanner {
                             previous
                         } else {
                             shortage += normal.shortage
+                            val poolSize = candidates.ips[country].orEmpty().distinct().size
+                            if (manual && poolSize <= rule.countPerCountry.coerceAtLeast(1)) {
+                                rotationNotes += rotationNote(country, poolSize)
+                            }
                             normal.selected
                         }
                     }
@@ -158,13 +164,14 @@ internal object ProxyIpSourcePlanner {
                 val targets = targetScan.nodes.filter { it.name in selectedNames }
                 missingTargets = (selectedNames - targets.map { it.name }.toSet()).size
                 val serverPlan = buildServerReplacements(
-                    targets, selectedCountries, candidates, rule, nextWritten, nextOriginal,
+                    targets, selectedCountries, candidates, rule, nextWritten, nextOriginal, manual,
                 )
                 shortage += serverPlan.shortage
                 noCandidates += serverPlan.noCandidates
                 unknownTargets = serverPlan.unknownTargets
                 keptIncomplete += serverPlan.keptIncomplete
                 changes += serverPlan.changes
+                rotationNotes += serverPlan.rotationNotes
                 ProxyIpTextRewrite.replaceServerValues(targetText, serverPlan.replacements)
                     ?: return Plan(targetText, rule, "目标 server 文本位置无效，未修改")
             }
@@ -180,7 +187,7 @@ internal object ProxyIpSourcePlanner {
         val changed = nextWritten.count { (key, ips) -> rule.lastWrittenIps[key] != ips }
         val result = planResult(
             rule, candidates, missingTargets, unknownTargets, unreadableTargets,
-            noCandidates, shortage, keptIncomplete, portShortageNotes, changed,
+            noCandidates, shortage, keptIncomplete, portShortageNotes + rotationNotes, changed,
         )
         return Plan(updatedText, nextRule, result, changes)
     }
@@ -225,6 +232,7 @@ internal object ProxyIpSourcePlanner {
         rule: ProxyIpSourceRule,
         written: MutableMap<String, List<String>>,
         originals: MutableMap<String, String>,
+        manual: Boolean,
     ): ServerPlan {
         val replacements = ArrayList<ProxyIpTextRewrite.Replacement>()
         var shortage = 0
@@ -232,6 +240,7 @@ internal object ProxyIpSourcePlanner {
         var unknownTargets = 0
         var keptIncomplete = 0
         val changes = ArrayList<String>()
+        val rotationNotes = ArrayList<String>()
         val countryByName = LinkedHashMap(rule.lastNodeCountries)
         countryByName.putAll(candidates.nodeCountries)
         val targetCountries = targets.mapNotNull { node ->
@@ -256,7 +265,11 @@ internal object ProxyIpSourcePlanner {
             val pool = candidates.ips[country].orEmpty()
             if (pool.isEmpty()) noCandidates++
             val previous = group.map { node -> node.server.takeIf { it in pool } }
-            val assignments = ProxyIpSelection.selectServerAssignments(previous, pool)
+            // Manual apply rotates to the next batch of the pool, like the hosts mode does.
+            val assignments = ProxyIpSelection.selectServerAssignments(previous, pool, rotate = manual)
+            if (manual && pool.isNotEmpty() && pool.distinct().size <= group.size) {
+                rotationNotes += rotationNote(country, pool.distinct().size)
+            }
             shortage += assignments.count { it == null }
             group.forEachIndexed { index, node ->
                 val ip = assignments[index] ?: return@forEachIndexed
@@ -268,8 +281,10 @@ internal object ProxyIpSourcePlanner {
                 written[node.name] = listOf(ip)
             }
         }
-        return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes)
+        return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes, rotationNotes)
     }
+
+    private fun rotationNote(country: String, poolSize: Int): String = "$country 只有 $poolSize 个候选，无法轮换"
 
     private fun nameList(names: List<String>): String =
         names.take(3).joinToString("、") + if (names.size > 3) " 等" else ""

@@ -45,5 +45,22 @@ object ProxyIpSourcePlannerTests { // #180
         check(server.text.contains("server: 8.8.8.8") && !server.text.contains("1.1.1.1"), "server plan replaces the node server")
         check(server.rule.originalServers["n1"] == "1.1.1.1", "server plan keeps the original server value")
         check(server.rule.lastWrittenIps["n1"] == listOf("8.8.8.8"), "server plan records the written IP per node")
+
+        val serverPool = candidates(mapOf("US" to listOf("1.1.1.1", "8.8.8.8", "7.7.7.7")))
+        val serverAuto = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, serverPool, manual = false)
+        check(serverAuto.text == serverText, "automatic server run keeps an IP that is still in the pool")
+        val serverManual = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, serverPool, manual = true)
+        check(serverManual.text.contains("server: 8.8.8.8"), "manual server run rotates to the next IP of the pool")
+        val serverSingle = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("1.1.1.1"))), manual = true)
+        check(serverSingle.result.contains("US 只有 1 个候选，无法轮换"), "manual server run says when there is nothing to rotate")
+        check(
+            !ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("1.1.1.1"))), manual = false)
+                .result.contains("无法轮换"),
+            "automatic run does not mention rotation",
+        )
+
+        val hostsManual = ProxyIpSourcePlanner.buildPlan(hostsRule, hostsText, pool, manual = true)
+        check(hostsManual.result.contains("US 只有 1 个候选，无法轮换"), "manual hosts run says when the pool is not larger than the count")
+        check(!first.result.contains("无法轮换"), "automatic hosts run does not mention rotation")
     }
 }
