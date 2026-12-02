@@ -61,6 +61,7 @@
     <string name="proxy_ip_source_follow_group_unavailable">核心未运行，只能选“全部分组”</string>
     <string name="proxy_ip_source_target_auto">自动（跟随当前配置）</string>
     <string name="proxy_ip_source_target_has_rule">%1$s（已有规则）</string>
+    <string name="proxy_ip_source_target_deleted">目标配置已被删除，请重新选择。</string>
     <string name="proxy_ip_source_target_auto_named">自动（%1$s）</string>
     <string name="proxy_ip_source_target_auto_holding">自动（%1$s，当前激活的不是本地配置）</string>
     <string name="proxy_ip_source_switch_title">切换目标配置？</string>

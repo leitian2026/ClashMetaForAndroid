@@ -143,6 +143,7 @@ class ProxyIpSourceDesign(
     private var targetHolding = false
     private var savedKey = ""
     private var switchDialog: android.app.Dialog? = null
+    private var targetPickerBusy = false
     private var sources: List<Profile> = initialSources
     private var targets: List<Profile> = initialTargets
     private var sourceScan: ProxyServerScanner.Result? = null
@@ -286,11 +287,8 @@ class ProxyIpSourceDesign(
         val elapsedMinutes = ((System.currentTimeMillis() - timestamp).coerceAtLeast(0L) / 60_000L)
         val hours = elapsedMinutes / 60L
         val minutes = elapsedMinutes % 60L
-        sourceUpdatedText.text = context.getString(
-            R.string.proxy_ip_source_last_success_age,
-            hours,
-            minutes,
-        )
+        val text = context.getString(R.string.proxy_ip_source_last_success_age, hours, minutes)
+        if (sourceUpdatedText.text.toString() != text) sourceUpdatedText.text = text // minute tick: no redraw when unchanged
     }
 
     fun showTarget(
@@ -437,6 +435,8 @@ class ProxyIpSourceDesign(
 
     /** CUSTOM #180: a tap re-reads the profile list first (one local query), the page then calls [showTargetChoices]. */
     private fun chooseTarget() {
+        if (targetPickerBusy) return // a tap is already being served (reload + dialog)
+        targetPickerBusy = true
         requests.trySend(Request.OpenTargetPicker)
     }
 
@@ -446,6 +446,7 @@ class ProxyIpSourceDesign(
      */
     fun showTargetChoices(ruleTargetIds: Set<String>) {
         if (targets.isEmpty()) {
+            targetPickerBusy = false
             Toast.makeText(context, R.string.proxy_ip_source_profile_empty, Toast.LENGTH_SHORT).show()
             return
         }
@@ -458,7 +459,13 @@ class ProxyIpSourceDesign(
                 requests.trySend(if (index == 0) Request.SelectTargetAuto else Request.SelectTarget(targets[index - 1]))
             }
             .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { targetPickerBusy = false }
             .show()
+    }
+
+    /** CUSTOM #180: the load failed or nothing is shown: let the next tap through. */
+    fun targetPickerFailed() {
+        targetPickerBusy = false
     }
 
     /** CUSTOM #180: a fingerprint of the editable fields; compared only when an automatic switch is about to happen. */
@@ -493,6 +500,23 @@ class ProxyIpSourceDesign(
     fun updateProfiles(newSources: List<Profile>, newTargets: List<Profile>) {
         sources = newSources
         targets = newTargets
+    }
+
+    /** CUSTOM #180: the shown target no longer exists; nothing can be saved or run until another one is chosen. */
+    fun showTargetMissing() {
+        target = null
+        targetScan = null
+        currentRule = null
+        hostsKeys = emptyList()
+        hostsAutoTarget = false
+        followGroup = ""
+        autoNodeText = ""
+        targetButton.setText(R.string.proxy_ip_source_choose_target)
+        renderMode()
+        renderNodes()
+        savedKey = draftKey()
+        statusText.setText(R.string.proxy_ip_source_target_deleted)
+        showWritten("")
     }
 
     private fun renderTargetButton() {

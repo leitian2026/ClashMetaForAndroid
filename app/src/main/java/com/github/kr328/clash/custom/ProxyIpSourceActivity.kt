@@ -44,6 +44,9 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     private var recentSourceId: String? = null
     private var initialStartPending = true
 
+    /** CUSTOM #180: target uuid to the selector group that held its nodes last time (policy: cleared only by events, see changes.md). */
+    @Volatile private var autoGroupCache: Pair<String, String>? = null
+
     /** The IPs the last run wrote (shown under the result); the rule file is shared with :background. */
     private suspend fun writtenOf(targetUuid: String): String = withContext(Dispatchers.IO) {
         val rule = runCatching { ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(targetUuid)) }.getOrNull()
@@ -80,6 +83,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     override fun onStop() {
         runCatching { unregisterReceiver(timeTickReceiver) }
         super.onStop()
+    }
+
+    private fun onSubscriptionUpdated() {
+        autoGroupCache = null // a subscription update can change which group holds the nodes
+        refreshSourceUpdatedAt()
     }
 
     private fun refreshSourceUpdatedAt() {
@@ -134,7 +142,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                 events.onReceive {
                     when (it) {
                         Event.ServiceRecreated -> finish()
-                        Event.ProfileUpdateCompleted -> refreshSourceUpdatedAt()
+                        Event.ProfileUpdateCompleted -> onSubscriptionUpdated()
                         Event.ActivityStart -> when {
                             consumeInitialStart() -> Unit
                             !followActiveTarget(page, false) -> refreshAutoNodeWhenForeground() // no switch: refresh the node once
@@ -162,11 +170,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             page.showTargetFollowing(false)
                             selectTarget(page, request.profile)
                         }
-                        is ProxyIpSourceDesign.Request.OpenTargetPicker -> launch {
-                            reloadProfiles(page) // user-triggered: pinned targets also see profiles created meanwhile
-                            val ruled = withContext(Dispatchers.IO) { ProxyIpSourceStore.ruleTargetIds(this@ProxyIpSourceActivity) }
-                            page.showTargetChoices(ruled)
-                        }
+                        is ProxyIpSourceDesign.Request.OpenTargetPicker -> launch { openTargetPicker(page) }
                         is ProxyIpSourceDesign.Request.SelectTargetAuto -> {
                             followActive = true
                             page.showTargetFollowing(true)
@@ -251,6 +255,41 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         allSources = sourcesOf(all)
         allTargets = targetsOf(all)
         page.updateProfiles(allSources, allTargets)
+        val shown = selectedTarget
+        if (shown != null && allTargets.none { it.uuid == shown.uuid }) handleTargetDeleted(page) // checked once per list refresh
+    }
+
+    /**
+     * CUSTOM #180: user-triggered: pinned targets also see profiles created meanwhile; a failed read keeps the old list.
+     */
+    private suspend fun openTargetPicker(page: ProxyIpSourceDesign) {
+        try {
+            try { reloadProfiles(page) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+            val ruled = withContext(Dispatchers.IO) { ProxyIpSourceStore.ruleTargetIds(this@ProxyIpSourceActivity) }
+            page.showTargetChoices(ruled)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            page.targetPickerFailed()
+        }
+    }
+
+    /** CUSTOM #180: the shown target was deleted (its rule file went with it): follow the active local profile, else clear the page. */
+    private suspend fun handleTargetDeleted(page: ProxyIpSourceDesign) {
+        autoGroupCache = null
+        val activeId = activeProfileId()
+        val active = allTargets.firstOrNull { it.uuid.toString() == activeId }
+        if (active != null) {
+            followActive = true
+            lastActiveId = activeId
+            page.showTargetFollowing(true)
+            selectTarget(page, active)
+        } else {
+            selectedTarget = null
+            selectedTargetScan = null
+            selectedTargetRule = null
+            page.showTargetMissing()
+        }
     }
 
     /**
@@ -260,7 +299,10 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     private suspend fun followActiveTarget(page: ProxyIpSourceDesign, force: Boolean): Boolean {
         if (!followActive) return false
         val activeId = activeProfileId()
-        if (ProxyIpSourceTargetFollow.activeChanged(activeId, lastActiveId, force)) reloadProfiles(page)
+        if (ProxyIpSourceTargetFollow.activeChanged(activeId, lastActiveId, force)) {
+            autoGroupCache = null // another configuration became active
+            reloadProfiles(page)
+        }
         val targetIds = allTargets.map { it.uuid.toString() }
         val next = ProxyIpSourceTargetFollow.nextTarget(
             followActive, activeId, lastActiveId, targetIds, selectedTarget?.uuid?.toString(), force,
@@ -316,13 +358,22 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                         // CUSTOM #180: show the node chosen in the followed group only.
                         runCatching { queryProxyGroup(rule.followGroup, ProxySort.Default) }.getOrNull()?.now
                     } else {
-                        val groupNames = queryProxyGroupNames(true)
                         val servers = scan.nodes.map { it.name }.toSet()
-                        groupNames.asSequence().mapNotNull { name ->
-                            runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
-                        }.firstOrNull { group ->
+                        val key = profile.uuid.toString()
+                        fun holds(group: com.github.kr328.clash.core.model.ProxyGroup) =
                             group.type == "Selector" && group.proxies.any { it.name in servers }
-                        }?.now
+                        // the remembered group is verified with one query; when it no longer fits, all groups are scanned again
+                        val cached = autoGroupCache?.takeIf { it.first == key }?.second
+                            ?.let { runCatching { queryProxyGroup(it, ProxySort.Default) }.getOrNull() }
+                            ?.takeIf(::holds)
+                        if (cached != null) cached.now else {
+                            queryProxyGroupNames(true).asSequence().mapNotNull { name ->
+                                runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()?.let { name to it }
+                            }.firstOrNull { holds(it.second) }?.let { (name, group) ->
+                                autoGroupCache = key to name
+                                group.now
+                            }
+                        }
                     }
                 }
             }
