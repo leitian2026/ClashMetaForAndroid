@@ -32,6 +32,10 @@ object ProxyIpSourceTargetFollow {
     fun defaultSourceId(sourceIds: List<String>, recentSourceId: String?): String? =
         sourceIds.singleOrNull() ?: recentSourceId?.takeIf { it in sourceIds }
 
+    /** True when a proxy group can show the current node of the target: a Selector group that contains one of the [servers]. */
+    fun groupHoldsTarget(type: String, proxyNames: Sequence<String>, servers: Set<String>): Boolean =
+        type == "Selector" && proxyNames.any { it in servers }
+
     /** The target profile id of a rule file name ("custom_ip_source_<id>.json"), or null for any other name. File names only. */
     fun ruleTargetIdOf(fileName: String, prefix: String = "custom_ip_source_", suffix: String = ".json"): String? =
         if (fileName.startsWith(prefix) && fileName.endsWith(suffix) && fileName.length > prefix.length + suffix.length)

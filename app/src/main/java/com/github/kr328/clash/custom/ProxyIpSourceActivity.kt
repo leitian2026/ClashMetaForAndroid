@@ -22,6 +22,7 @@ import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -46,6 +47,15 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
 
     /** CUSTOM #180: target uuid to the selector group that held its nodes last time (policy: cleared only by events, see changes.md). */
     @Volatile private var autoGroupCache: Pair<String, String>? = null
+
+    /** CUSTOM #180: only the newest "current node" refresh may show its result (older ones are cancelled / dropped). */
+    private var autoNodeJob: Job? = null
+    private var autoNodeSeq = 0
+
+    private fun launchAutoNodeRefresh(profile: Profile, scan: ProxyServerScanner.Result?, rule: ProxyIpSourceRule) {
+        autoNodeJob?.cancel()
+        autoNodeJob = launch { refreshAutoNode(profile, scan, rule) }
+    }
 
     /** The IPs the last run wrote (shown under the result); the rule file is shared with :background. */
     private suspend fun writtenOf(targetUuid: String): String = withContext(Dispatchers.IO) {
@@ -77,7 +87,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val profile = selectedTarget ?: return
         val scan = selectedTargetScan ?: return
         val rule = selectedTargetRule ?: return
-        if (rule.hostsAutoTarget) launch { refreshAutoNode(profile, scan.first, rule) }
+        if (rule.hostsAutoTarget) launchAutoNodeRefresh(profile, scan.first, rule)
     }
 
     override fun onStop() {
@@ -186,7 +196,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             val scan = selectedTargetScan
                             val rule = selectedTargetRule
                             if (profile != null && scan != null) {
-                                launch { refreshAutoNode(profile, scan.first, rule ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true)) }
+                                launchAutoNodeRefresh(profile, scan.first, rule ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true))
                             }
                         }
                         is ProxyIpSourceDesign.Request.ChooseFollowGroup -> launch {
@@ -198,7 +208,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             if (profile != null && scan != null) {
                                 val base = selectedTargetRule
                                     ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true)
-                                launch { refreshAutoNode(profile, scan.first, base.copy(followGroup = request.group)) }
+                                launchAutoNodeRefresh(profile, scan.first, base.copy(followGroup = request.group))
                             }
                         }
                         is ProxyIpSourceDesign.Request.Preview -> launch {
@@ -351,6 +361,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         scan: ProxyServerScanner.Result?,
         rule: ProxyIpSourceRule,
     ) {
+        val seq = ++autoNodeSeq
         val nodeName = try {
             if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {
                 withClash {
@@ -361,7 +372,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                         val servers = scan.nodes.map { it.name }.toSet()
                         val key = profile.uuid.toString()
                         fun holds(group: com.github.kr328.clash.core.model.ProxyGroup) =
-                            group.type == "Selector" && group.proxies.any { it.name in servers }
+                            ProxyIpSourceTargetFollow.groupHoldsTarget(group.type, group.proxies.asSequence().map { it.name }, servers)
                         // the remembered group is verified with one query; when it no longer fits, all groups are scanned again
                         val cached = autoGroupCache?.takeIf { it.first == key }?.second
                             ?.let { runCatching { queryProxyGroup(it, ProxySort.Default) }.getOrNull() }
@@ -385,7 +396,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val display = nodeName?.takeIf { it.isNotBlank() }
             ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }
             ?: "核心未运行"
-        design?.showAutoNode(display)
+        if (seq == autoNodeSeq) design?.showAutoNode(display) // a newer refresh started meanwhile: its result wins
     }
 
     /** CUSTOM #180: selector groups that contain a target node, for the "follow group" choice; empty when the core is not running. */
@@ -395,7 +406,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                 val servers = scan.nodes.map { it.name }.toSet()
                 queryProxyGroupNames(true).filter { name ->
                     val group = runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
-                    group != null && group.type == "Selector" && group.proxies.any { it.name in servers }
+                    group != null && ProxyIpSourceTargetFollow.groupHoldsTarget(group.type, group.proxies.asSequence().map { it.name }, servers)
                 }
             }
         }

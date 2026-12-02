@@ -46,4 +46,11 @@ fun proxyIpSourceTargetFollowTests() {
     check(ProxyIpSourceTargetFollow.ruleTargetIdOf("custom_ip_source_abc.json.tmp") == null) { "temporary file is not a rule" }
     check(ProxyIpSourceTargetFollow.ruleTargetIdOf("custom_ip_source_.json") == null) { "empty id is not a rule" }
     check(ProxyIpSourceTargetFollow.ruleTargetIdOf("other_abc.json") == null) { "other files are not rules" }
+
+    val servers = setOf("s1", "s2")
+    check(ProxyIpSourceTargetFollow.groupHoldsTarget("Selector", sequenceOf("x", "s2"), servers)) { "selector with a target node holds it" }
+    check(!ProxyIpSourceTargetFollow.groupHoldsTarget("URLTest", sequenceOf("s1"), servers)) { "other group types never hold it" }
+    check(!ProxyIpSourceTargetFollow.groupHoldsTarget("Selector", sequenceOf("x", "y"), servers)) { "selector without a target node does not" }
+    check(!ProxyIpSourceTargetFollow.groupHoldsTarget("Selector", emptySequence(), servers)) { "empty group does not" }
+    check(!ProxyIpSourceTargetFollow.groupHoldsTarget("Selector", sequenceOf("s1"), emptySet())) { "no target nodes never match" }
 }
