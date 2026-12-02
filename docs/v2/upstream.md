@@ -97,4 +97,4 @@ subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtext
 `0004-lookup-fresh.patch` 新增 `dns/fresh.go`；依赖锁定 mihomo 的 `Resolver.exchangeWithoutCache`、`msgToIP`。升级子模块前核对接口并 dry-run。
 
 ### `common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt` / `ProxyIpSourceRule.kt` / `ProxyIpSourceStore.kt` / `ProxyIpNodeCountries.kt` / `service/.../ProxyIpSource*.kt` / `design/.../ProxyIpSourceDesign.kt` / `app/src/main/java/com/github/kr328/clash/custom/ProxyIpSourceActivity.kt`
-#180 Hosts 自动目标：选择事件触发；scanner 将节点名映射为 server，失败跳过；复用 managed/originalEntry 还原替换，国家按节点名覆盖规则国家。
+#180 Hosts 自动目标：事件触发；scanner 将节点名映射为 server，失败跳过；复用 managed/originalEntry 还原替换，国家按节点名覆盖规则国家。
