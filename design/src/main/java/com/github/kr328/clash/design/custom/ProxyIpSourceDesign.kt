@@ -36,6 +36,7 @@ class ProxyIpSourceDesign(
     sealed class Request {
         data class SelectSource(val profile: Profile) : Request()
         data class SelectTarget(val profile: Profile) : Request()
+        data object SelectTargetAuto : Request()
         data class Save(val rule: ProxyIpSourceRule) : Request()
         data class SetEnabled(val enabled: Boolean) : Request()
         data class RunNow(val rule: ProxyIpSourceRule) : Request()
@@ -134,6 +135,7 @@ class ProxyIpSourceDesign(
 
     private var source: Profile? = null
     private var target: Profile? = null
+    private var targetFollowing = false
     private var sourceScan: ProxyServerScanner.Result? = null
     private var targetScan: ProxyServerScanner.Result? = null
     private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()
@@ -177,9 +179,7 @@ class ProxyIpSourceDesign(
         sourceButton.setOnClickListener { chooseProfile(sources, R.string.proxy_ip_source_choose_source) {
             requests.trySend(Request.SelectSource(it))
         } }
-        targetButton.setOnClickListener { chooseProfile(targets, R.string.proxy_ip_source_choose_target) {
-            requests.trySend(Request.SelectTarget(it))
-        } }
+        targetButton.setOnClickListener { chooseTarget() }
         modeButton.setOnClickListener { chooseMode() }
         domainInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -298,7 +298,7 @@ class ProxyIpSourceDesign(
         hostsAutoTarget = rule?.hostsAutoTarget ?: false
         followGroup = rule?.followGroup.orEmpty()
         autoNodeText = ""
-        targetButton.text = profile.name
+        renderTargetButton()
         if (rule == null) {
             mode = ProxyIpSourceRule.Mode.Hosts
             selectedCountries.clear()
@@ -422,6 +422,37 @@ class ProxyIpSourceDesign(
             .setItems(profiles.map { it.name }.toTypedArray()) { _, index -> selected(profiles[index]) }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    /** CUSTOM #180: the first entry follows the profile active on the profiles page; the rest pin one profile. */
+    private fun chooseTarget() {
+        if (targets.isEmpty()) {
+            Toast.makeText(context, R.string.proxy_ip_source_profile_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = arrayOf(context.getString(R.string.proxy_ip_source_target_auto)) + targets.map { it.name }
+        MaterialAlertDialogBuilder(context)
+            .setTitle(R.string.proxy_ip_source_choose_target)
+            .setItems(labels) { _, index ->
+                requests.trySend(if (index == 0) Request.SelectTargetAuto else Request.SelectTarget(targets[index - 1]))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** CUSTOM #180: page-only state (not saved); call before [showTarget] so the button label matches. */
+    fun showTargetFollowing(following: Boolean) {
+        targetFollowing = following
+        renderTargetButton()
+    }
+
+    private fun renderTargetButton() {
+        val profile = target ?: return
+        targetButton.text = if (targetFollowing) {
+            context.getString(R.string.proxy_ip_source_target_auto_named, profile.name)
+        } else {
+            profile.name
+        }
     }
 
     private fun chooseMode() {

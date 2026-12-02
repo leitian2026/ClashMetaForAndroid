@@ -59,4 +59,6 @@
     <string name="proxy_ip_source_follow_group_all">全部分组</string>
     <string name="proxy_ip_source_follow_group_title">选择要跟随的分组</string>
     <string name="proxy_ip_source_follow_group_unavailable">核心未运行，只能选“全部分组”</string>
+    <string name="proxy_ip_source_target_auto">自动（跟随当前配置）</string>
+    <string name="proxy_ip_source_target_auto_named">自动（%1$s）</string>
 </resources>
