@@ -31,7 +31,8 @@ internal object ProxyIpPreResolver {
             val targetFile = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
             if (!targetFile.isFile || targetFile.length() !in 1L..ConfigUpdateSnapshot.MAX_BYTES) return ProxyIpPreResolved.NONE
             val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: return ProxyIpPreResolved.NONE
-            ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan) ?: return ProxyIpPreResolved.NONE
+            val server = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan) ?: return ProxyIpPreResolved.NONE
+            if (ProxyIpSourceAutoTarget.isIpLiteral(server)) return ProxyIpPreResolved.NONE // #180: the run is skipped, nothing to resolve
         }
         val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
         val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())

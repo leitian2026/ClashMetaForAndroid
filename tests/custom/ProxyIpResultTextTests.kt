@@ -7,6 +7,9 @@ object ProxyIpResultTextTests { // #180
         check(ProxyIpResultText.head(0, true) == "应用完成，IP 无变化", "no change is stated")
         check(ProxyIpResultText.head(2, true) == "应用完成，2 个国家有变化", "hosts mode counts countries")
         check(ProxyIpResultText.head(3, false) == "应用完成，3 个节点有变化", "server mode counts nodes")
+        check(ProxyIpResultText.hostsShortage("US", 1) == "US 只有 1 个候选，已写入 1 个", "hosts shortage names candidates and written count")
+        check(!ProxyIpResultText.hostsShortage("US", 1).contains("保留原值"), "hosts shortage no longer says the value is kept")
+        check(ProxyIpResultText.IP_LITERAL_SKIPPED == "该节点 server 是 IP，hosts 键无意义，已跳过", "IP server skip reason")
         check(ProxyIpResultText.written(emptyMap()) == "", "nothing written gives no text")
         check(ProxyIpResultText.written(mapOf("JP" to emptyList())) == "", "empty IP lists are skipped")
         check(

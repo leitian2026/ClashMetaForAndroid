@@ -19,6 +19,7 @@ import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
+import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.Design
 import com.github.kr328.clash.design.R
@@ -500,7 +501,7 @@ class ProxyIpSourceDesign(
                 val countries = sourceScan?.nodes.orEmpty().mapNotNull { ProxyCountryMatcher.match(it.name).countryCode }.distinct().sorted()
                 val chosen = nodeCountrySelections[node.name] ?: ruleCountriesForNode(node.name)
                 nodeRows.addView(TextView(context).apply {
-                    text = context.getString(R.string.proxy_ip_source_node_country_summary, node.name, ProxyIpNodeCountries.summary(chosen))
+                    text = hostsKeyLine(node, ProxyIpNodeCountries.summary(chosen))
                     setPadding(0, dp(4), 0, dp(4))
                     setOnClickListener { ProxyIpSourcePickers.chooseCountries(context, countries, chosen) { nodeCountrySelections[node.name] = it; renderNodes() } }
                 })
@@ -540,6 +541,17 @@ class ProxyIpSourceDesign(
                 setTextColor(Color.GRAY)
                 isEnabled = false
             })
+        }
+    }
+
+    /** CUSTOM #180: "node · countries → hosts key"; an IP server is marked as not applicable (its run is skipped). */
+    private fun hostsKeyLine(node: ProxyServerScanner.Node, countries: String): String {
+        val summary = context.getString(R.string.proxy_ip_source_node_country_summary, node.name, countries)
+        val key = node.server.trim()
+        return when {
+            key.isEmpty() -> context.getString(R.string.proxy_ip_source_node_key_none, summary)
+            ProxyIpSourceAutoTarget.isIpLiteral(key) -> context.getString(R.string.proxy_ip_source_node_key_ip, summary, key)
+            else -> context.getString(R.string.proxy_ip_source_node_key, summary, key)
         }
     }
 

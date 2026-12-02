@@ -62,6 +62,7 @@ internal object ProxyIpSourcePlanner {
         val changes = ArrayList<String>()
         var noCandidates = 0
         val portShortageNotes = ArrayList<String>()
+        val hostsShortageNotes = ArrayList<String>()
         val rotationNotes = ArrayList<String>()
         var missingTargets = 0
         var unknownTargets = 0
@@ -113,7 +114,7 @@ internal object ProxyIpSourcePlanner {
                             noCandidates++
                             previous
                         } else {
-                            shortage += normal.shortage
+                            if (normal.shortage > 0) hostsShortageNotes += ProxyIpResultText.hostsShortage(country, normal.selected.size)
                             val poolSize = candidates.ips[country].orEmpty().distinct().size
                             if (manual && poolSize <= rule.countPerCountry.coerceAtLeast(1)) {
                                 rotationNotes += rotationNote(country, poolSize)
@@ -188,7 +189,7 @@ internal object ProxyIpSourcePlanner {
         val changed = nextWritten.count { (key, ips) -> rule.lastWrittenIps[key] != ips }
         val result = planResult(
             rule, candidates, missingTargets, unknownTargets, unreadableTargets,
-            noCandidates, shortage, keptIncomplete, portShortageNotes + rotationNotes, changed,
+            noCandidates, shortage, keptIncomplete, portShortageNotes + hostsShortageNotes + rotationNotes, changed,
         )
         return Plan(updatedText, nextRule, result, changes)
     }

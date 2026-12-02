@@ -64,6 +64,17 @@ object ProxyIpSourcePlannerTests { // #180
         check(hostsManual.result.contains("US 只有 1 个候选，无法轮换"), "manual hosts run says when the pool is not larger than the count")
         check(!first.result.contains("无法轮换"), "automatic hosts run does not mention rotation")
 
+        val hostsTwo = hostsRule.copy(countPerCountry = 2)
+        val shortAuto = ProxyIpSourcePlanner.buildPlan(hostsTwo, hostsText, pool, manual = false)
+        check(shortAuto.result.contains("US 只有 1 个候选，已写入 1 个"), "hosts run with too few candidates says how many exist and were written")
+        check(!shortAuto.result.contains("保留原值") && !shortAuto.result.contains("数量不足"), "hosts shortage no longer talks about kept values")
+        val shortServer = ProxyIpSourcePlanner.buildPlan(
+            serverRule.copy(serverNodeNames = listOf("n1", "n2"), serverNodeCountries = mapOf("n1" to "US", "n2" to "US")),
+            serverText + "  - name: n2\n    type: ss\n    server: 2.2.2.2\n    port: 443\n",
+            candidates(mapOf("US" to listOf("8.8.8.8"))), manual = false,
+        )
+        check(shortServer.result.contains("IP 数量不足 1 个，未匹配项保留原值"), "server mode keeps its own shortage text (unmatched nodes really keep the old server)")
+
         var scans = 0
         val sharedScan = { scans++; ProxyServerScanner.scan(serverText) }
         val withScan = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("8.8.8.8"))), manual = false, targetScan = sharedScan)

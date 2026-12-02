@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
+import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
@@ -269,6 +270,8 @@ object ProxyIpSourceApplier {
         val planningRule = if (automaticHosts) {
             val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan.value)
                 ?: return Built.Failed("自动目标查不到（所选节点 server 不存在或为空），跳过")
+            // CUSTOM #180: an IP server cannot be a hosts key; decided before any domain is resolved, so no core query is made.
+            if (ProxyIpSourceAutoTarget.isIpLiteral(resolvedDomain)) return Built.Failed(ProxyIpResultText.IP_LITERAL_SKIPPED)
             ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
         } else rule
         val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()

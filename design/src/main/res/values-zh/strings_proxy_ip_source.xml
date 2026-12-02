@@ -21,6 +21,9 @@
     <string name="proxy_ip_source_nodes_section">选择目标节点</string>
     <string name="proxy_ip_source_country_count">%1$s · 来源节点 %2$d 个</string>
     <string name="proxy_ip_source_node_country">%1$s · %2$s</string>
+    <string name="proxy_ip_source_node_key">%1$s → %2$s</string>
+    <string name="proxy_ip_source_node_key_ip">%1$s → %2$s（IP，不适用）</string>
+    <string name="proxy_ip_source_node_key_none">%1$s → （无 server）</string>
     <string name="proxy_ip_source_unclassified">未识别国家（勾选后选择国家）：%1$s</string>
     <string name="proxy_ip_source_scan_summary">读取节点 %1$d 个；未读取 %2$d 个</string>
     <string name="proxy_ip_source_scan_failed">无法读取 config.yaml，或文件超过大小限制。</string>

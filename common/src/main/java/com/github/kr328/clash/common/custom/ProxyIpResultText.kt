@@ -4,6 +4,12 @@ package com.github.kr328.clash.common.custom
 object ProxyIpResultText {
     private const val MAX_LINES = 20
 
+    /** Result of an automatic run whose followed node has an IP as server: nothing is written, the node name is still followed. */
+    const val IP_LITERAL_SKIPPED = "该节点 server 是 IP，hosts 键无意义，已跳过"
+
+    /** Hosts mode: a country has fewer candidates than asked; every candidate is written. */
+    fun hostsShortage(country: String, written: Int): String = "$country 只有 $written 个候选，已写入 $written 个"
+
     /** First part of the result: how many entries (countries in hosts mode, nodes in server mode) got other IPs. */
     fun head(changed: Int, hosts: Boolean): String = when {
         changed <= 0 -> "应用完成，IP 无变化"

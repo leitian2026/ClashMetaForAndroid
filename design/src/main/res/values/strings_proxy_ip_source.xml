@@ -23,6 +23,9 @@
     <string name="proxy_ip_source_countries_section">Countries to apply</string>
     <string name="proxy_ip_source_node_countries_section">Countries by target node</string>
     <string name="proxy_ip_source_node_country_summary">%1$s · %2$s</string>
+    <string name="proxy_ip_source_node_key">%1$s → %2$s</string>
+    <string name="proxy_ip_source_node_key_ip">%1$s → %2$s (IP, not applicable)</string>
+    <string name="proxy_ip_source_node_key_none">%1$s → (no server)</string>
     <string name="proxy_ip_source_node_country_unselected">No countries selected</string>
     <string name="proxy_ip_source_nodes_section">Target nodes</string>
     <string name="proxy_ip_source_country_count">%1$s · %2$d source nodes</string>
