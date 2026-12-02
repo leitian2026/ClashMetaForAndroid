@@ -45,6 +45,24 @@ object ProxyIpSelectionGate {
     fun anyMayAct(entries: List<FollowEntry>, selectedGroup: String, selectedName: String): Boolean =
         entries.any { entryMayAct(it, selectedGroup, selectedName) }
 
+    /**
+     * #180: true when switching from the stored node to another one changes nothing: same server (hosts key) and the same
+     * hand-picked countries, a finished run exists and nothing is pending or failed. Then only the node name is stored.
+     */
+    fun sameKey(
+        oldServer: String?, newServer: String?, oldCountries: Set<String>, newCountries: Set<String>,
+        pendingRerun: String, hasWritten: Boolean, lastResult: String,
+    ): Boolean {
+        if (pendingRerun.isNotEmpty() || !hasWritten || !lastResult.startsWith(APPLIED_PREFIX)) return false
+        if (oldCountries != newCountries) return false
+        val old = oldServer?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() } ?: return false
+        val new = newServer?.trim()?.trimEnd('.')?.takeIf { it.isNotEmpty() } ?: return false
+        return old.equals(new, ignoreCase = true)
+    }
+
+    /** Start of every successful result text (see ProxyIpResultText.head). */
+    const val APPLIED_PREFIX = "应用完成"
+
     /** [isTargetNode] is only asked when the cheap checks cannot decide, because it needs the target config. */
     fun decide(
         storedName: String,

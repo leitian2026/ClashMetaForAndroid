@@ -18,6 +18,17 @@ object ProxyIpSelectionGateTests { // #180
         check(ProxyIpSelectionGate.decide("A", "", "  ", node) == Action.IGNORE, "blank name is ignored")
         check(ProxyIpSelectionGate.decide("", "", "B", node) == Action.FOLLOW, "first selection with no stored node follows")
 
+        val set = setOf("JP")
+        val ok = "应用完成，IP 无变化"
+        check(ProxyIpSelectionGate.sameKey("a.example", "A.example.", set, set, "", true, ok), "same server and countries only store the node name")
+        check(!ProxyIpSelectionGate.sameKey("a.example", "b.example", set, set, "", true, ok), "another server is applied")
+        check(!ProxyIpSelectionGate.sameKey("a.example", "a.example", set, setOf("US"), "", true, ok), "other countries are applied")
+        check(!ProxyIpSelectionGate.sameKey("a.example", "a.example", set, set, "core", true, ok), "a pending marker is applied")
+        check(!ProxyIpSelectionGate.sameKey("a.example", "a.example", set, set, "", false, ok), "nothing written yet is applied")
+        check(!ProxyIpSelectionGate.sameKey("a.example", "a.example", set, set, "", true, "核心校验失败，保留原配置"), "a failed last run is retried")
+        check(!ProxyIpSelectionGate.sameKey(null, "a.example", set, set, "", true, ok) && !ProxyIpSelectionGate.sameKey("a.example", " ", set, set, "", true, ok), "unknown or blank server is applied")
+        check(ProxyIpSelectionGate.APPLIED_PREFIX == "应用完成", "prefix matches ProxyIpResultText.head")
+
         check(ProxyIpSelectionGate.groupMatches("", "A"), "empty followGroup follows every group")
         check(ProxyIpSelectionGate.groupMatches("A", "A"), "the followed group matches")
         check(!ProxyIpSelectionGate.groupMatches("A", "B"), "another group does not match a followGroup")

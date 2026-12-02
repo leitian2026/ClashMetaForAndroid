@@ -1,6 +1,8 @@
 package com.github.kr328.clash.service.custom
 
 import android.content.Context
+import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
+import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
@@ -129,7 +131,7 @@ object ProxyIpSourceRerun {
         if (!CoreLoadedState.isLoaded) return ProxyIpPreResolved.NONE
         var pre = ProxyIpPreResolved.NONE
         candidateRules(app, groupName, selectedName).forEach { rule ->
-            if (shouldFollow(app, rule, groupName, selectedName, ticket)) {
+            if (shouldFollow(app, rule, groupName, selectedName, ticket) && !sameKey(app, rule, selectedName)) {
                 pre += ProxyIpPreResolver.forRule(app, rule.copy(hostsDomain = selectedName))
             }
         }
@@ -142,11 +144,28 @@ object ProxyIpSourceRerun {
         val coreLoaded = CoreLoadedState.isLoaded
         candidateRules(app, groupName, selectedName).forEach { rule ->
             if (!shouldFollow(app, rule, groupName, selectedName, ticket)) return@forEach
+            if (sameKey(app, rule, selectedName)) { // #180: same server and countries as the stored node: nothing to apply
+                ProxyIpSourceStore.write(app, rule.copy(hostsDomain = selectedName))
+                return@forEach
+            }
             val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (coreLoaded) "" else ProxyIpRerunMark.CORE)
             if (ProxyIpSourceStore.write(app, updated) && coreLoaded) {
                 ProxyIpSourceApplier.applyRule(app, updated, false, retry = true, pre = pre)
             }
         }
+    }
+
+    /** #180: true when the chosen node has the same server and countries as the stored one (scan reused while the file is unchanged). */
+    private fun sameKey(app: Context, rule: ProxyIpSourceRule, selectedName: String): Boolean {
+        if (rule.pendingRerun.isNotEmpty() || rule.lastWrittenIps.isEmpty()) return false // cheap checks first
+        val file = app.importedDir.resolve(rule.targetUuid + "/config.yaml")
+        if (!file.isFile || file.length() !in 1L..ConfigUpdateSnapshot.MAX_BYTES) return false
+        val scan = ProxyIpSourceCaches.scans.get(file) { runCatching { it.readText(Charsets.UTF_8) }.getOrNull() }?.scan ?: return false
+        return ProxyIpSelectionGate.sameKey(
+            ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, scan), ProxyIpSourceAutoTarget.resolve(selectedName, scan),
+            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain), ProxyIpNodeCountries.countriesFor(rule, selectedName),
+            rule.pendingRerun, rule.lastWrittenIps.isNotEmpty(), rule.lastResult,
+        )
     }
 
     /** True when [name] is a node of the rule's target config (scan reused while the file is unchanged). */

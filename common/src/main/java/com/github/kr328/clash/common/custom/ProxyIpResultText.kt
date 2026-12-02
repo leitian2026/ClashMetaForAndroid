@@ -17,6 +17,12 @@ object ProxyIpResultText {
         else -> "应用完成，$changed 个节点有变化"
     }
 
+    /** Second line of a node row: what its chosen countries currently have written ("JP：a、b；US：c"); empty when nothing. */
+    fun nodeWritten(countries: Set<String>, written: Map<String, List<String>>): String {
+        val parts = countries.sorted().mapNotNull { code -> written[code]?.takeIf { it.isNotEmpty() }?.let { code + "：" + it.joinToString("、") } }
+        return if (parts.isEmpty()) "" else "当前写入：" + parts.joinToString("；")
+    }
+
     /** The IPs written by the last run: keys are country codes (hosts) or node names (server). Empty when nothing was written. */
     fun written(ips: Map<String, List<String>>): String {
         val entries = ips.entries.filter { it.value.isNotEmpty() }

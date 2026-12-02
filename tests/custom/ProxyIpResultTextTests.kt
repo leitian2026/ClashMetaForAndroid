@@ -10,6 +10,8 @@ object ProxyIpResultTextTests { // #180
         check(ProxyIpResultText.hostsShortage("US", 1) == "US 只有 1 个候选，已写入 1 个", "hosts shortage names candidates and written count")
         check(!ProxyIpResultText.hostsShortage("US", 1).contains("保留原值"), "hosts shortage no longer says the value is kept")
         check(ProxyIpResultText.IP_LITERAL_SKIPPED == "该节点 server 是 IP，hosts 键无意义，已跳过", "IP server skip reason")
+        check(ProxyIpResultText.nodeWritten(setOf("US", "JP"), mapOf("JP" to listOf("1.1.1.1", "2.2.2.2"), "US" to listOf("3.3.3.3"))) == "当前写入：JP：1.1.1.1、2.2.2.2；US：3.3.3.3", "node row lists its countries")
+        check(ProxyIpResultText.nodeWritten(setOf("DE"), mapOf("JP" to listOf("1.1.1.1"))) == "" && ProxyIpResultText.nodeWritten(emptySet(), mapOf("JP" to listOf("1.1.1.1"))) == "", "nothing written for the node gives no line")
         check(ProxyIpResultText.written(emptyMap()) == "", "nothing written gives no text")
         check(ProxyIpResultText.written(mapOf("JP" to emptyList())) == "", "empty IP lists are skipped")
         check(

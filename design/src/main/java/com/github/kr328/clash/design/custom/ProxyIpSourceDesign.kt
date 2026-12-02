@@ -548,6 +548,18 @@ class ProxyIpSourceDesign(
     private fun hostsKeyLine(node: ProxyServerScanner.Node, countries: String): String {
         val summary = context.getString(R.string.proxy_ip_source_node_country_summary, node.name, countries)
         val key = node.server.trim()
+        return keyLine(summary, key) + writtenLine(node)
+    }
+
+    /** CUSTOM #180: only the node the rule currently follows has its countries' IPs in hosts, so only its row shows them. */
+    private fun writtenLine(node: ProxyServerScanner.Node): String {
+        val rule = currentRule ?: return ""
+        if (node.name != rule.hostsDomain || ProxyIpSourceAutoTarget.isIpLiteral(node.server)) return ""
+        val text = ProxyIpResultText.nodeWritten(nodeCountrySelections[node.name] ?: ruleCountriesForNode(node.name), rule.lastWrittenIps)
+        return if (text.isEmpty()) "" else "\n" + text
+    }
+
+    private fun keyLine(summary: String, key: String): String {
         return when {
             key.isEmpty() -> context.getString(R.string.proxy_ip_source_node_key_none, summary)
             ProxyIpSourceAutoTarget.isIpLiteral(key) -> context.getString(R.string.proxy_ip_source_node_key_ip, summary, key)
