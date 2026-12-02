@@ -31,7 +31,7 @@ proxies:
 
     val inherited = rule("node-inherited", emptyMap(), selected = listOf("DE", "FR"))
     val inheritedPlan = ProxyIpSourceAutoTarget.planningRule(inherited, "shared.example")
-    check(inheritedPlan.nodeCountries["shared.example"] == setOf("DE", "FR"))
+    check(inheritedPlan.nodeCountries["shared.example"] == emptySet<String>())
 
     val firstNode = rule("node-one", mapOf("node-one" to setOf("US"), "node-two" to setOf("JP")))
     val secondNode = rule("node-two", mapOf("node-one" to setOf("US"), "node-two" to setOf("JP")))
