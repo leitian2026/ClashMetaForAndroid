@@ -209,7 +209,7 @@ internal object ProxyIpSourcePlanner {
         val notes = buildList {
             if (candidates.skippedDomains > 0) add("核心尚未成功载入配置，跳过 " + candidates.skippedDomains + " 个域名节点")
             if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
-            if (candidates.ipv6Count > 0) add(candidates.ipv6Count.toString() + " 个 IPv6 节点未纳入 IPv4 应用")
+            if (candidates.ipv6Count > 0 && noCandidates > 0) add(candidates.ipv6Count.toString() + " 个 IPv6 节点未纳入 IPv4 应用")
             if (candidates.unknownCount > 0) add(unknownNote(candidates))
             val regressed = candidates.unknownNames.filter { it in rule.lastNodeCountries }
             if (regressed.isNotEmpty()) add(regressed.size.toString() + " 个节点以前能识别国家、现在认不出（" + nameList(regressed) + "）")

@@ -5,6 +5,7 @@ import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpResultText
+import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
@@ -392,7 +393,7 @@ object ProxyIpSourceApplier {
         entries.forEach { entry ->
             val values = when {
                 isPublicIpv4(entry.node.server) -> listOf(entry.node.server)
-                entry.domain != null -> resolved[entry.domain.lowercase().trimEnd('.')].orEmpty()
+                entry.domain != null -> ProxyIpSelection.sortedIpv4(resolved[entry.domain.lowercase().trimEnd('.')].orEmpty()) // #180: a stable order
                 else -> emptyList()
             }
             val pool = pools.getOrPut(entry.country) { LinkedHashSet() }

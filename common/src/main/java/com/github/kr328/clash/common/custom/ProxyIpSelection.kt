@@ -23,7 +23,7 @@ object ProxyIpSelection {
         val limit = count.coerceAtLeast(1)
         if (keepPrevious) {
             val selected = previous.distinct().filter { it in available }.take(limit).toMutableList()
-            available.forEach { ip -> if (selected.size < limit && ip !in selected) selected += ip }
+            fillDiverse(selected, available, limit)
             return CountrySelection(selected, (limit - selected.size).coerceAtLeast(0), true)
         }
         if (available.size <= limit) return CountrySelection(available, (limit - available.size).coerceAtLeast(0), true)
@@ -31,6 +31,30 @@ object ProxyIpSelection {
         val start = previousLast?.let { (it + 1) % available.size } ?: 0
         val selected = List(limit) { offset -> available[(start + offset) % available.size] }
         return CountrySelection(selected, 0, true)
+    }
+
+    /** #180: the /24 of an IPv4 address (a value without a dot is its own group). */
+    private fun group(ip: String): String = ip.substringBeforeLast('.')
+
+    /** #180: fills free slots in order, first with IPs from /24 groups not yet used, then with whatever is left. */
+    private fun fillDiverse(selected: MutableList<String>, order: List<String>, limit: Int) {
+        if (selected.size >= limit) return
+        val used = HashSet<String>()
+        selected.forEach { used.add(group(it)) }
+        order.forEach { ip -> if (selected.size < limit && ip !in selected && used.add(group(ip))) selected += ip }
+        order.forEach { ip -> if (selected.size < limit && ip !in selected) selected += ip }
+    }
+
+    /** #180: IPv4 strings in numeric order (anything else sorts after, as text), so the same answer always gives the same order. */
+    fun sortedIpv4(ips: List<String>): List<String> {
+        fun key(ip: String): Long? {
+            val parts = ip.split('.')
+            if (parts.size != 4) return null
+            var value = 0L
+            for (part in parts) value = value * 256 + (part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null)
+            return value
+        }
+        return ips.sortedWith(compareBy<String> { key(it) == null }.thenBy { key(it) ?: 0L }.thenBy { it })
     }
 
     /**

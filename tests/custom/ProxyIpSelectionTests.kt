@@ -4,6 +4,17 @@ import com.github.kr328.clash.common.custom.ProxyIpSelection
 
 object ProxyIpSelectionTests {
     fun run() {
+        val diverse = ProxyIpSelection.selectCountry(emptyList(), listOf("1.1.1.1", "1.1.1.2", "2.2.2.2"), 2, keepPrevious = true)
+        check(diverse.selected == listOf("1.1.1.1", "2.2.2.2"), "free slots prefer another /24")
+        val sameGroup = ProxyIpSelection.selectCountry(emptyList(), listOf("1.1.1.1", "1.1.1.2", "1.1.1.3"), 2, keepPrevious = true)
+        check(sameGroup.selected == listOf("1.1.1.1", "1.1.1.2") && sameGroup.shortage == 0, "one /24 only falls back to subscription order")
+        val keepGroup = ProxyIpSelection.selectCountry(listOf("1.1.1.1"), listOf("1.1.1.2", "1.1.1.1", "3.3.3.3"), 2, keepPrevious = true)
+        check(keepGroup.selected == listOf("1.1.1.1", "3.3.3.3"), "a kept IP counts for its /24 and is never swapped")
+        check(
+            ProxyIpSelection.sortedIpv4(listOf("10.0.0.10", "x", "10.0.0.9", "9.9.9.9")) == listOf("9.9.9.9", "10.0.0.9", "10.0.0.10", "x"),
+            "IPv4 sorts numerically, other values last",
+        )
+
         val stable = ProxyIpSelection.selectCountry(
             previous = listOf("2.2.2.2", "1.1.1.1"),
             candidates = listOf("1.1.1.1", "2.2.2.2", "3.3.3.3"),

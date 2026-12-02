@@ -75,6 +75,11 @@ object ProxyIpSourcePlannerTests { // #180
         )
         check(shortServer.result.contains("IP 数量不足 1 个，未匹配项保留原值"), "server mode keeps its own shortage text (unmatched nodes really keep the old server)")
 
+        val v6 = ProxyIpSourcePlanner.buildPlan(hostsRule, hostsText, candidates(mapOf("US" to listOf("9.9.9.9"))).copy(ipv6Count = 2), manual = false)
+        check(!v6.result.contains("IPv6"), "IPv6 nodes are not mentioned while IPv4 candidates exist")
+        val v6None = ProxyIpSourcePlanner.buildPlan(hostsRule, hostsText, candidates(mapOf("US" to emptyList<String>())).copy(ipv6Count = 2), manual = false)
+        check(v6None.result.contains("2 个 IPv6 节点未纳入 IPv4 应用"), "IPv6 nodes are mentioned when a country has no IPv4 candidate")
+
         var scans = 0
         val sharedScan = { scans++; ProxyServerScanner.scan(serverText) }
         val withScan = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("8.8.8.8"))), manual = false, targetScan = sharedScan)
