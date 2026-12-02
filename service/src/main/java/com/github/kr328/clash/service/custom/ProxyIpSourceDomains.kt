@@ -29,7 +29,7 @@ object ProxyIpSourceDomains {
      * #180: per selected country, the pool entries in node order (a domain to resolve or a literal public IPv4, exactly
      * what the candidate pool is built from) with the IPs written last time, for the staged resolve of automatic runs.
      */
-    fun needs(
+    internal fun needs(
         scan: ProxyServerScanner.Result,
         countries: Set<String>,
         matches: List<ProxyCountryMatcher.Match>?,
