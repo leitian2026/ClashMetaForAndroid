@@ -27,6 +27,8 @@ data class ProxyIpSourceRule(
     val pendingRerun: String = "",
     val lastAppliedAt: Long = 0L,
     val lastResult: String = "",
+    /** Automatic mode: only a selection made in this proxy group is followed; empty follows every group. */
+    val followGroup: String = "",
 ) {
     enum class Mode { Hosts, Server }
 

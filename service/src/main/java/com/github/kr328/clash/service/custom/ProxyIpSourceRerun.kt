@@ -30,31 +30,32 @@ object ProxyIpSourceRerun {
         }
     }
 
-    private val selectionTicket = ProxyIpLatestTicket()
+    private val selectionTickets = ProxyIpSelectionTickets()
 
     /**
      * Selection-event entry: follows the chosen node for automatic hosts rules and reruns. Everything runs on one
-     * background thread under the apply lock; a newer event that queued behind this one supersedes it, and the
-     * rules are re-read after the lock is taken, so an old snapshot can never overwrite a newer selection.
+     * background thread under the apply lock; a newer event of the same scope that queued behind this one supersedes
+     * it, and the rules are re-read after the lock is taken, so an old snapshot can never overwrite a newer selection.
+     * [groupName] is the proxy group the node was chosen in; a rule with a followGroup ignores other groups.
      */
-    fun onProxySelectionChanged(context: Context, selectedName: String) {
+    fun onProxySelectionChanged(context: Context, groupName: String, selectedName: String) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         val app = context.applicationContext
-        val ticket = selectionTicket.next()
+        val ticket = selectionTickets.next(groupName)
         thread(name = "custom-proxy-ip-selection") {
             synchronized(ProxyIpSourceApplier.applyLock) {
-                if (selectionTicket.isLatest(ticket)) {
-                    runCatching { runBlocking { followSelection(app, selectedName) } }
-                }
+                runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket) } }
             }
         }
     }
 
-    private suspend fun followSelection(app: Context, selectedName: String) {
+    private suspend fun followSelection(app: Context, groupName: String, selectedName: String, ticket: Long) {
         val coreLoaded = CoreLoadedState.isLoaded
         ProxyIpSourceStore.list(app).filter {
             it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget
         }.forEach { rule ->
+            if (!ProxyIpSelectionGate.groupMatches(rule.followGroup, groupName)) return@forEach
+            if (!selectionTickets.isLatest(ticket, groupName, rule.followGroup)) return@forEach
             val action = ProxyIpSelectionGate.decide(rule.hostsDomain, rule.pendingRerun, selectedName) {
                 targetHasNode(app, rule, selectedName)
             }

@@ -55,4 +55,8 @@
     <string name="proxy_ip_source_delete_only">Delete only</string>
     <string name="proxy_ip_source_deleted">Rule deleted</string>
     <string name="proxy_ip_source_delete_failed">Restore failed, the rule was kept</string>
+    <string name="proxy_ip_source_follow_group">Follow group: %1$s</string>
+    <string name="proxy_ip_source_follow_group_all">All groups</string>
+    <string name="proxy_ip_source_follow_group_title">Choose group to follow</string>
+    <string name="proxy_ip_source_follow_group_unavailable">Core is not running, only All groups can be chosen</string>
 </resources>

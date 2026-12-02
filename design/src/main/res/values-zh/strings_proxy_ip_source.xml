@@ -52,4 +52,8 @@
     <string name="proxy_ip_source_delete_only">仅删除</string>
     <string name="proxy_ip_source_deleted">规则已删除</string>
     <string name="proxy_ip_source_delete_failed">还原失败，规则已保留</string>
+    <string name="proxy_ip_source_follow_group">跟随分组：%1$s</string>
+    <string name="proxy_ip_source_follow_group_all">全部分组</string>
+    <string name="proxy_ip_source_follow_group_title">选择要跟随的分组</string>
+    <string name="proxy_ip_source_follow_group_unavailable">核心未运行，只能选“全部分组”</string>
 </resources>

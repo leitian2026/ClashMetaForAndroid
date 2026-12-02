@@ -88,7 +88,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
 
                                 states[it.index].now = it.name
                             }
-                            ProxyIpSourceRerun.onProxySelectionChanged(this@ProxyActivity, it.name)
+                            ProxyIpSourceRerun.onProxySelectionChanged(this@ProxyActivity, names[it.index], it.name)
 
                             design.requestRedrawVisible()
                         }

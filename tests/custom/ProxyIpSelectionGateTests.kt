@@ -1,6 +1,6 @@
 package com.github.kr328.clash.design.custom.editor
 
-import com.github.kr328.clash.service.custom.ProxyIpLatestTicket
+import com.github.kr328.clash.service.custom.ProxyIpSelectionTickets
 import com.github.kr328.clash.service.custom.ProxyIpSelectionGate
 import com.github.kr328.clash.service.custom.ProxyIpSelectionGate.Action
 
@@ -17,10 +17,18 @@ object ProxyIpSelectionGateTests { // #180
         check(ProxyIpSelectionGate.decide("A", "", "  ", node) == Action.IGNORE, "blank name is ignored")
         check(ProxyIpSelectionGate.decide("", "", "B", node) == Action.FOLLOW, "first selection with no stored node follows")
 
-        val tickets = ProxyIpLatestTicket()
-        val a = tickets.next()
-        check(tickets.isLatest(a), "a lone event is the latest")
-        val b = tickets.next()
-        check(!tickets.isLatest(a) && tickets.isLatest(b), "a newer event supersedes the older one")
+        check(ProxyIpSelectionGate.groupMatches("", "A"), "empty followGroup follows every group")
+        check(ProxyIpSelectionGate.groupMatches("A", "A"), "the followed group matches")
+        check(!ProxyIpSelectionGate.groupMatches("A", "B"), "another group does not match a followGroup")
+
+        val tickets = ProxyIpSelectionTickets()
+        val a = tickets.next("G1")
+        check(tickets.isLatest(a, "G1", "") && tickets.isLatest(a, "G1", "G1"), "a lone event is the latest")
+        val b = tickets.next("G1")
+        check(!tickets.isLatest(a, "G1", "") && tickets.isLatest(b, "G1", ""), "a newer event supersedes the older one")
+        check(!tickets.isLatest(a, "G1", "G1") && tickets.isLatest(b, "G1", "G1"), "a newer event of the same group supersedes for a followed group")
+        val c = tickets.next("G2")
+        check(tickets.isLatest(b, "G1", "G1"), "an event of another group does not cancel a followed group")
+        check(!tickets.isLatest(b, "G1", "") && tickets.isLatest(c, "G2", ""), "an every-group rule is superseded by any newer event")
     }
 }

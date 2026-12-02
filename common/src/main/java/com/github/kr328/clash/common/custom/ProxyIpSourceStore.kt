@@ -141,6 +141,7 @@ object ProxyIpSourceStore {
         put("pendingRerun", rule.pendingRerun)
         put("lastAppliedAt", rule.lastAppliedAt)
         put("lastResult", rule.lastResult)
+        put("followGroup", rule.followGroup)
     }
 
     private fun decode(json: JSONObject): ProxyIpSourceRule {
@@ -175,6 +176,7 @@ object ProxyIpSourceStore {
             pendingRerun = json.optString("pendingRerun"),
             lastAppliedAt = json.optLong("lastAppliedAt"),
             lastResult = json.optString("lastResult"),
+            followGroup = json.optString("followGroup"),
         )
     }
 

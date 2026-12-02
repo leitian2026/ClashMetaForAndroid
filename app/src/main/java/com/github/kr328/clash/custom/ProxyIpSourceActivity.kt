@@ -156,6 +156,18 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 launch { refreshAutoNode(profile, scan.first, rule ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true)) }
                             }
                         }
+                        is ProxyIpSourceDesign.Request.ChooseFollowGroup -> launch {
+                            page.showFollowGroupChoices(followGroupCandidates(selectedTargetScan?.first))
+                        }
+                        is ProxyIpSourceDesign.Request.FollowGroupChanged -> {
+                            val profile = selectedTarget
+                            val scan = selectedTargetScan
+                            if (profile != null && scan != null) {
+                                val base = selectedTargetRule
+                                    ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true)
+                                launch { refreshAutoNode(profile, scan.first, base.copy(followGroup = request.group)) }
+                            }
+                        }
                         is ProxyIpSourceDesign.Request.Preview -> launch {
                             // Runs in :background (core, locks); the page only gets a short summary back.
                             page.showPreview(
@@ -204,13 +216,18 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val nodeName = try {
             if (scan == null || scan.nodes.isEmpty()) null else withContext(Dispatchers.IO) {
                 withClash {
-                    val groupNames = queryProxyGroupNames(true)
-                    val servers = scan.nodes.map { it.name }.toSet()
-                    groupNames.asSequence().mapNotNull { name ->
-                        runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
-                    }.firstOrNull { group ->
-                        group.type == "Selector" && group.proxies.any { it.name in servers }
-                    }?.now
+                    if (rule.followGroup.isNotEmpty()) {
+                        // CUSTOM #180: show the node chosen in the followed group only.
+                        runCatching { queryProxyGroup(rule.followGroup, ProxySort.Default) }.getOrNull()?.now
+                    } else {
+                        val groupNames = queryProxyGroupNames(true)
+                        val servers = scan.nodes.map { it.name }.toSet()
+                        groupNames.asSequence().mapNotNull { name ->
+                            runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
+                        }.firstOrNull { group ->
+                            group.type == "Selector" && group.proxies.any { it.name in servers }
+                        }?.now
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -222,6 +239,23 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }
             ?: "核心未运行"
         design?.showAutoNode(display)
+    }
+
+    /** CUSTOM #180: selector groups that contain a target node, for the "follow group" choice; empty when the core is not running. */
+    private suspend fun followGroupCandidates(scan: ProxyServerScanner.Result?): List<String> = try {
+        if (scan == null || scan.nodes.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
+            withClash {
+                val servers = scan.nodes.map { it.name }.toSet()
+                queryProxyGroupNames(true).filter { name ->
+                    val group = runCatching { queryProxyGroup(name, ProxySort.Default) }.getOrNull()
+                    group != null && group.type == "Selector" && group.proxies.any { it.name in servers }
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     private suspend fun scan(profile: Profile): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {

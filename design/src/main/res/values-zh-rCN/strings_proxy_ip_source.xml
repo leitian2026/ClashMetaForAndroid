@@ -21,4 +21,8 @@
     <string name="proxy_ip_source_node_countries_section">按目标节点选择国家</string>
     <string name="proxy_ip_source_node_country_summary">%1$s · %2$s</string>
     <string name="proxy_ip_source_node_country_unselected">未选择国家</string>
+    <string name="proxy_ip_source_follow_group">跟随分组：%1$s</string>
+    <string name="proxy_ip_source_follow_group_all">全部分组</string>
+    <string name="proxy_ip_source_follow_group_title">选择要跟随的分组</string>
+    <string name="proxy_ip_source_follow_group_unavailable">核心未运行，只能选“全部分组”</string>
 </resources>
