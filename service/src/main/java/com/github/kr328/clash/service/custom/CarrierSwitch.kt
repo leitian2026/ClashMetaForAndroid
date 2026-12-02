@@ -222,8 +222,7 @@ object CarrierSwitch {
         val switched = if (running) {
             val success = Clash.patchSelector(target.group, target.node)
             if (success) {
-                SelectionDao().setSelected(Selection(uuid, target.group, target.node))
-                ProxyIpSourceRerun.onProxySelectionChanged(context, target.group, target.node) // #180: auto target follows the switch
+                CarrierSwitchSelection.apply(context, uuid, target.group, target.node)
             }
             success
         } else {
