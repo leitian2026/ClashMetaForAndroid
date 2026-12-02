@@ -7,8 +7,8 @@ object ProxyIpNodeCountriesTests {
     fun run() {
         val base = ProxyIpSourceRule("source", "target", ProxyIpSourceRule.Mode.Server,
             selectedCountries = listOf("US", "JP"))
-        check(ProxyIpNodeCountries.countriesFor(base, "node-a") == setOf("US", "JP"),
-            "node countries fall back to rule selection")
+        check(ProxyIpNodeCountries.countriesFor(base, "node-a").isEmpty(),
+            "node without a hand-picked country gets none, rule selection is no fallback")
         val overridden = base.copy(nodeCountries = mapOf("node-a" to setOf("DE", "FR")))
         check(ProxyIpNodeCountries.countriesFor(overridden, "node-a") == setOf("DE", "FR"),
             "node countries use explicit selection")

@@ -27,6 +27,12 @@ object ProxyIpSourcePlannerTests { // #180
         check(second.rule.lastWrittenIps["US"] == listOf("9.9.9.9"), "automatic rerun keeps the previous IP while it is in the pool")
         check(second.result == "应用完成，IP 无变化", "automatic rerun reports no change")
 
+        val autoRule = hostsRule.copy(hostsAutoTarget = true)
+        val autoNoPick = ProxyIpSourcePlanner.buildPlan(autoRule, hostsText, pool, manual = false)
+        check(autoNoPick.text == hostsText && autoNoPick.result == "没有选择国家", "automatic node without a hand-picked country is not updated")
+        val autoPicked = ProxyIpSourcePlanner.buildPlan(autoRule.copy(nodeCountries = mapOf("old.example" to setOf("US"))), hostsText, pool, manual = false)
+        check(autoPicked.text.contains("9.9.9.9"), "automatic node with a hand-picked country is updated")
+
         val none = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = emptyList()), hostsText, pool, manual = false)
         check(none.text == hostsText && none.result == "没有选择国家", "no selected country changes nothing")
 

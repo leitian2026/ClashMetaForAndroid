@@ -513,7 +513,7 @@ class ProxyIpSourceDesign(
         }
     }
 
-    private fun ruleCountriesForNode(name: String): Set<String> = currentRule?.nodeCountries?.get(name) ?: selectedCountries.toSet()
+    private fun ruleCountriesForNode(name: String): Set<String> = currentRule?.nodeCountries?.get(name) ?: emptySet()
 
     private fun save() {
         val sourceProfile = source
@@ -522,7 +522,10 @@ class ProxyIpSourceDesign(
             Toast.makeText(context, R.string.proxy_ip_source_choose_profiles_first, Toast.LENGTH_SHORT).show()
             return
         }
-        if (selectedCountries.isEmpty() && !(mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget && nodeCountrySelections.values.any { it.isNotEmpty() })) {
+        val noCountry = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
+            nodeCountrySelections.values.none { it.isNotEmpty() } // CUSTOM #180: automatic mode needs a hand-picked node country
+        } else selectedCountries.isEmpty()
+        if (noCountry) {
             Toast.makeText(context, R.string.proxy_ip_source_need_country, Toast.LENGTH_SHORT).show()
             return
         }

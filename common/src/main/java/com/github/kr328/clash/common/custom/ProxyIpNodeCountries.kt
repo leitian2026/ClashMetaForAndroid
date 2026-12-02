@@ -1,9 +1,9 @@
 package com.github.kr328.clash.common.custom
 
-/** CUSTOM #180: resolves automatic-mode countries per selected target node. */
+/** CUSTOM #180: resolves automatic-mode countries per selected target node; only a hand-picked entry counts, there is no fallback. */
 object ProxyIpNodeCountries {
     fun countriesFor(rule: ProxyIpSourceRule, nodeName: String): Set<String> =
-        rule.nodeCountries[nodeName] ?: rule.selectedCountries.toSet()
+        rule.nodeCountries[nodeName] ?: emptySet()
 
     fun summary(countries: Set<String>): String =
         when {
