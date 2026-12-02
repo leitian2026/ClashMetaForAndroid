@@ -67,6 +67,7 @@ fi
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpManualHandoff.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourcePlanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/UptimeFormat.kt" \
+  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/StampedCache.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/NotificationDisplayPolicy.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/IpTextFit.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/IpTestIpv6.kt" \
@@ -103,6 +104,7 @@ fi
   "$ROOT/tests/custom/BackupExtrasRestoreTests.kt" \
   "$ROOT/tests/custom/TestMain.kt" \
   "$ROOT/tests/custom/UptimeFormatTests.kt" \
+  "$ROOT/tests/custom/StampedCacheTests.kt" \
   "$ROOT/tests/custom/NotificationDisplayPolicyTests.kt" \
   "$ROOT/tests/custom/IpTextFitTests.kt" \
   "$ROOT/tests/custom/IpTestIpv6Tests.kt" \

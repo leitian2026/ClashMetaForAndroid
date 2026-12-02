@@ -1,8 +1,6 @@
 package com.github.kr328.clash.custom
 
 import com.github.kr328.clash.core.custom.CustomConnections
-import com.github.kr328.clash.core.custom.IssuesSnapshot
-import com.github.kr328.clash.common.custom.NetworkIdentityStore
 import com.github.kr328.clash.design.custom.IssuesDisplayState
 import com.github.kr328.clash.design.MainDesign
 import kotlinx.coroutines.CancellationException
@@ -24,27 +22,20 @@ suspend fun MainDesign.refreshCustom(running: Boolean) {
     ) ConfigVerified.mark(context)
 }
 
-// CUSTOM (CUSTOM.md #53): the card for problems of the running config. Asked whenever the home page is fetched or
-// refreshed by an event; nothing here runs on its own.
+// CUSTOM (CUSTOM.md #53, changes.md #35): the card for problems of the running config. Asked whenever the home page is
+// fetched or refreshed by an event; nothing here runs on its own. Only the core's text is asked for here; reading the
+// small files, parsing, and redrawing only when an input changed are done by MainIssuesFeed (off the main thread).
 suspend fun MainDesign.refreshIssues(running: Boolean): IssuesDisplayState {
-    var snapshot: IssuesSnapshot? = null
+    var raw: String? = null
     var readFailed: String? = null
     if (running) {
         try {
-            snapshot = IssuesSnapshot.parse(withClash { queryCustomConnections(CustomConnections.SORT_ISSUES, "") })
+            raw = withClash { queryCustomConnections(CustomConnections.SORT_ISSUES, "") }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             readFailed = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
         }
     }
-    // CUSTOM (CUSTOM.md #168): read the service process' atomic network identity snapshot, including when stopped.
-    val result = IssuesDisplayState.Summary(
-        running = running,
-        snapshot = snapshot,
-        identity = NetworkIdentityStore.read(context),
-        readFailed = readFailed,
-    )
-    setCustomIssues(result)
-    return result
+    return refreshCustomIssues(running, raw, readFailed)
 }

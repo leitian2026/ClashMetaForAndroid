@@ -8,11 +8,7 @@ import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.TextView
 import com.github.kr328.clash.core.model.TunnelState
-import com.github.kr328.clash.common.custom.CarrierSwitchEnabledStore
 import com.github.kr328.clash.common.custom.UpdateGuardRecord
-import com.github.kr328.clash.common.custom.UpdateGuardStore
-import com.github.kr328.clash.common.custom.ProxyIpSourceStore // CUSTOM #180
-import java.util.UUID
 import com.github.kr328.clash.common.custom.NetworkIdentitySnapshot
 import com.github.kr328.clash.core.custom.IssuesSnapshot
 import com.github.kr328.clash.design.R
@@ -23,6 +19,9 @@ sealed class IssuesDisplayState {
         val running: Boolean,
         val snapshot: IssuesSnapshot?,
         val identity: NetworkIdentitySnapshot?,
+        val proxyIpStatus: String?, // CUSTOM #180: result line of the most recently saved country-IP rule
+        val automaticEnabled: Boolean, // CUSTOM #169: the global automatic carrier-switch switch
+        val updateGuard: UpdateGuardRecord?, // CUSTOM #173: newest warning that was not ignored
         val readFailed: String? = null,
     ) : IssuesDisplayState()
 }
@@ -45,43 +44,18 @@ class MainCustomCards(
     private val issuesCard: com.github.kr328.clash.design.view.LargeActionCard? =
         root.findViewById(R.id.custom_issues_card)
 
-    // CUSTOM: read per-subscription warning files only when a file's modification time changes.
-    private var updateGuardSignature: Long? = null
-    private var cachedUpdateGuard: UpdateGuardRecord? = null
-
-    private fun updateGuard(): UpdateGuardRecord? {
-        val directory = context.filesDir.resolve("custom/update_guard")
-        val files = directory.listFiles()?.filter { it.isFile && it.extension == "json" }?.sortedBy { it.name }.orEmpty()
-        var signature = files.size.toLong()
-        for (file in files) {
-            signature = signature * 31L + file.name.hashCode()
-            signature = signature * 31L + file.lastModified()
-            signature = signature * 31L + file.length()
-        }
-        if (updateGuardSignature == signature) return cachedUpdateGuard
-
-        updateGuardSignature = signature
-        cachedUpdateGuard = files.mapNotNull { file ->
-            val uuid = try { UUID.fromString(file.nameWithoutExtension) } catch (_: Exception) { null }
-                ?: return@mapNotNull null
-            UpdateGuardStore.read(context, uuid)?.takeIf { !it.ignored }
-        }.maxByOrNull { it.time }
-        return cachedUpdateGuard
-    }
-
     // CUSTOM #168: this card stays visible even when Clash is stopped or there are no problems.
     fun setIssues(state: IssuesDisplayState) {
         val card = issuesCard ?: return
         val summary = state as? IssuesDisplayState.Summary ?: return
         val active = summary.snapshot?.items.orEmpty().filter { !it.ignored && !it.resolved }
-        val updateGuard = updateGuard()
-        val proxyIpStatus = ProxyIpSourceStore.mostRecentlySaved(context)
-            ?.takeIf { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }?.lastResult
+        val updateGuard = summary.updateGuard // CUSTOM changes.md #35: read off the main thread by MainIssuesFeed
+        val proxyIpStatus = summary.proxyIpStatus
         val identity = summary.identity
         val networkError = identity?.takeIf { it.hasNetworkError }
         val total = active.size + (if (networkError != null) 1 else 0) + (if (updateGuard != null) 1 else 0)
         val switchResult = identity?.switchResult.orEmpty()
-        val automaticEnabled = CarrierSwitchEnabledStore.read(context)
+        val automaticEnabled = summary.automaticEnabled
         val onlyMissingSwitchTarget = active.isEmpty() &&
             summary.readFailed == null &&
             identity?.error.isNullOrEmpty() &&

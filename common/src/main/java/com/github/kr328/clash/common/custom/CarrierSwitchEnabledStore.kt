@@ -22,6 +22,10 @@ object CarrierSwitchEnabledStore {
         }
     }
 
+    /** CUSTOM (changes.md #35): cheap change marker of the file (nothing is opened); take it BEFORE [read]. */
+    fun stamp(context: Context): String =
+        FileStamp.of(File(context.applicationContext.filesDir, "custom_carrier_switch_enabled.json"))
+
     fun write(context: Context, enabled: Boolean): Boolean = synchronized(lock) {
         val atomic = file(context)
         var stream: java.io.FileOutputStream? = null

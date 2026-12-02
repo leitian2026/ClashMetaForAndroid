@@ -15,6 +15,10 @@ object NetworkIdentityStore {
         readUnlocked(context)
     }
 
+    /** CUSTOM (changes.md #35): cheap change marker of the file (nothing is opened); take it BEFORE [read]. */
+    fun stamp(context: Context): String =
+        FileStamp.of(File(context.applicationContext.filesDir, FILE_NAME))
+
     fun write(context: Context, value: NetworkIdentitySnapshot) = synchronized(lock) {
         writeUnlocked(context, value)
     }

@@ -50,6 +50,7 @@ fun main() {
     ConfigProxyCountTests.run()
     SavedIpSortVisibilityTests.run()
     UptimeFormatTests.run()
+    StampedCacheTests.run()
     NotificationDisplayPolicyTests.run()
     IpTextFitTests.run()
     IpTestIpv6Tests.run()

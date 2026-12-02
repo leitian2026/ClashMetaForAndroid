@@ -41,6 +41,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     // CUSTOM: GeoSite reminder + current node IP on the proxy card, CUSTOM.md #6, #7
     private val customCards = MainCustomCards(context, binding.root)
 
+    // CUSTOM: changes.md #35: reads the issues card's small files off the main thread and redraws it only when an input changed
+    private val customIssuesFeed = com.github.kr328.clash.design.custom.MainIssuesFeed(context, customCards)
+
     // CUSTOM: top-right menu (cloud backup, local export / import), CUSTOM.md #32
     private val customMenu = MainCustomMenu(context, binding.root)
 
@@ -67,12 +70,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    // CUSTOM (CUSTOM.md #53): the card for problems of the running config
-    suspend fun setCustomIssues(state: IssuesDisplayState) {
-        withContext(Dispatchers.Main) {
-            customCards.setIssues(state)
-        }
-    }
+    // CUSTOM (CUSTOM.md #53, changes.md #35): the card for problems of the running config
+    suspend fun refreshCustomIssues(running: Boolean, raw: String?, readFailed: String?): IssuesDisplayState =
+        customIssuesFeed.refresh(running, raw, readFailed)
 
     suspend fun setProfileName(name: String?) {
         withContext(Dispatchers.Main) {
