@@ -18,4 +18,19 @@ fun proxyIpSourceTargetFollowTests() {
     check(next(active = "a", last = "b", selected = "a") == null) { "already shown target is not reloaded" }
     check(next(active = "a", last = "a", selected = "a", force = true) == null) { "forced but already shown stays" }
     check(next(active = "url", last = "a", force = true) == null) { "forced with a subscription active stays" }
+
+    check(ProxyIpSourceTargetFollow.activeChanged("b", "a", false)) { "a changed active profile reloads the lists" }
+    check(!ProxyIpSourceTargetFollow.activeChanged("a", "a", false)) { "an unchanged active profile does not reload" }
+    check(ProxyIpSourceTargetFollow.activeChanged("a", "a", true)) { "choosing auto reloads once" }
+    check(!ProxyIpSourceTargetFollow.activeChanged(null, "a", true)) { "no active profile never reloads" }
+
+    check(ProxyIpSourceTargetFollow.holding(true, "url", targets)) { "active subscription is held" }
+    check(!ProxyIpSourceTargetFollow.holding(true, "a", targets)) { "active target is not held" }
+    check(!ProxyIpSourceTargetFollow.holding(false, "url", targets)) { "pinned target is never held" }
+    check(!ProxyIpSourceTargetFollow.holding(true, null, targets)) { "no active profile is not held" }
+
+    check(ProxyIpSourceTargetFollow.defaultSourceId(listOf("s1"), "s9") == "s1") { "the only subscription wins" }
+    check(ProxyIpSourceTargetFollow.defaultSourceId(listOf("s1", "s2"), "s2") == "s2") { "several: the recent one" }
+    check(ProxyIpSourceTargetFollow.defaultSourceId(listOf("s1", "s2"), "gone") == null) { "a vanished recent one is ignored" }
+    check(ProxyIpSourceTargetFollow.defaultSourceId(emptyList(), "s1") == null) { "no subscription, no default" }
 }

@@ -41,6 +41,8 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     private var lastActiveId: String? = null
     private var allSources: List<Profile> = emptyList()
     private var allTargets: List<Profile> = emptyList()
+    private var recentSourceId: String? = null
+    private var initialStartPending = true
 
     /** The IPs the last run wrote (shown under the result); the rule file is shared with :background. */
     private suspend fun writtenOf(targetUuid: String): String = withContext(Dispatchers.IO) {
@@ -66,7 +68,6 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         refreshSourceUpdatedAt()
-        refreshAutoNodeWhenForeground()
     }
 
     private fun refreshAutoNodeWhenForeground() {
@@ -90,8 +91,8 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
 
     override suspend fun main() {
         val all = withProfile { queryAll() }
-        val sources = all.filter { it.imported && !it.pending && it.type != Profile.Type.File }
-        val targets = all.filter { it.imported && !it.pending && it.type == Profile.Type.File }
+        val sources = sourcesOf(all)
+        val targets = targetsOf(all)
         allSources = sources
         allTargets = targets
         val page = ProxyIpSourceDesign(this, sources, targets)
@@ -107,10 +108,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val recentTarget = recentRule?.let { saved ->
             targets.firstOrNull { it.uuid.toString() == saved.targetUuid }
         }
-        page.showTargetFollowing(true)
+        recentSourceId = recentRule?.sourceUuid
         val activeId = activeProfileId()
         lastActiveId = activeId
         val activeTarget = targets.firstOrNull { it.uuid.toString() == activeId }
+        page.showTargetFollowing(true, holding = activeId != null && activeTarget == null)
         if (activeTarget != null) {
             selectTarget(page, activeTarget)
         } else if (recentRule != null && recentSource != null && recentTarget != null) {
@@ -133,7 +135,12 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                     when (it) {
                         Event.ServiceRecreated -> finish()
                         Event.ProfileUpdateCompleted -> refreshSourceUpdatedAt()
-                        Event.ActivityStart, Event.ProfileChanged -> followActiveTarget(page, false)
+                        Event.ActivityStart -> when {
+                            consumeInitialStart() -> Unit
+                            !followActiveTarget(page, false) -> refreshAutoNodeWhenForeground() // no switch: refresh the node once
+                            else -> Unit
+                        }
+                        Event.ProfileChanged -> followActiveTarget(page, false)
                         else -> Unit
                     }
                 }
@@ -222,17 +229,43 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
 
     private suspend fun activeProfileId(): String? = withProfile { queryActive() }?.uuid?.toString()
 
-    /** CUSTOM #180: one active-profile query per page start / profile change; no polling. */
-    private suspend fun followActiveTarget(page: ProxyIpSourceDesign, force: Boolean) {
-        if (!followActive) return
+    private fun sourcesOf(all: List<Profile>) = all.filter { it.imported && !it.pending && it.type != Profile.Type.File }
+
+    private fun targetsOf(all: List<Profile>) = all.filter { it.imported && !it.pending && it.type == Profile.Type.File }
+
+    /** The page's own first ActivityStart is already covered by the initial load. */
+    private fun consumeInitialStart(): Boolean = initialStartPending.also { initialStartPending = false }
+
+    private suspend fun reloadProfiles(page: ProxyIpSourceDesign) {
+        val all = withProfile { queryAll() }
+        allSources = sourcesOf(all)
+        allTargets = targetsOf(all)
+        page.updateProfiles(allSources, allTargets)
+    }
+
+    /**
+     * CUSTOM #180: one active-profile query per page start / profile change; no polling. The lists are re-read
+     * only when the active profile changed. Returns true when the page switched to another target.
+     */
+    private suspend fun followActiveTarget(page: ProxyIpSourceDesign, force: Boolean): Boolean {
+        if (!followActive) return false
         val activeId = activeProfileId()
+        if (ProxyIpSourceTargetFollow.activeChanged(activeId, lastActiveId, force)) reloadProfiles(page)
+        val targetIds = allTargets.map { it.uuid.toString() }
         val next = ProxyIpSourceTargetFollow.nextTarget(
-            followActive, activeId, lastActiveId,
-            allTargets.map { it.uuid.toString() }, selectedTarget?.uuid?.toString(), force,
+            followActive, activeId, lastActiveId, targetIds, selectedTarget?.uuid?.toString(), force,
         )
         lastActiveId = activeId
-        val profile = allTargets.firstOrNull { it.uuid.toString() == next } ?: return
+        page.showTargetFollowing(true, ProxyIpSourceTargetFollow.holding(true, activeId, targetIds))
+        val profile = allTargets.firstOrNull { it.uuid.toString() == next } ?: return false
         selectTarget(page, profile)
+        return true
+    }
+
+    private suspend fun applySource(page: ProxyIpSourceDesign, profile: Profile) {
+        selectedSource = profile
+        page.showSource(profile, scan(profile))
+        refreshSourceUpdatedAt()
     }
 
     private suspend fun selectTarget(page: ProxyIpSourceDesign, profile: Profile) {
@@ -242,10 +275,12 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val savedSource = rule?.let { saved ->
             allSources.firstOrNull { it.uuid.toString() == saved.sourceUuid }
         }
-        if (savedSource != null) {
-            selectedSource = savedSource
-            page.showSource(savedSource, scan(savedSource))
-            refreshSourceUpdatedAt()
+        when {
+            savedSource != null -> applySource(page, savedSource)
+            selectedSource == null -> { // no rule and no subscription chosen yet: preselect the only / recent one
+                val id = ProxyIpSourceTargetFollow.defaultSourceId(allSources.map { it.uuid.toString() }, recentSourceId)
+                allSources.firstOrNull { it.uuid.toString() == id }?.let { applySource(page, it) }
+            }
         }
         val target = scanTarget(profile)
         page.showTarget(profile, target?.first, rule, target?.second?.keys.orEmpty())

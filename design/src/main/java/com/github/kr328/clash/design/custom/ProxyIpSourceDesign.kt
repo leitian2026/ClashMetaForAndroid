@@ -30,8 +30,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 /** CUSTOM #180: choose a subscription, target profile, countries and application mode. */
 class ProxyIpSourceDesign(
     context: android.content.Context,
-    private val sources: List<Profile>,
-    private val targets: List<Profile>,
+    initialSources: List<Profile>,
+    initialTargets: List<Profile>,
 ) : Design<ProxyIpSourceDesign.Request>(context) {
     sealed class Request {
         data class SelectSource(val profile: Profile) : Request()
@@ -136,6 +136,9 @@ class ProxyIpSourceDesign(
     private var source: Profile? = null
     private var target: Profile? = null
     private var targetFollowing = false
+    private var targetHolding = false
+    private var sources: List<Profile> = initialSources
+    private var targets: List<Profile> = initialTargets
     private var sourceScan: ProxyServerScanner.Result? = null
     private var targetScan: ProxyServerScanner.Result? = null
     private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()
@@ -441,17 +444,25 @@ class ProxyIpSourceDesign(
     }
 
     /** CUSTOM #180: page-only state (not saved); call before [showTarget] so the button label matches. */
-    fun showTargetFollowing(following: Boolean) {
+    fun showTargetFollowing(following: Boolean, holding: Boolean = false) {
         targetFollowing = following
+        targetHolding = holding
         renderTargetButton()
+    }
+
+    /** CUSTOM #180: the pickers use the fresh lists; the page content is left as it is. */
+    fun updateProfiles(newSources: List<Profile>, newTargets: List<Profile>) {
+        sources = newSources
+        targets = newTargets
     }
 
     private fun renderTargetButton() {
         val profile = target ?: return
-        targetButton.text = if (targetFollowing) {
-            context.getString(R.string.proxy_ip_source_target_auto_named, profile.name)
-        } else {
-            profile.name
+        targetButton.text = when {
+            targetFollowing && targetHolding ->
+                context.getString(R.string.proxy_ip_source_target_auto_holding, profile.name)
+            targetFollowing -> context.getString(R.string.proxy_ip_source_target_auto_named, profile.name)
+            else -> profile.name
         }
     }
 

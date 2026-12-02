@@ -15,9 +15,20 @@ object ProxyIpSourceTargetFollow {
         selectedId: String?,
         force: Boolean = false,
     ): String? {
-        if (!following || activeId == null) return null
-        if (!force && activeId == lastActiveId) return null
+        if (!following || !activeChanged(activeId, lastActiveId, force)) return null
         if (activeId == selectedId || activeId !in targetIds) return null
         return activeId
     }
+
+    /** True when the profile lists should be re-read: the active profile changed (or [force]). Never polls. */
+    fun activeChanged(activeId: String?, lastActiveId: String?, force: Boolean): Boolean =
+        activeId != null && (force || activeId != lastActiveId)
+
+    /** True when "auto" is on but the active profile is not a local file, so the previous target is kept. */
+    fun holding(following: Boolean, activeId: String?, targetIds: Collection<String>): Boolean =
+        following && activeId != null && activeId !in targetIds
+
+    /** The subscription to preselect for a target without a rule: the only one, else the most recently saved one. */
+    fun defaultSourceId(sourceIds: List<String>, recentSourceId: String?): String? =
+        sourceIds.singleOrNull() ?: recentSourceId?.takeIf { it in sourceIds }
 }

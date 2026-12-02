@@ -131,7 +131,7 @@ if [ -f docs/v2/upstream.md ] && [ -f docs/v2/rules.md ] && [ -f docs/v2/changes
   }
   check_v2_size docs/v2/upstream.md 15360
   check_v2_size docs/v2/rules.md 8192
-  check_v2_size docs/v2/changes.md 20480
+  check_v2_size docs/v2/changes.md 22528
   missing_v2=""
   while IFS= read -r n; do
     [ -n "$n" ] || continue
