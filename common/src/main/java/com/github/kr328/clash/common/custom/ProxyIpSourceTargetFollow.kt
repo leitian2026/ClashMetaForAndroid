@@ -32,6 +32,12 @@ object ProxyIpSourceTargetFollow {
     fun defaultSourceId(sourceIds: List<String>, recentSourceId: String?): String? =
         sourceIds.singleOrNull() ?: recentSourceId?.takeIf { it in sourceIds }
 
+    /** The target profile id of a rule file name ("custom_ip_source_<id>.json"), or null for any other name. File names only. */
+    fun ruleTargetIdOf(fileName: String, prefix: String = "custom_ip_source_", suffix: String = ".json"): String? =
+        if (fileName.startsWith(prefix) && fileName.endsWith(suffix) && fileName.length > prefix.length + suffix.length)
+            fileName.substring(prefix.length, fileName.length - suffix.length)
+        else null
+
     /** A comparable fingerprint of the page's editable fields; collections and maps ignore their order. */
     fun draftKey(vararg parts: Any?): String = parts.joinToString("\u0001") { normalize(it) }
 

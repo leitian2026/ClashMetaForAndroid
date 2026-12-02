@@ -162,6 +162,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             page.showTargetFollowing(false)
                             selectTarget(page, request.profile)
                         }
+                        is ProxyIpSourceDesign.Request.OpenTargetPicker -> launch {
+                            reloadProfiles(page) // user-triggered: pinned targets also see profiles created meanwhile
+                            val ruled = withContext(Dispatchers.IO) { ProxyIpSourceStore.ruleTargetIds(this@ProxyIpSourceActivity) }
+                            page.showTargetChoices(ruled)
+                        }
                         is ProxyIpSourceDesign.Request.SelectTargetAuto -> {
                             followActive = true
                             page.showTargetFollowing(true)

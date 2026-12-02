@@ -38,6 +38,7 @@ class ProxyIpSourceDesign(
         data class SelectSource(val profile: Profile) : Request()
         data class SelectTarget(val profile: Profile) : Request()
         data object SelectTargetAuto : Request()
+        data object OpenTargetPicker : Request()
         data class ConfirmAutoSwitch(val profile: Profile) : Request()
         data object DeclineAutoSwitch : Request()
         data class Save(val rule: ProxyIpSourceRule) : Request()
@@ -434,13 +435,23 @@ class ProxyIpSourceDesign(
             .show()
     }
 
-    /** CUSTOM #180: the first entry follows the profile active on the profiles page; the rest pin one profile. */
+    /** CUSTOM #180: a tap re-reads the profile list first (one local query), the page then calls [showTargetChoices]. */
     private fun chooseTarget() {
+        requests.trySend(Request.OpenTargetPicker)
+    }
+
+    /**
+     * CUSTOM #180: the first entry follows the profile active on the profiles page; the rest pin one profile.
+     * Profiles that already have a saved rule are marked (the background update rewrites every ruled target).
+     */
+    fun showTargetChoices(ruleTargetIds: Set<String>) {
         if (targets.isEmpty()) {
             Toast.makeText(context, R.string.proxy_ip_source_profile_empty, Toast.LENGTH_SHORT).show()
             return
         }
-        val labels = arrayOf(context.getString(R.string.proxy_ip_source_target_auto)) + targets.map { it.name }
+        val labels = arrayOf(context.getString(R.string.proxy_ip_source_target_auto)) + targets.map {
+            if (it.uuid.toString() in ruleTargetIds) context.getString(R.string.proxy_ip_source_target_has_rule, it.name) else it.name
+        }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_choose_target)
             .setItems(labels) { _, index ->

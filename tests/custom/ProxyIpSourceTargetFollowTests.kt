@@ -41,4 +41,9 @@ fun proxyIpSourceTargetFollowTests() {
     check(key != ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US", "JP"), "3", mapOf("n" to setOf("US", "JP"), "m" to setOf("FR")), true)) { "another node country is a change" }
     check(key != ProxyIpSourceTargetFollow.draftKey("s1", linkedSetOf("US", "JP"), "3", mapOf("n" to setOf("US", "JP"), "m" to setOf("DE")), false)) { "a flag flip is a change" }
     check(ProxyIpSourceTargetFollow.draftKey("a", "b") != ProxyIpSourceTargetFollow.draftKey("ab", "")) { "parts stay separate" }
+
+    check(ProxyIpSourceTargetFollow.ruleTargetIdOf("custom_ip_source_abc.json") == "abc") { "rule file name gives the target id" }
+    check(ProxyIpSourceTargetFollow.ruleTargetIdOf("custom_ip_source_abc.json.tmp") == null) { "temporary file is not a rule" }
+    check(ProxyIpSourceTargetFollow.ruleTargetIdOf("custom_ip_source_.json") == null) { "empty id is not a rule" }
+    check(ProxyIpSourceTargetFollow.ruleTargetIdOf("other_abc.json") == null) { "other files are not rules" }
 }

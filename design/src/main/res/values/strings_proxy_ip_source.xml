@@ -63,6 +63,7 @@
     <string name="proxy_ip_source_follow_group_title">Choose group to follow</string>
     <string name="proxy_ip_source_follow_group_unavailable">Core is not running, only All groups can be chosen</string>
     <string name="proxy_ip_source_target_auto">Auto (follow active profile)</string>
+    <string name="proxy_ip_source_target_has_rule">%1$s (has rule)</string>
     <string name="proxy_ip_source_target_auto_named">Auto (%1$s)</string>
     <string name="proxy_ip_source_target_auto_holding">Auto (%1$s, active profile is not a local file)</string>
     <string name="proxy_ip_source_switch_title">Switch target profile?</string>

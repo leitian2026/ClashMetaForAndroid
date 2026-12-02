@@ -51,6 +51,11 @@ object ProxyIpSourceStore {
             item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
         }.orEmpty().isNotEmpty()
 
+    /** Target profile ids that have a saved rule. File names only (no file is opened or parsed). */
+    fun ruleTargetIds(context: Context): Set<String> =
+        context.filesDir.listFiles { item -> item.isFile }.orEmpty()
+            .mapNotNull { ProxyIpSourceTargetFollow.ruleTargetIdOf(it.name, PREFIX, SUFFIX) }.toSet()
+
     /** Cheap change marker of all rule files (name, modified time, length); empty when there is no rule. Nothing is parsed. */
     fun ruleStamp(context: Context): String =
         context.filesDir.listFiles { item ->

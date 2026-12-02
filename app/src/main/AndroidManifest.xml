@@ -162,10 +162,11 @@
             android:configChanges="uiMode"
             android:exported="false"
             android:label="@string/carrier_switch_title" />
-        <!-- CUSTOM #180: subscription country IP application. -->
+        <!-- CUSTOM #180: subscription country IP application. Rotation / split-screen must not recreate the page
+             (unsaved edits and the auto/pinned target would be lost). -->
         <activity
             android:name=".custom.ProxyIpSourceActivity"
-            android:configChanges="uiMode"
+            android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="false"
             android:label="@string/proxy_ip_source_title" />
         <!-- CUSTOM (CUSTOM.md #21) -->
