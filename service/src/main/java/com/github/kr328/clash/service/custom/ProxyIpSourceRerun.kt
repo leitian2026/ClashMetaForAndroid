@@ -4,7 +4,7 @@ import android.content.Context
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
-import com.github.kr328.clash.common.custom.ProxyServerScanner
+import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -30,22 +30,49 @@ object ProxyIpSourceRerun {
         }
     }
 
-    /** Selection-event entry: records the chosen node name for automatic hosts rules and reruns. */
+    private val selectionTicket = ProxyIpLatestTicket()
+
+    /**
+     * Selection-event entry: follows the chosen node for automatic hosts rules and reruns. Everything runs on one
+     * background thread under the apply lock; a newer event that queued behind this one supersedes it, and the
+     * rules are re-read after the lock is taken, so an old snapshot can never overwrite a newer selection.
+     */
     fun onProxySelectionChanged(context: Context, selectedName: String) {
-        if (!ProxyIpSourceEnabledStore.isEnabled(context)) return
+        if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         val app = context.applicationContext
-        ProxyIpSourceStore.list(app).filter {
-            it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget
-        }.forEach { rule ->
-            val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (CoreLoadedState.isLoaded) "" else ProxyIpRerunMark.CORE)
-            if (ProxyIpSourceStore.write(app, updated) && CoreLoadedState.isLoaded) {
-                thread(name = "custom-proxy-ip-selection") {
-                    synchronized(ProxyIpSourceApplier.applyLock) {
-                        runCatching { runBlocking { runOnce(app, updated) } }
-                    }
+        val ticket = selectionTicket.next()
+        thread(name = "custom-proxy-ip-selection") {
+            synchronized(ProxyIpSourceApplier.applyLock) {
+                if (selectionTicket.isLatest(ticket)) {
+                    runCatching { runBlocking { followSelection(app, selectedName) } }
                 }
             }
         }
+    }
+
+    private suspend fun followSelection(app: Context, selectedName: String) {
+        val coreLoaded = CoreLoadedState.isLoaded
+        ProxyIpSourceStore.list(app).filter {
+            it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget
+        }.forEach { rule ->
+            val action = ProxyIpSelectionGate.decide(rule.hostsDomain, rule.pendingRerun, selectedName) {
+                targetHasNode(app, rule, selectedName)
+            }
+            if (action != ProxyIpSelectionGate.Action.FOLLOW) return@forEach
+            val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (coreLoaded) "" else ProxyIpRerunMark.CORE)
+            if (ProxyIpSourceStore.write(app, updated) && coreLoaded) {
+                ProxyIpSourceApplier.applyRule(app, updated, false, retry = true)
+            }
+        }
+    }
+
+    /** True when [name] is a node of the rule's target config (scan reused while the file is unchanged). */
+    private fun targetHasNode(app: Context, rule: ProxyIpSourceRule, name: String): Boolean {
+        val file = app.importedDir.resolve(rule.targetUuid + "/config.yaml")
+        if (!file.isFile || file.length() !in 1L..ConfigUpdateSnapshot.MAX_BYTES) return false
+        val indexed = ProxyIpSourceCaches.scans.get(file) { runCatching { it.readText(Charsets.UTF_8) }.getOrNull() }
+            ?: return false
+        return indexed.scan.nodes.any { it.name == name }
     }
 
     fun onCoreLoadedAsync(context: Context) {

@@ -1,0 +1,43 @@
+package com.github.kr328.clash.design.custom.editor
+
+import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.service.custom.CandidateData
+import com.github.kr328.clash.service.custom.ProxyIpSourcePlanner
+
+object ProxyIpSourcePlannerTests { // #180
+    private fun candidates(ips: Map<String, List<String>>) = CandidateData(
+        ips = ips, sourcePorts = emptyMap(), nodeCountries = emptyMap(), unknownCount = 0, unknownNames = emptyList(),
+        mismatchCount = 0, unreadableCount = 0, skippedDomains = 0, failedDomains = 0, ipv6Count = 0,
+        incompleteCountries = emptySet(),
+    )
+
+    fun run() {
+        val hostsRule = ProxyIpSourceRule(
+            sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
+            selectedCountries = listOf("US"), hostsDomain = "old.example",
+        )
+        val hostsText = "hosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
+        val pool = candidates(mapOf("US" to listOf("9.9.9.9")))
+
+        val first = ProxyIpSourcePlanner.buildPlan(hostsRule, hostsText, pool, manual = false)
+        check(first.text.contains("9.9.9.9") && first.text != hostsText, "hosts plan writes the country IP")
+        check(first.rule.lastWrittenIps["US"] == listOf("9.9.9.9"), "hosts plan records the written IPs")
+
+        val second = ProxyIpSourcePlanner.buildPlan(first.rule, first.text, pool, manual = false)
+        check(second.rule.lastWrittenIps["US"] == listOf("9.9.9.9"), "automatic rerun keeps the previous IP while it is in the pool")
+        check(second.result == "应用完成，IP 无变化", "automatic rerun reports no change")
+
+        val none = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = emptyList()), hostsText, pool, manual = false)
+        check(none.text == hostsText && none.result == "没有选择国家", "no selected country changes nothing")
+
+        val serverRule = ProxyIpSourceRule(
+            sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Server,
+            selectedCountries = listOf("US"), serverNodeNames = listOf("n1"), serverNodeCountries = mapOf("n1" to "US"),
+        )
+        val serverText = "proxies:\n  - name: n1\n    type: ss\n    server: 1.1.1.1\n    port: 443\n"
+        val server = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("8.8.8.8"))), manual = false)
+        check(server.text.contains("server: 8.8.8.8") && !server.text.contains("1.1.1.1"), "server plan replaces the node server")
+        check(server.rule.originalServers["n1"] == "1.1.1.1", "server plan keeps the original server value")
+        check(server.rule.lastWrittenIps["n1"] == listOf("8.8.8.8"), "server plan records the written IP per node")
+    }
+}

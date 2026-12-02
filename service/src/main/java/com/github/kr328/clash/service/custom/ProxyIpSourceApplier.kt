@@ -10,14 +10,11 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
-import com.github.kr328.clash.core.custom.CustomConnections
-import com.github.kr328.clash.core.model.IpTestReport
 import com.github.kr328.clash.service.ProfileProcessor
 import com.github.kr328.clash.service.custom.CoreLoadedState
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.sendBroadcastSelf
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -59,6 +56,7 @@ object ProxyIpSourceApplier {
         val app = context.applicationContext
         val rule = ProxyIpSourceStore.read(app, targetUuid)
         if (rule == null) "尚未保存规则" else {
+            ProxyIpSourceCaches.resolve.clear(rule.sourceUuid) // CUSTOM #180: manual apply is a cache-invalidating event
             try {
                 runBlocking { applyRule(app, rule, true) }
             } catch (e: Exception) {
@@ -88,18 +86,21 @@ object ProxyIpSourceApplier {
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         val targetFile = context.importedDir.resolve(targetUuid.toString() + "/config.yaml")
         if (!readableConfig(sourceFile) || !readableConfig(targetFile)) return "来源或目标配置不存在，或超过大小限制"
-        val sourceText = readText(sourceFile) ?: return "读取来源配置失败"
+        ProxyIpSourceCaches.resolve.clear(rule.sourceUuid) // CUSTOM #180: manual preview is a cache-invalidating event
+        val indexed = ProxyIpSourceCaches.scans.get(sourceFile, ::readText) ?: return "读取来源配置失败"
         val targetText = readText(targetFile) ?: return "读取目标配置失败"
-        val scan = ProxyServerScanner.scan(sourceText)
+        val scan = indexed.scan
         if (!scan.hasProxiesSection) return "来源配置没有 proxies 列表"
         val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
         val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
         val planningRule = if (automaticHosts) {
-            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, ProxyServerScanner.scan(targetText))
+            val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: ProxyServerScanner.scan(targetText)
+            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan)
                 ?: return "自动目标查不到（所选节点 server 不存在或为空）"
             ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
         } else rule
-        val candidates = collectCandidates(scan, countries)
+        val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
+        val candidates = collectCandidates(scan, countries, indexed.matches, stamp)
         val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual = false)
         if (plan.text == targetText) return "预览无变更；" + plan.result
         return buildString {
@@ -180,6 +181,7 @@ object ProxyIpSourceApplier {
         thread(name = "custom-proxy-ip-source") {
             synchronized(applyLock) {
                 try {
+                    ProxyIpSourceCaches.resolve.clear(sourceUuid.toString()) // CUSTOM #180: subscription update invalidates resolved IPs
                     runBlocking { applyRules(context.applicationContext, sourceUuid, false, updatedSourceText) }
                 } catch (_: Exception) {
                     // This optional operation must never turn a successful subscription update into a failure.
@@ -223,11 +225,16 @@ object ProxyIpSourceApplier {
             record(context, rule, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
             return
         }
-        val sourceText = sharedSourceText ?: readText(sourceFile) ?: run {
+        // CUSTOM #180: reuse the scan of an unchanged source file (event reruns on node switch no longer re-parse it).
+        val indexed: ProxyIpScanCache.Indexed? = when {
+            sharedSourceScan != null -> null
+            sharedSourceText != null -> ProxyIpScanCache.Indexed(ProxyServerScanner.scan(sharedSourceText))
+            else -> ProxyIpSourceCaches.scans.get(sourceFile, ::readText)
+        }
+        val sourceScan = sharedSourceScan ?: indexed?.scan ?: run {
             record(context, rule, "读取来源配置失败")
             return
         }
-        val sourceScan = sharedSourceScan ?: ProxyServerScanner.scan(sourceText)
         if (!sourceScan.hasProxiesSection) {
             record(context, rule, "来源配置没有 proxies 列表")
             return
@@ -236,7 +243,8 @@ object ProxyIpSourceApplier {
         val effectiveCountries = if (automaticHosts) {
             ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain)
         } else rule.selectedCountries.toSet()
-        val candidates = collectCandidates(sourceScan, effectiveCountries)
+        val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
+        val candidates = collectCandidates(sourceScan, effectiveCountries, indexed?.matches, stamp)
         val targetUuid = try {
             UUID.fromString(rule.targetUuid)
         } catch (_: Exception) {
@@ -254,7 +262,8 @@ object ProxyIpSourceApplier {
         }
         val planningRule = if (automaticHosts) {
             val selectedNodeName = rule.hostsDomain
-            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(selectedNodeName, ProxyServerScanner.scan(targetText))
+            val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: ProxyServerScanner.scan(targetText)
+            val resolvedDomain = ProxyIpSourceAutoTarget.resolve(selectedNodeName, targetScan)
             if (resolvedDomain == null) {
                 record(context, rule, "自动目标查不到（所选节点 server 不存在或为空），跳过")
                 return
@@ -300,7 +309,12 @@ object ProxyIpSourceApplier {
         record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result)
     }
 
-    private fun collectCandidates(scan: ProxyServerScanner.Result, selectedCountries: Set<String>): CandidateData {
+    private fun collectCandidates(
+        scan: ProxyServerScanner.Result,
+        selectedCountries: Set<String>,
+        matches: List<ProxyCountryMatcher.Match>? = null, // CUSTOM #180: precomputed per node (cached with the scan)
+        stamp: ProxyIpResolveCache.Stamp? = null,
+    ): CandidateData {
         val entries = ArrayList<SourceEntry>()
         val domains = LinkedHashSet<String>()
         val nodeCountries = LinkedHashMap<String, String>()
@@ -309,16 +323,16 @@ object ProxyIpSourceApplier {
         val unknownNames = ArrayList<String>()
         var mismatch = 0
         var ipv6Count = 0
-        scan.nodes.forEach { node ->
-            val country = ProxyCountryMatcher.match(node.name)
+        scan.nodes.forEachIndexed { index, node ->
+            val country = matches?.getOrNull(index) ?: ProxyCountryMatcher.match(node.name)
             if (country.mismatch) mismatch++
             val code = country.countryCode
             if (code == null) {
                 unknown++
                 unknownNames += node.name
-                return@forEach
+                return@forEachIndexed
             }
-            if (code !in selectedCountries) return@forEach
+            if (code !in selectedCountries) return@forEachIndexed
             nodeCountries[node.name] = code
             val server = node.server.trim()
             if (server.contains(':') && !isDomain(server)) ipv6Count++
@@ -327,38 +341,12 @@ object ProxyIpSourceApplier {
             if (domain != null) domains += domain.lowercase().trimEnd('.')
         }
 
-        val resolved = LinkedHashMap<String, List<String>>()
-        var skippedDomains = 0
-        var failedDomains = 0
+        // CUSTOM #180: cached domains are reused (policy B); only the rest is asked from the core.
+        val resolution = ProxyIpDomainResolver.resolve(domains, stamp)
+        val resolved = resolution.resolved
         val incompleteCountries = LinkedHashSet<String>()
-        if (domains.isNotEmpty()) {
-            if (!CoreLoadedState.isLoaded) {
-                skippedDomains = domains.size
-                entries.filter { it.domain != null }.forEach { incompleteCountries.add(it.country) }
-            } else {
-                try {
-                    val request = JSONObject()
-                        .put("kind", "ip")
-                        .put("mode", "resolve")
-                        .put("domains", domains.joinToString(" "))
-                        .toString()
-                    // A stuck core query must not hold applyLock forever; a timeout takes the "domains unresolved" path below.
-                    val answer = ProxyIpResolveGuard.runWithTimeout(
-                        ProxyIpResolveGuard.TIMEOUT_MS,
-                        { CustomConnections.close(CustomConnections.CANCEL_CHECK) },
-                    ) { CustomConnections.query(CustomConnections.SORT_CHECK, request) } ?: error("resolve timeout")
-                    val report = IpTestReport.parse(answer)
-                    report.resolved.forEach { item ->
-                        resolved[item.domain.lowercase().trimEnd('.')] = item.ips.filter(::isPublicIpv4)
-                    }
-                    failedDomains = domains.count { resolved[it].isNullOrEmpty() }
-                    entries.filter { it.domain != null && resolved[it.domain.lowercase().trimEnd('.')].isNullOrEmpty() }.forEach { incompleteCountries.add(it.country) }
-                } catch (_: Exception) {
-                    failedDomains = domains.size
-                    entries.filter { it.domain != null }.forEach { incompleteCountries.add(it.country) }
-                }
-            }
-        }
+        entries.filter { it.domain != null && it.domain.lowercase().trimEnd('.') in resolution.unresolved }
+            .forEach { incompleteCountries.add(it.country) }
 
         val pools = LinkedHashMap<String, LinkedHashSet<String>>()
         entries.forEach { entry ->
@@ -383,8 +371,8 @@ object ProxyIpSourceApplier {
             unknownNames,
             mismatch,
             scan.unreadable.size,
-            skippedDomains,
-            failedDomains,
+            resolution.skipped,
+            resolution.failed,
             ipv6Count,
             incompleteCountries,
         )
@@ -409,7 +397,7 @@ object ProxyIpSourceApplier {
         }
     }
 
-    private fun isPublicIpv4(value: String): Boolean {
+    internal fun isPublicIpv4(value: String): Boolean { // CUSTOM #180: also used by ProxyIpDomainResolver
         val parts = value.split('.')
         if (parts.size != 4) return false
         val octets = parts.map { it.toIntOrNull()?.takeIf { number -> number in 0..255 } ?: return false }

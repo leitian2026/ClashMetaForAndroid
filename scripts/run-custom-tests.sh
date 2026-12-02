@@ -57,6 +57,10 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpTextRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceRule.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourcePlan.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpResolveCache.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpScanCache.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSelectionGate.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourcePlanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/UptimeFormat.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/NotificationDisplayPolicy.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/IpTextFit.kt" \
@@ -79,6 +83,10 @@ fi
   "$ROOT/tests/custom/ProxyHostsKeyScannerTests.kt" \
   "$ROOT/tests/custom/ProxyIpTextRewriteTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourcePlanTests.kt" \
+  "$ROOT/tests/custom/ProxyIpResolveCacheTests.kt" \
+  "$ROOT/tests/custom/ProxyIpScanCacheTests.kt" \
+  "$ROOT/tests/custom/ProxyIpSelectionGateTests.kt" \
+  "$ROOT/tests/custom/ProxyIpSourcePlannerTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourceAutoTargetTests.kt" \
   "$ROOT/tests/custom/ProxyIpNodeCountriesTests.kt" \
   "$ROOT/tests/custom/CarrierSwitchTargetCheckTests.kt" \
