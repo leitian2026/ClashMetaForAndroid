@@ -29,6 +29,8 @@ data class ProxyIpSourceRule(
     val lastResult: String = "",
     /** Automatic mode: only a selection made in this proxy group is followed; empty follows every group. */
     val followGroup: String = "",
+    /** Successful writes, newest first (see [ProxyIpHistory]); kept by the writer, a page's copy may be older. */
+    val history: List<ProxyIpHistoryEntry> = emptyList(),
 ) {
     enum class Mode { Hosts, Server }
 

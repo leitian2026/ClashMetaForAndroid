@@ -71,4 +71,8 @@
     <string name="proxy_ip_source_switch_message">The active profile is now \"%1$s\" and this page has unsaved changes; switching discards them.</string>
     <string name="proxy_ip_source_switch_confirm">Switch and discard</string>
     <string name="proxy_ip_source_switch_keep">Keep current (pin it)</string>
+    <string name="proxy_ip_history_title">Write history</string>
+    <string name="proxy_ip_history_empty">No successful write yet.</string>
+    <string name="proxy_ip_history_hint">Tap to see the write history</string>
+    <string name="proxy_ip_history_note">Newest first, the last %1$d writes are kept.</string>
 </resources>

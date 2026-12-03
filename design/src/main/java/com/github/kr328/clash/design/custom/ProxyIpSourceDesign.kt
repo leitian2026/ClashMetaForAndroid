@@ -128,6 +128,7 @@ class ProxyIpSourceDesign(
         textSize = 13f
         setTextColor(Color.GRAY)
         setPadding(0, dp(8), 0, dp(8))
+        setOnClickListener { ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) } // CUSTOM #180: write history
     }
 
     private val writtenText = TextView(context).apply {
@@ -405,7 +406,8 @@ class ProxyIpSourceDesign(
 
     private fun showResult(result: String, lastAppliedAt: Long) {
         val time = ProxyIpResultText.writeTime(lastAppliedAt, System.currentTimeMillis()) // same text as the home card
-        statusText.text = listOf(ProxyIpResultText.shown(result), time).filter { it.isNotBlank() }.joinToString("\n")
+        val hint = if (time.isNotBlank()) context.getString(R.string.proxy_ip_history_hint) else "" // CUSTOM #180
+        statusText.text = listOf(ProxyIpResultText.shown(result), time, hint).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     fun showRuleDeleted() {

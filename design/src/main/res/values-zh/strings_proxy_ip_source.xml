@@ -68,4 +68,8 @@
     <string name="proxy_ip_source_switch_message">激活的配置已变为「%1$s」，页面上有未保存的修改，切换会丢弃它们。</string>
     <string name="proxy_ip_source_switch_confirm">切换并丢弃</string>
     <string name="proxy_ip_source_switch_keep">保留当前（改为固定）</string>
+    <string name="proxy_ip_history_title">写入历史</string>
+    <string name="proxy_ip_history_empty">还没有成功写入过。</string>
+    <string name="proxy_ip_history_hint">点击查看写入历史</string>
+    <string name="proxy_ip_history_note">最新的在前，最多保留最近 %1$d 次写入。</string>
 </resources>

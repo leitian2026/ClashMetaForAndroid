@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
+import com.github.kr328.clash.common.custom.ProxyIpHistory
+import com.github.kr328.clash.common.custom.ProxyIpHistoryEntry
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -47,7 +49,7 @@ object ProxyIpSourceApplier {
         if (targetUuid == null) false else runBlocking {
             val previous = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
             val restored = previous == null || previous.mode == rule.mode || restore(app, targetUuid)
-            restored && ProxyIpSourceStore.write(app, rule.copy(pendingRerun = ""))
+            restored && ProxyIpSourceStore.write(app, rule.copy(pendingRerun = "", history = previous?.history ?: rule.history)) // #180: the page's copy of the history may be older
         }
     }
 
@@ -240,7 +242,7 @@ object ProxyIpSourceApplier {
         val indexed = ProxyIpSourceCaches.scans.getForText(sourceFile, updatedSourceText, ::readText)
         rules.forEach { rule ->
             if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-            applyRule(context, rule, manual, indexed, pre = pre)
+            applyRule(context, rule, manual, indexed, pre = pre, trigger = if (manual) "" else "订阅更新")
         }
     }
 
@@ -293,6 +295,7 @@ object ProxyIpSourceApplier {
         sharedIndexed: ProxyIpScanCache.Indexed? = null,
         retry: Boolean = false,
         pre: ProxyIpPreResolved = ProxyIpPreResolved.NONE, // CUSTOM #180: resolved before the lock was taken
+        trigger: String = "", // CUSTOM #180: what started this run, for the write history; empty = "手动应用" when manual
     ) {
         val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry, pre)) {
             is Built.Failed -> {
@@ -341,7 +344,10 @@ object ProxyIpSourceApplier {
             record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry)), "目标配置正在编辑或已变化，本次跳过")
             return
         }
-        record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true)
+        record(
+            context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true,
+            trigger = trigger.ifEmpty { if (manual) "手动应用" else "" },
+        )
     }
 
     private fun collectCandidates(
@@ -448,15 +454,25 @@ object ProxyIpSourceApplier {
         return true
     }
 
-    private fun record(context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false) {
+    private fun record(context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false, trigger: String = "") {
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
         val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
-        val next = rule.copy(lastResult = result)
-        val stateChanged = previous != null && rule.copy(lastAppliedAt = previous.lastAppliedAt, lastResult = previous.lastResult) != previous
+        val base = previous?.history ?: rule.history // the stored history wins: the rule passed in may have been read earlier
+        val next = rule.copy(lastResult = result, history = base)
+        val stateChanged = previous != null &&
+            rule.copy(lastAppliedAt = previous.lastAppliedAt, lastResult = previous.lastResult, history = previous.history) != previous
         if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result, stateChanged, applied)) return
         val resultChanged = previous?.lastResult != result
-        val lastAppliedAt = if (applied) System.currentTimeMillis() else previous?.lastAppliedAt ?: rule.lastAppliedAt
-        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt)) && (resultChanged || applied)) { // #180: the home line shows the time too
+        val now = System.currentTimeMillis()
+        val lastAppliedAt = if (applied) now else previous?.lastAppliedAt ?: rule.lastAppliedAt
+        val history = if (!applied) base else ProxyIpHistory.add( // #180: one entry per successful write, nothing for skips and failures
+            base,
+            ProxyIpHistoryEntry(
+                now, trigger, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
+                ProxyIpHistory.diffLines(previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps),
+            ),
+        )
+        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt, history = history)) && (resultChanged || applied)) { // #180: the home line shows the time too
             context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
         }
     }

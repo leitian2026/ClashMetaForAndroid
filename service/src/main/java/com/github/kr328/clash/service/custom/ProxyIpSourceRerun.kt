@@ -150,7 +150,7 @@ object ProxyIpSourceRerun {
             }
             val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (coreLoaded) "" else ProxyIpRerunMark.CORE)
             if (ProxyIpSourceStore.write(app, updated) && coreLoaded) {
-                ProxyIpSourceApplier.applyRule(app, updated, false, retry = true, pre = pre)
+                ProxyIpSourceApplier.applyRule(app, updated, false, retry = true, pre = pre, trigger = "切换节点")
             }
         }
     }
@@ -202,6 +202,11 @@ object ProxyIpSourceRerun {
     private suspend fun runOnce(context: Context, rule: ProxyIpSourceRule, pre: ProxyIpPreResolved) {
         val cleared = rule.copy(pendingRerun = "")
         if (!ProxyIpSourceStore.write(context, cleared)) return
-        ProxyIpSourceApplier.applyRule(context, cleared, false, retry = true, pre = pre)
+        val trigger = when (rule.pendingRerun) { // #180: for the write history
+            ProxyIpRerunMark.CORE -> "核心加载后补应用"
+            ProxyIpRerunMark.TARGET -> "目标配置保存后补应用"
+            else -> ""
+        }
+        ProxyIpSourceApplier.applyRule(context, cleared, false, retry = true, pre = pre, trigger = trigger)
     }
 }

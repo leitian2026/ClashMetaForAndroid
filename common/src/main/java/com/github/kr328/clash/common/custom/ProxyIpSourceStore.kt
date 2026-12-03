@@ -165,6 +165,33 @@ object ProxyIpSourceStore {
         put("lastAppliedAt", rule.lastAppliedAt)
         put("lastResult", rule.lastResult)
         put("followGroup", rule.followGroup)
+        put("history", encodeHistory(rule.history))
+    }
+
+    private fun encodeHistory(history: List<ProxyIpHistoryEntry>): JSONArray = JSONArray().apply {
+        history.forEach { item ->
+            put(JSONObject().apply {
+                put("at", item.at)
+                put("trigger", item.trigger)
+                put("node", item.node)
+                put("lines", JSONArray(item.lines))
+            })
+        }
+    }
+
+    // an older rule file has no "history"; an item that cannot be read is skipped, the others stay
+    private fun decodeHistory(array: JSONArray?): List<ProxyIpHistoryEntry> {
+        if (array == null) return emptyList()
+        val result = ArrayList<ProxyIpHistoryEntry>()
+        for (index in 0 until minOf(array.length(), ProxyIpHistory.MAX_ENTRIES)) {
+            val item = array.optJSONObject(index) ?: continue
+            val lines = item.optJSONArray("lines").let { list ->
+                if (list == null) emptyList() else (0 until list.length()).map { list.optString(it) }.filter { it.isNotBlank() }
+            }
+            val at = item.optLong("at")
+            if (at > 0L) result += ProxyIpHistoryEntry(at, item.optString("trigger"), item.optString("node"), lines)
+        }
+        return result
     }
 
     private fun decode(json: JSONObject): ProxyIpSourceRule {
@@ -200,6 +227,7 @@ object ProxyIpSourceStore {
             lastAppliedAt = json.optLong("lastAppliedAt"),
             lastResult = json.optString("lastResult"),
             followGroup = json.optString("followGroup"),
+            history = decodeHistory(json.optJSONArray("history")),
         )
     }
 

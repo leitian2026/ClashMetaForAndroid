@@ -49,6 +49,7 @@ fi
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpRerunMark.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpResolveGuard.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpResultText.kt" \
+  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpHistory.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyServerScanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt" \
@@ -84,6 +85,7 @@ fi
   "$ROOT/tests/custom/ProxyIpSourceRecordPolicyTests.kt" \
   "$ROOT/tests/custom/ProxyIpRerunMarkTests.kt" \
   "$ROOT/tests/custom/ProxyIpResultTextTests.kt" \
+  "$ROOT/tests/custom/ProxyIpHistoryTests.kt" \
   "$ROOT/tests/custom/ProxyIpResolveGuardTests.kt" \
   "$ROOT/tests/custom/ProxyServerScannerTests.kt" \
   "$ROOT/tests/custom/ProxyHostsKeyScannerTests.kt" \
