@@ -41,6 +41,9 @@ object ProxyIpResultTextTests { // #180
         check(ProxyIpResultText.latestWritten(listOf(rule(0L, "x"), rule(300L, ""))) == null, "no write time or no result is skipped")
         check(ProxyIpResultText.latestWritten(listOf(rule(300L, ""), older)) == older, "a blank result does not hide an older valid rule")
         check(ProxyIpResultText.latestWritten(emptyList()) == null, "no rules gives nothing")
+        check(ProxyIpResultText.shown("应用完成，IP 无变化") == "IP 无变化" && ProxyIpResultText.shown("应用完成，2 个国家有变化；IP 数量不足 1 个") == "2 个国家有变化；IP 数量不足 1 个", "the applied prefix is dropped for display")
+        check(ProxyIpResultText.shown("核心校验失败") == "核心校验失败" && ProxyIpResultText.shown("") == "", "other results are shown as they are")
+        check(ProxyIpResultText.head(0, true).startsWith("应用完成，") && ProxyIpResultText.shown(ProxyIpResultText.head(3, false)) == "3 个节点有变化", "shown matches what head writes")
         val many = (1..25).associate { "K$it" to listOf("1.1.1.$it") }
         val text = ProxyIpResultText.written(many)
         check(text.lines().size == 22 && text.endsWith("…等 25 项"), "long lists are cut at 20 lines")

@@ -20,7 +20,7 @@
 |`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
 |`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 停止分支清除 CoreLoadedState，并在 call() 加 proxyIpSource 分支转给 ProxyIpSourceBridge。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|详见下方“细节”。|
-|`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #35 #53 #146 #174|低|详见下方“细节”。|
+|`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #35 #53 #146 #174 #180|低|详见下方“细节”。|
 |`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#169 #180|低|carrier_switch_view 和 proxy_ip_source_view 点击分别打开对应配置页；保留既有长按提示。|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块，不用再改这里）|
 |`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #174|低|详见下方“细节”。|
@@ -54,7 +54,7 @@
 
 |`service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceApplier.kt`|#180|低|仅在 ProxyIpSourceCommit.applyCustom 成功返回后刷新 lastAppliedAt；计划无变化、应用失败或跳过时保留旧时间。|
 |`service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceRecordPolicy.kt`|#180|低|applied=true 时即使结果文字相同也允许写入时间；其他结果记录不改 lastAppliedAt。|
-|`design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpSourceDesign.kt`|#180|低|状态区第二行显示 ProxyIpResultText.writeTime，不自带时间格式化。|
+|`design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpSourceDesign.kt`|#180|低|见 changes.md #180。|
 |`app/src/main/java/com/github/kr328/clash/custom/ProxyIpSourceActivity.kt`|#180|低|手动应用完成后重新读取规则，刷新结果、时间和已写入 IP。|
 
 ## 细节
@@ -67,7 +67,7 @@
 ### `design/src/main/res/layout/design_main.xml`
 以上游新版为底，按 #7 重做：新增变量 customIp、包住 App 名字并加红字 custom_geosite_notice、代理卡片 subtext 改成带 customIp、删掉代理卡片的 visibility；#8 在"日志"标签前加"连接"标签，#20 在它后面再加"底层连接"标签（Request.OpenMux），#21 在"日志"标签前再加"错误与诊断"标签（Request.OpenErrors），#22 在"错误与诊断"标签前再加"配置检查"标签（Request.OpenConfigCheck）；#32 在顶部（logo + App 名字）那一行末尾加右上角的 ImageView（@+id/custom_more，三点图标，48dp）；同时把包住 App 名字的 LinearLayout（#7 加的那层）改成 layout_width=0dp + layout_weight=1（原来是 wrap_content）
 ### `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`
-重加 customCards、setCustomCards()；#146 refreshCustomIssues(running, raw, readFailed)（#35，转给 customIssuesFeed = MainIssuesFeed(context, customCards)，在 customCards 后声明）；Request 枚举加 OpenConnections（#8）、OpenMux（#20）、OpenErrors（#21）、OpenConfigCheck（#22）；#32 重加 customMenu = MainCustomMenu(context, binding.root) 和它的 import
+重加 customCards、setCustomCards()；#146 refreshCustomIssues(running, raw, readFailed)（#35，转给 customIssuesFeed = MainIssuesFeed(context, customCards)，在 customCards 后声明）；Request 枚举加 OpenConnections（#8）、OpenMux（#20）、OpenErrors（#21）、OpenConfigCheck（#22）；#32 重加 customMenu = MainCustomMenu(context, binding.root) 和它的 import；#180 tickUptime 首行调 customIssuesFeed.tickAge()
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`
 重加 fetch() 里的 setCustomCards(...)、customNodeIpEvents() 和 select 里的 customNodeIp.onReceive 分支；OpenConnections 分支（#8）、OpenMux 分支和 import（#20）、OpenErrors 分支和 import（#21）、OpenConfigCheck 分支和 import（#22）；#35 流量定时器那一支的条件由 clashRunning 改成 clashRunning && activityStarted
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`

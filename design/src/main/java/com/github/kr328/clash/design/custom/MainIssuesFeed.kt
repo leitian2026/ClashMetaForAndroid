@@ -42,7 +42,31 @@ class MainIssuesFeed(
     private var parsedSnapshot: IssuesSnapshot? = null
     private var parsedFailure: String? = null
 
-    private class Built(val key: IssuesInputKey, val summary: IssuesDisplayState.Summary?)
+    private var lastKey: IssuesInputKey? = null
+    private var ageRule: Pair<String, Long>? = null // what the drawn "how long ago" text was made from
+    private var ageMinute = -1L // whole minutes of age that text shows
+
+    private class Built(val key: IssuesInputKey, val summary: IssuesDisplayState.Summary?, val rule: Pair<String, Long>? = null)
+
+    /**
+     * Called by the home page's existing 1 s ticker (MainDesign.tickUptime). A subtraction and a division per call; only when
+     * the whole minutes of age changed (once a minute) the one text is rebuilt and the card redrawn. No core call, no file
+     * read, no parsing: it works from what refresh() drew last. Does nothing before the first refresh or without a rule.
+     */
+    suspend fun tickAge() {
+        val rule = ageRule ?: return
+        val state = lastState ?: return
+        val now = System.currentTimeMillis()
+        val minute = (now - rule.second) / 60_000L
+        if (minute == ageMinute) return
+        ageMinute = minute
+        val text = ProxyIpResultText.withTime(ProxyIpResultText.shown(rule.first), rule.second, now)
+        if (text == state.proxyIpStatus) return
+        val next = state.copy(proxyIpStatus = text)
+        withContext(Dispatchers.Main) { cards.setIssues(next) }
+        lastState = next
+        lastKey?.copy(proxyIpStatus = text)?.let { lastKey = it; gate.rendered(it) }
+    }
 
     /** [raw] is the core's issues text (null when stopped or when asking the core failed with [readFailed]). */
     suspend fun refresh(running: Boolean, raw: String?, readFailed: String?): IssuesDisplayState.Summary {
@@ -50,6 +74,9 @@ class MainIssuesFeed(
         val summary = built.summary ?: return checkNotNull(lastState)
         withContext(Dispatchers.Main) { cards.setIssues(summary) }
         lastState = summary
+        lastKey = built.key
+        ageRule = built.rule
+        ageMinute = built.rule?.let { (System.currentTimeMillis() - it.second) / 60_000L } ?: -1L
         gate.rendered(built.key)
         return summary
     }
@@ -66,7 +93,7 @@ class MainIssuesFeed(
         val proxyIpRaw = proxyIpStatus.get(ruleStamp) {
             ProxyIpSourceStore.latestWritten(context)?.let { it.lastResult to it.lastAppliedAt } // the rule written most recently
         }
-        val proxyIpText = proxyIpRaw?.let { ProxyIpResultText.withTime(it.first, it.second, System.currentTimeMillis()) }
+        val proxyIpText = proxyIpRaw?.let { ProxyIpResultText.withTime(ProxyIpResultText.shown(it.first), it.second, System.currentTimeMillis()) }
         val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIpText)
         if (lastState != null && !gate.needsRender(key)) return Built(key, null)
 
@@ -101,7 +128,7 @@ class MainIssuesFeed(
             updateGuard = updateGuard.get(guardStamp) { readUpdateGuard(guardFiles) },
             readFailed = failed,
         )
-        return Built(key, summary)
+        return Built(key, summary, proxyIpRaw)
     }
 
     private fun updateGuardFiles(): List<File> =

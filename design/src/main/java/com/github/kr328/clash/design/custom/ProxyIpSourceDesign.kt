@@ -405,7 +405,7 @@ class ProxyIpSourceDesign(
 
     private fun showResult(result: String, lastAppliedAt: Long) {
         val time = ProxyIpResultText.writeTime(lastAppliedAt, System.currentTimeMillis()) // same text as the home card
-        statusText.text = listOf(result, time).filter { it.isNotBlank() }.joinToString("\n")
+        statusText.text = listOf(ProxyIpResultText.shown(result), time).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     fun showRuleDeleted() {

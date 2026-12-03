@@ -58,6 +58,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     }
 
     suspend fun tickUptime() { // CUSTOM: changes.md #174 (called by the existing 1 s ticker; rebuilds the text once a minute)
+        customIssuesFeed.tickAge() // CUSTOM: changes.md #180 (once-a-minute age text of the country-IP line)
         if (!customUptime.changed()) return
         withContext(Dispatchers.Main) {
             binding.uptime = customUptime.text()

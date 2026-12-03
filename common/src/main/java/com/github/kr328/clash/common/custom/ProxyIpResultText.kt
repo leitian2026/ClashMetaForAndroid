@@ -23,6 +23,12 @@ object ProxyIpResultText {
     }
 
     /**
+     * What the screens show for a stored result: the leading "应用完成，" is dropped ("IP 无变化", "2 个国家有变化"), because
+     * the write time shown next to it already says it was applied. The stored text keeps the prefix (ProxyIpSelectionGate reads it).
+     */
+    fun shown(result: String): String = result.removePrefix("应用完成，")
+
+    /**
      * "上次写入 1 小时 18 分前 (22:40)": how long ago the last real write was, plus its clock time (same day "HH:mm",
      * same year "MM-dd HH:mm", otherwise "yyyy-MM-dd HH:mm"). Empty when there is no time. Over 24 h the age is whole days;
      * a time in the future (clock moved back) shows the clock time alone. Pure arithmetic, no timers: callers format it when they draw.

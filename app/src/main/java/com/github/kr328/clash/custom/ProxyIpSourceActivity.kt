@@ -397,7 +397,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             null
         }
         val display = nodeName?.takeIf { it.isNotBlank() }
-            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：$it" }
+            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：${ProxyIpResultText.shown(it)}" }
             ?: "核心未运行"
         if (seq == autoNodeSeq) design?.showAutoNode(display) // a newer refresh started meanwhile: its result wins
     }
