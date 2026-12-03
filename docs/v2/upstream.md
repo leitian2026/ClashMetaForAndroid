@@ -52,10 +52,6 @@
 |`design/build.gradle.kts`|#87|低|增加 libs.kotlin.serialization.json 依赖，供配置检查页将最近一轮 IpTestReport 编码 / 解码为本地 JSON；不改插件、构建任务或其他依赖|
 
 
-|`service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceApplier.kt`|#180|低|仅在 ProxyIpSourceCommit.applyCustom 成功返回后刷新 lastAppliedAt；计划无变化、应用失败或跳过时保留旧时间。|
-|`service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceRecordPolicy.kt`|#180|低|applied=true 时即使结果文字相同也允许写入时间；其他结果记录不改 lastAppliedAt。|
-|`design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpSourceDesign.kt`|#180|低|见 changes.md #180。|
-|`app/src/main/java/com/github/kr328/clash/custom/ProxyIpSourceActivity.kt`|#180|低|手动应用完成后重新读取规则，刷新结果、时间和已写入 IP。|
 
 ## 细节
 ### `.github/workflows/build-debug.yaml`

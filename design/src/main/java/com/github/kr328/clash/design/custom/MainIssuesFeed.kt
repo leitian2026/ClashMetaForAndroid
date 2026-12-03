@@ -54,7 +54,7 @@ class MainIssuesFeed(
      * read, no parsing: it works from what refresh() drew last. Does nothing before the first refresh or without a rule.
      */
     suspend fun tickAge() {
-        val rule = ageRule ?: return
+        val rule = ageRule?.takeIf { it.second > 0L } ?: return // a rule that never wrote has no age to show
         val state = lastState ?: return
         val now = System.currentTimeMillis()
         val minute = (now - rule.second) / 60_000L
@@ -91,7 +91,7 @@ class MainIssuesFeed(
         // CUSTOM #180: the rule file is read only when its stamp changed; the "how long ago" text is rebuilt on every call (a few
         // string operations) and is part of the key, so the card is redrawn exactly when that text changes (about once a minute).
         val proxyIpRaw = proxyIpStatus.get(ruleStamp) {
-            ProxyIpSourceStore.latestWritten(context)?.let { it.lastResult to it.lastAppliedAt } // the rule written most recently
+            ProxyIpSourceStore.forHome(context)?.let { it.lastResult to it.lastAppliedAt } // a failed rule first, else the one written last
         }
         val proxyIpText = proxyIpRaw?.let { ProxyIpResultText.withTime(ProxyIpResultText.shown(it.first), it.second, System.currentTimeMillis()) }
         val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIpText)

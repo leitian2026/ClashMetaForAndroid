@@ -75,11 +75,11 @@ object ProxyIpSourceStore {
             .firstNotNullOfOrNull(::readFile)
 
     /**
-     * CUSTOM #180: the valid saved rule that was written to its target most recently (largest lastAppliedAt), for the home card.
-     * Parses every rule file, which is a handful of small files; callers cache it under [ruleStamp].
+     * CUSTOM #180: the valid saved rule the home card shows ([ProxyIpResultText.homeRule]: one whose last run failed, otherwise the
+     * one written most recently). Parses every rule file, which is a handful of small files; callers cache it under [ruleStamp].
      */
-    fun latestWritten(context: Context): ProxyIpSourceRule? =
-        ProxyIpResultText.latestWritten(
+    fun forHome(context: Context): ProxyIpSourceRule? =
+        ProxyIpResultText.homeRule(
             context.filesDir.listFiles { item ->
                 item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
             }.orEmpty().sortedBy { it.name }.mapNotNull(::readFile),

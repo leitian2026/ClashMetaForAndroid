@@ -60,7 +60,7 @@ while IFS= read -r f; do
 
   if $have_upstream && printf '%s\n' "$upstream_files" | grep -qxF "$f"; then
     unlisted="$unlisted$f"$'\n'
-  elif ! grep -rqF -- "$base" "$DOC" docs/custom docs/v2/changes.md 2>/dev/null; then
+  elif ! grep -rqF -- "$base" "$DOC" docs/custom docs/v2/changes.md docs/v2/details 2>/dev/null; then
     unregistered="$unregistered$f"$'\n'
   fi
 done <<< "$marked"
@@ -132,6 +132,9 @@ if [ -f docs/v2/upstream.md ] && [ -f docs/v2/rules.md ] && [ -f docs/v2/changes
   check_v2_size docs/v2/upstream.md 15360
   check_v2_size docs/v2/rules.md 8192
   check_v2_size docs/v2/changes.md 22528
+  for detail in docs/v2/details/*.md; do # rules.md: one detail file per feature number, 8 KB at most
+    [ -f "$detail" ] && check_v2_size "$detail" 8192
+  done
   missing_v2=""
   while IFS= read -r n; do
     [ -n "$n" ] || continue
