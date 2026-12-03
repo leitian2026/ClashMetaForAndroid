@@ -59,15 +59,19 @@ class BackupActivity : BaseActivity<BackupDesign>() {
     }
 
     private suspend fun exportBackup(design: BackupDesign) {
+        // CUSTOM (CUSTOM.md #17): empty password = plain ZIP, otherwise an encrypted file that import can open
+        val password = LocalBackupExport.askPassword(this, design) ?: return
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
         val uri = startActivityForResult(
-            ActivityResultContracts.CreateDocument("application/zip"),
-            "ClashMeta-backup-$stamp.zip",
+            ActivityResultContracts.CreateDocument(
+                if (password.isEmpty()) "application/zip" else "application/octet-stream",
+            ),
+            if (password.isEmpty()) "ClashMeta-backup-$stamp.zip" else "ClashMeta-backup-$stamp.enc",
         ) ?: return
 
         design.setStatus(getString(DesignR.string.backup_working))
 
-        val count = BackupManager.export(this, uri)
+        val count = BackupManager.export(this, uri, password)
 
         design.message(
             getString(DesignR.string.backup_export_done_title),
@@ -151,6 +155,20 @@ class BackupActivity : BaseActivity<BackupDesign>() {
             return
         }
 
+        // CUSTOM (CUSTOM.md #17): the safety copy first (the same one as before a cloud restore, "undo" goes back
+        // to it): if it cannot be made, nothing is changed
+        design.setStatus(getString(DesignR.string.backup_working))
+
+        try {
+            CloudBackup.snapshot(this)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            BackupManager.discard(backup)
+
+            throw e
+        }
+
         val result = RestoreCarrierSwitch.restoreAndApply {
             BackupManager.restore(this, backup)
         }
@@ -167,6 +185,7 @@ class BackupActivity : BaseActivity<BackupDesign>() {
         if (result.override) lines.add(getString(DesignR.string.backup_result_override))
 
         lines.add(getString(DesignR.string.backup_result_hint))
+        lines.add(getString(DesignR.string.cloud_result_undo_hint))
 
         design.message(
             getString(DesignR.string.backup_import_done_title),

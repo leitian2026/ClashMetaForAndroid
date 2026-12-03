@@ -17,6 +17,7 @@ import com.github.kr328.clash.service.util.pendingDir
 import com.github.kr328.clash.util.clashDir
 import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -41,7 +42,7 @@ import java.util.zip.ZipOutputStream
 // Runs only when the user picks "export" or "import"; nothing in the background.
 //
 // NOT part of the backup: the geo files (they can be downloaded again), the app's own caches, the
-// per-profile node selections, and the signing keystore.
+// cloud account and passwords, the backup files themselves, and the signing keystore.
 object BackupManager {
     private const val VERSION = 1
     private const val MANIFEST = "backup.json"
@@ -55,6 +56,9 @@ object BackupManager {
     class Backup(val root: File, val manifest: JSONObject) {
         val profiles: JSONArray get() = manifest.optJSONArray("profiles") ?: JSONArray()
         val createdAt: Long get() = manifest.optLong("createdAt")
+
+        // settings that could not be restored (one by one); BackupRestore adds them to RestoreResult.failed
+        val settingsFailed = ArrayList<String>()
     }
 
     class RestoreResult(
@@ -75,12 +79,28 @@ object BackupManager {
 
     // ---- export -------------------------------------------------------------------------------
 
-    /** Writes a plain ZIP local backup into [uri]. */
-    suspend fun export(context: Context, uri: Uri): Int {
-        return write(context, sync = false) {
-            context.contentResolver.openOutputStream(uri, "w")
-                ?: throw BackupException("cannot open $uri")
+    /**
+     * Writes a local backup into [uri]: encrypted with [password] (BackupCrypto, the same file format as the
+     * cloud backup; import already opens it), or a plain ZIP when [password] is empty.
+     */
+    suspend fun export(context: Context, uri: Uri, password: String = ""): Int {
+        if (password.isEmpty()) {
+            return write(context, sync = false) {
+                context.contentResolver.openOutputStream(uri, "w")
+                    ?: throw BackupException("cannot open $uri")
+            }
         }
+
+        val bytes = ByteArrayOutputStream()
+        val count = write(context, sync = false) { bytes }
+        val data = withContext(Dispatchers.Default) { BackupCrypto.encrypt(bytes.toByteArray(), password) }
+
+        withContext(Dispatchers.IO) {
+            (context.contentResolver.openOutputStream(uri, "w") ?: throw BackupException("cannot open $uri"))
+                .use { it.write(data) }
+        }
+
+        return count
     }
 
     /**
@@ -146,7 +166,7 @@ object BackupManager {
                     }
                 })
                 put("override", readOverride(context) ?: JSONObject.NULL)
-                // CUSTOM.md #156 step 25: saved IP data is inside the ZIP and encrypted for local and cloud exports.
+                // CUSTOM.md #156 step 25: saved IP data is inside the ZIP (encrypted with the cloud export, and with the local export when a password is set).
                 // BACKUP-EXPORT prefs:custom_saved_ips
                 put("savedIps", JSONObject(SavedIpStore.encodeBackup(context)))
             }
@@ -263,9 +283,16 @@ object BackupManager {
         replace: Boolean = false,
         applySettings: Boolean = true,
         replaceFiles: Boolean = replace,
-    ): RestoreResult = BackupRestore.restore(
-        context, backup, replace, applySettings, replaceFiles,
-    )
+    ): RestoreResult {
+        try {
+            return BackupRestore.restore(context, backup, replace, applySettings, replaceFiles)
+        } catch (e: Throwable) {
+            // the unpacked files are of no use after a failed or cancelled restore (a finished one removes them itself)
+            withContext(NonCancellable + Dispatchers.IO) { backup.root.deleteRecursively() }
+
+            throw e
+        }
+    }
 
     /** CUSTOM.md #32: the names of the subscriptions on this device that a replace would remove. */
     suspend fun planDeletes(backup: Backup): List<String> {
@@ -346,27 +373,57 @@ object BackupManager {
         put("showIp", store.showIp) // CUSTOM
     }
 
-    internal fun restoreSettings(context: Context, manifest: JSONObject): Boolean {
+    // CUSTOM.md #17: one setting that cannot be read or written (a value of the wrong type in a hand-edited or
+    // newer backup) is skipped and named in [failed]; it must not stop the other settings or the subscriptions.
+    private inline fun step(failed: MutableList<String>, name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            failed.add(name)
+        }
+    }
+
+    internal fun restoreSettings(context: Context, manifest: JSONObject, failed: MutableList<String>): Boolean {
         var any = false
 
         manifest.optJSONObject("service")?.let { json ->
             val store = ServiceStore(context)
 
-            if (json.has("bypassPrivateNetwork")) store.bypassPrivateNetwork = json.getBoolean("bypassPrivateNetwork")
-            if (json.has("accessControlMode")) {
-                AccessControlMode.values().firstOrNull { it.name == json.getString("accessControlMode") }
-                    ?.let { store.accessControlMode = it }
+            step(failed, "服务设置：bypassPrivateNetwork") {
+                if (json.has("bypassPrivateNetwork")) store.bypassPrivateNetwork = json.getBoolean("bypassPrivateNetwork")
             }
-            json.optJSONArray("accessControlPackages")?.let { array ->
-                store.accessControlPackages = (0 until array.length()).map { array.getString(it) }.toSet()
+            step(failed, "服务设置：accessControlMode") {
+                if (json.has("accessControlMode")) {
+                    AccessControlMode.values().firstOrNull { it.name == json.getString("accessControlMode") }
+                        ?.let { store.accessControlMode = it }
+                }
             }
-            if (json.has("dnsHijacking")) store.dnsHijacking = json.getBoolean("dnsHijacking")
-            if (json.has("systemProxy")) store.systemProxy = json.getBoolean("systemProxy")
-            if (json.has("allowBypass")) store.allowBypass = json.getBoolean("allowBypass")
-            if (json.has("allowIpv6")) store.allowIpv6 = json.getBoolean("allowIpv6")
-            if (json.has("tunStackMode")) store.tunStackMode = json.getString("tunStackMode")
-            if (json.has("dynamicNotification")) store.dynamicNotification = json.getBoolean("dynamicNotification")
-            store.showIp = json.optBoolean("showIp", true) // CUSTOM: older backups default to enabled
+            step(failed, "服务设置：accessControlPackages") {
+                json.optJSONArray("accessControlPackages")?.let { array ->
+                    store.accessControlPackages = (0 until array.length()).map { array.getString(it) }.toSet()
+                }
+            }
+            step(failed, "服务设置：dnsHijacking") {
+                if (json.has("dnsHijacking")) store.dnsHijacking = json.getBoolean("dnsHijacking")
+            }
+            step(failed, "服务设置：systemProxy") {
+                if (json.has("systemProxy")) store.systemProxy = json.getBoolean("systemProxy")
+            }
+            step(failed, "服务设置：allowBypass") {
+                if (json.has("allowBypass")) store.allowBypass = json.getBoolean("allowBypass")
+            }
+            step(failed, "服务设置：allowIpv6") {
+                if (json.has("allowIpv6")) store.allowIpv6 = json.getBoolean("allowIpv6")
+            }
+            step(failed, "服务设置：tunStackMode") {
+                if (json.has("tunStackMode")) store.tunStackMode = json.getString("tunStackMode")
+            }
+            step(failed, "服务设置：dynamicNotification") {
+                if (json.has("dynamicNotification")) store.dynamicNotification = json.getBoolean("dynamicNotification")
+            }
+            step(failed, "服务设置：showIp") {
+                store.showIp = json.optBoolean("showIp", true) // CUSTOM: older backups default to enabled
+            }
 
             any = true
         }
@@ -376,7 +433,7 @@ object BackupManager {
             val editor = context.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
 
             json.keys().forEach { key ->
-                if (key !in UI_SKIP) putJson(editor, key, json.getJSONObject(key))
+                if (key !in UI_SKIP) step(failed, "界面设置：$key") { putJson(editor, key, json.getJSONObject(key)) }
             }
 
             editor.apply()
@@ -391,7 +448,9 @@ object BackupManager {
             ).edit()
 
             GeoFile.values().forEach { file ->
-                if (json.has(file.urlKey)) editor.putString(file.urlKey, json.getString(file.urlKey))
+                step(failed, "Geo 下载地址：${file.urlKey}") {
+                    if (json.has(file.urlKey)) editor.putString(file.urlKey, json.getString(file.urlKey))
+                }
             }
 
             editor.apply()

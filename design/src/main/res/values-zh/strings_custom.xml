@@ -65,10 +65,14 @@
     <!-- CUSTOM #17: backup / restore -->
     <string name="backup_category">备份与恢复</string>
     <string name="backup_export_title">导出备份到文件</string>
-    <string name="backup_export_summary">将订阅、应用设置、覆盖设置和已保存 IP 保存为一个带密码加密的文件。请牢记密码，忘记后无法找回。</string>
+    <string name="backup_export_summary">将订阅、应用设置、覆盖设置和已保存 IP 保存为一个文件。设置密码则加密（请牢记密码，忘记后无法找回）；不设密码则不加密。</string>
     <string name="backup_import_title">从文件导入备份</string>
     <string name="backup_import_summary">从备份文件恢复。已有的同名同地址订阅会跳过</string>
     <string name="local_backup_password">备份密码</string>
+    <string name="local_backup_password_again">再输入一次备份密码</string>
+    <string name="local_backup_export_title">加密这份备份？</string>
+    <string name="local_backup_export_message">备份里有订阅地址（常带 token）、age 密钥和日志。输入密码即加密保存；两个框都留空则不加密。请牢记密码，忘记后无法找回。</string>
+    <string name="local_backup_password_mismatch">两次输入的密码不一样，请重新输入。</string>
     <string name="local_backup_unlock_title">解锁本地备份</string>
     <string name="local_backup_unlock_message">请输入创建这份备份时设置的密码。</string>
     <string name="local_backup_wrong_password">密码错误，或者备份文件已损坏。</string>
@@ -80,7 +84,9 @@
     <string name="backup_import_confirm">备份时间：%1$s
 订阅：%2$d 个
 
-将恢复应用设置和覆盖设置（会替换现在的），并添加备份里的订阅。订阅需要联网重新下载。</string>
+将恢复应用设置和覆盖设置（会替换现在的），并添加备份里的订阅。订阅需要联网重新下载。
+
+恢复前会先存一份本机现状，菜单里的\"撤销上次云端恢复\"可以回去。</string>
     <string name="backup_import_done_title">恢复完成</string>
     <string name="backup_result_profiles">订阅：恢复 %1$d 个，跳过 %2$d 个（已存在）</string>
     <string name="backup_result_failed">没有恢复成功（可到订阅页手动更新）：%1$s</string>

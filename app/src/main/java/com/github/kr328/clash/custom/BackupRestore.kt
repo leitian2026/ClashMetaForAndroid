@@ -27,7 +27,7 @@ internal object BackupRestore {
         val savedIps = backup.manifest.optJSONObject("savedIps")?.toString()
         savedIps?.let { SavedIpStore.validateBackup(it) }
         val settings = withContext(Dispatchers.IO) {
-            applySettings && BackupManager.restoreSettings(context, backup.manifest)
+            applySettings && BackupManager.restoreSettings(context, backup.manifest, backup.settingsFailed)
         }
         val override = withContext(Dispatchers.IO) {
             if (!applySettings || backup.manifest.isNull("override")) false
@@ -207,7 +207,7 @@ internal object BackupRestore {
         withContext(Dispatchers.IO) { backup.root.deleteRecursively() }
 
         return BackupManager.RestoreResult(
-            restored, skipped, failed, settings || extraSettings, override, deleted, savedIpStat,
+            restored, skipped, failed + backup.settingsFailed, settings || extraSettings, override, deleted, savedIpStat,
             carrierRestored, carrierKept, carrierFailed,
             activeProfileChanged, restoredActiveUuid?.toString(),
             activeProfileChanged || activeContentReplaced,
