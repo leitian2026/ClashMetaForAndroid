@@ -8,6 +8,11 @@ import org.json.JSONObject
 internal object ProxyIpSourceCaches {
     val resolve = ProxyIpResolveCache()
     val scans = ProxyIpScanCache()
+
+    /** #180: an event dropped the resolved IPs of a source (manual preview / apply); the saved copy follows. */
+    fun clearSource(sourceKey: String) {
+        if (resolve.clear(sourceKey)) ProxyIpResolvePersist.saveIfChanged()
+    }
 }
 
 /** #180: resolves source domains through the core, reusing cached results (policy B) and asking only for the rest. */
@@ -35,7 +40,7 @@ internal object ProxyIpDomainResolver {
         if (domains.isEmpty()) return DomainResolution.EMPTY
         val first = lookup(domains, stamp)
         if (first.missing.isEmpty()) return answered(first)
-        if (!CoreLoadedState.isLoaded) {
+        if (!CoreLoadedState.isLoaded || !ProxyIpNetworkState.online) { // #180: no network: no query, no wait; the run is marked for a rerun when the network is back
             return DomainResolution(first.resolved, first.missing.size, first.failed.size, first.missing.toSet() + first.failed)
         }
         return synchronized(resolveLock) {
@@ -64,13 +69,14 @@ internal object ProxyIpDomainResolver {
                 fresh[item.domain.lowercase().trimEnd('.')] = item.ips.filter(ProxyIpSourceApplier::isPublicIpv4)
             }
         } catch (_: Exception) {
-            stamp?.let { ProxyIpSourceCaches.resolve.storeFailed(it, missing) } // #180: a weak network is not asked again at every event
+            stamp?.let { ProxyIpSourceCaches.resolve.storeFailed(it, missing, escalate = false) } // #180: a weak network is not asked again at every event; a failed query does not lengthen the wait
             return DomainResolution(resolved, 0, missing.size + found.failed.size, missing.toSet() + found.failed, queryFailed = true)
         }
         stamp?.let { ProxyIpSourceCaches.resolve.store(it, fresh) }
+        ProxyIpResolvePersist.saveIfChanged() // #180: only when something was stored
         resolved.putAll(fresh)
         val unresolved = missing.filter { resolved[it].isNullOrEmpty() }
-        stamp?.let { ProxyIpSourceCaches.resolve.storeFailed(it, unresolved) }
+        stamp?.let { ProxyIpSourceCaches.resolve.storeFailed(it, unresolved) } // #180: a domain without IPv4 waits longer each time
         return DomainResolution(resolved, 0, unresolved.size + found.failed.size, unresolved.toSet() + found.failed)
     }
 }

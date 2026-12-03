@@ -77,6 +77,7 @@ object NetworkRetest {
         val state = NetworkIpv6.state(app)
         last = state.signature
         currentNetwork = state.network
+        ProxyIpNetworkState.update(last.isNotEmpty()) // CUSTOM #180: starting without a network is known from the start
 
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
@@ -113,6 +114,8 @@ object NetworkRetest {
         val before = last
         last = now
         Log.i("NetworkRetest network changed: $before -> $now")
+        // CUSTOM #180: country IP feature: forget failed domains, rerun skipped runs once when the network is back
+        ProxyIpSourceRerun.onNetworkSettled(app, ProxyIpNetworkState.update(now.isNotEmpty()))
 
         if (now.isEmpty()) {
             pendingIdentitySignature = ""

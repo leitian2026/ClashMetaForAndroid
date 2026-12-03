@@ -34,12 +34,12 @@ object ProxyIpStagedResolveTests { // #180: staged resolve for automatic runs
 
         val fresh = Fake()
         val a = ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, emptyList(), 2)), 3, fresh::resolve)
-        check(fresh.asked.size == 1 && fresh.asked[0] == setOf("d1", "d2", "d3"), "enough IPs after the first batch: nothing more is asked")
-        check(a.resolved.keys == setOf("d1", "d2", "d3") && a.unresolved.isEmpty() && a.failed == 0, "only the asked domains are resolved")
+        check(fresh.asked.size == 1 && fresh.asked[0] == setOf("d1", "d2"), "the first batch asks only as many domains as IPs are wanted (2), not a whole batch of 3")
+        check(a.resolved.keys == setOf("d1", "d2") && a.unresolved.isEmpty() && a.failed == 0, "only the asked domains are resolved")
 
         val keep = Fake()
         ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, listOf(ip(5)), 1)), 3, keep::resolve)
-        check(keep.asked.size == 2 && keep.asked[1] == setOf("d4", "d5", "d6"), "a previous IP further down is searched for batch by batch, then it stops")
+        check(keep.asked.size == 3 && keep.asked[0] == setOf("d1") && keep.asked[1] == setOf("d2", "d3", "d4") && keep.asked[2] == setOf("d5", "d6", "d7"), "a previous IP further down is searched for batch by batch after a small first batch, then it stops")
 
         val gone = Fake()
         val full = ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, listOf("9.9.9.9"), 1)), 3, gone::resolve)
@@ -52,7 +52,7 @@ object ProxyIpStagedResolveTests { // #180: staged resolve for automatic runs
 
         val dead = Fake(dead = setOf("d1", "d2", "d3"))
         val d = ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, emptyList(), 1)), 3, dead::resolve)
-        check(dead.asked.size == 2 && d.resolved.keys == setOf("d4", "d5", "d6"), "dead domains do not count: the next batch is asked")
+        check(dead.asked.size == 2 && dead.asked[0] == setOf("d1") && d.resolved.keys == setOf("d4"), "dead domains do not count: the next batch is asked")
         check(d.unresolved == setOf("d1", "d2", "d3") && d.failed == 3, "dead domains are reported as unresolved")
 
         val twoCountries = Fake()
@@ -77,7 +77,14 @@ object ProxyIpStagedResolveTests { // #180: staged resolve for automatic runs
         val coveredBeforeFail = ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, emptyList(), 1)), 3) { batch ->
             DomainResolution(mapOf("d1" to listOf(ip(1))), 0, batch.size - 1, batch - "d1", queryFailed = true)
         }
-        check(coveredBeforeFail.unresolved == setOf("d2", "d3"), "a country that is covered adds nothing from the rest")
+        check(coveredBeforeFail.unresolved.isEmpty(), "a country that is covered adds nothing from the rest")
+
+        val wide = Fake()
+        ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, listOf(ip(1), ip(2), ip(3)), 1)), 8, wide::resolve)
+        check(wide.asked[0] == setOf("d1", "d2", "d3"), "the first batch is as large as the IPs written last time when that is more than wanted")
+        val capped = Fake()
+        ProxyIpStagedResolve.run(listOf(ProxyIpStagedResolve.Need(domains, emptyList(), 20)), 4, capped::resolve)
+        check(capped.asked[0].size == 4, "the first batch never exceeds the batch size")
 
         val gapNeed = ProxyIpStagedResolve.Need(listOf(dom("x1"), dom("x2"), dom("x3")), emptyList(), 1)
         val onlyX2 = mapOf("x2" to listOf(ip(2)))

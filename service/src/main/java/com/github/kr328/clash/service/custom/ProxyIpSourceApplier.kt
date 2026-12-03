@@ -85,7 +85,8 @@ object ProxyIpSourceApplier {
      */
     private fun manualPreResolve(context: Context, targetUuid: UUID): ProxyIpPreResolved {
         val rule = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull() ?: return ProxyIpPreResolved.NONE
-        ProxyIpSourceCaches.resolve.clear(rule.sourceUuid)
+        ProxyIpResolvePersist.attach(context)
+        ProxyIpSourceCaches.clearSource(rule.sourceUuid)
         return ProxyIpPreResolver.forRule(context, rule, manual = true) // a manual run keeps the whole pool (rotation)
     }
 
@@ -193,7 +194,7 @@ object ProxyIpSourceApplier {
         if (!ProxyIpSourceStore.hasAnyRule(context)) return // file names only; most subscriptions have no rule
         thread(name = "custom-proxy-ip-source") {
             val app = context.applicationContext
-            ProxyIpSourceCaches.resolve.clear(sourceUuid.toString()) // CUSTOM #180: subscription update invalidates resolved IPs
+            ProxyIpResolveRefresh.onSourceUpdated(app, sourceUuid, updatedSourceText) // CUSTOM #180: resolved IPs are dropped unless the node list is unchanged (and young)
             handoff.clear()
             // Resolved before the lock is taken; best effort, nothing here may fail the subscription update.
             var pre = ProxyIpPreResolved.NONE
@@ -255,6 +256,7 @@ object ProxyIpSourceApplier {
         retry: Boolean = false,
         pre: ProxyIpPreResolved = ProxyIpPreResolved.NONE,
     ): Built {
+        ProxyIpResolvePersist.attach(context) // CUSTOM #180: restores the saved resolved IPs once per process
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         if (!readableConfig(sourceFile)) return Built.Failed("来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节")
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull()

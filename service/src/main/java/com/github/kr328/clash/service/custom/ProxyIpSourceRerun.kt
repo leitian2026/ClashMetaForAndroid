@@ -12,7 +12,6 @@ import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -41,7 +40,7 @@ object ProxyIpSourceRerun {
     }
 
     private val selectionTickets = ProxyIpSelectionTickets()
-    private val selectionInFlight = AtomicInteger()
+    private val selectionWorker = ProxyIpSelectionWorker() // CUSTOM #180: one worker thread; a newer event of a group drops the queued older one
 
     /**
      * Selection-event entry: follows the chosen node for automatic hosts rules and reruns. Everything runs on one
@@ -54,25 +53,16 @@ object ProxyIpSourceRerun {
         val app = context.applicationContext
         // The ticket is taken even when the pre-check below ends the event, so it still supersedes older queued events.
         val ticket = selectionTickets.next(groupName)
-        // With another selection thread queued or running, the stored node may be about to change: no shortcut then.
-        if (selectionInFlight.get() == 0 && !ProxyIpFollowIndex.mayAct(app, groupName, selectedName)) return
-        selectionInFlight.incrementAndGet()
-        thread(name = "custom-proxy-ip-selection") {
-            try {
-                // CUSTOM #180: debounce. Quick successive node switches only act on the last one: an older event finds
-                // a newer ticket after this wait and neither resolves nor writes anything (see ProxyIpSelectionTickets).
-                try {
-                    Thread.sleep(ProxyIpSelectionGate.DEBOUNCE_MS)
-                } catch (_: InterruptedException) {
-                    // go on without waiting
-                }
-                val pre = runCatching { preResolveFollow(app, groupName, selectedName, ticket) }
-                    .getOrDefault(ProxyIpPreResolved.NONE)
-                synchronized(ProxyIpSourceApplier.applyLock) {
-                    runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket, pre) } }
-                }
-            } finally {
-                selectionInFlight.decrementAndGet()
+        // With another selection event queued or running, the stored node may be about to change: no shortcut then.
+        if (selectionWorker.inFlight.get() == 0 && !ProxyIpFollowIndex.mayAct(app, groupName, selectedName)) return
+        // CUSTOM #180: debounce. Quick successive node switches only act on the last one: the worker waits before it runs a
+        // task and drops a queued older task of the same group; an older event of another group finds a newer ticket
+        // after the wait and neither resolves nor writes anything (see ProxyIpSelectionTickets).
+        selectionWorker.submit(groupName) {
+            val pre = runCatching { preResolveFollow(app, groupName, selectedName, ticket) }
+                .getOrDefault(ProxyIpPreResolved.NONE)
+            synchronized(ProxyIpSourceApplier.applyLock) {
+                runCatching { runBlocking { followSelection(app, groupName, selectedName, ticket, pre) } }
             }
         }
     }
@@ -150,7 +140,8 @@ object ProxyIpSourceRerun {
             }
             val updated = rule.copy(hostsDomain = selectedName, pendingRerun = if (coreLoaded) "" else ProxyIpRerunMark.CORE)
             if (ProxyIpSourceStore.write(app, updated) && coreLoaded) {
-                ProxyIpSourceApplier.applyRule(app, updated, false, retry = true, pre = pre, trigger = "切换节点")
+                // CUSTOM #180: offline, a run that has to skip domains is marked (retry = false) and runs when the network is back
+                ProxyIpSourceApplier.applyRule(app, updated, false, retry = ProxyIpNetworkState.online, pre = pre, trigger = "切换节点")
             }
         }
     }
@@ -177,8 +168,23 @@ object ProxyIpSourceRerun {
         return indexed.scan.nodes.any { it.name == name }
     }
 
-    fun onCoreLoadedAsync(context: Context) {
+    fun onCoreLoadedAsync(context: Context) = rerunCoreMarkedAsync(context, "核心加载后补应用")
+
+    /**
+     * CUSTOM #180: the network below the VPN settled on a new state. Failures are forgotten (what failed on the old
+     * network may resolve on this one); when the network just came back, runs that had to skip domains run once.
+     */
+    fun onNetworkSettled(context: Context, restored: Boolean) {
+        ProxyIpSourceCaches.resolve.clearFailures()
+        // Called on the main thread: the rule files are read on a thread of their own, and only when the network came back.
+        if (restored && CoreLoadedState.isLoaded) {
+            thread(name = "custom-proxy-ip-network-restored") { rerunCoreMarkedAsync(context, "网络恢复后补应用") }
+        }
+    }
+
+    private fun rerunCoreMarkedAsync(context: Context, trigger: String) {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
+        if (!ProxyIpNetworkState.online) return // the marks stay; the network's return runs them
         val app = context.applicationContext
         val marked = runCatching { ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE } }
             .getOrDefault(emptyList())
@@ -190,7 +196,7 @@ object ProxyIpSourceRerun {
                 runCatching {
                     runBlocking {
                         ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE }.forEach { rule ->
-                            runOnce(app, rule, pre)
+                            runOnce(app, rule, pre, trigger)
                         }
                     }
                 }
@@ -199,11 +205,11 @@ object ProxyIpSourceRerun {
     }
 
     /** Clears the marker before running, so every failure path afterwards writes back an unmarked rule. */
-    private suspend fun runOnce(context: Context, rule: ProxyIpSourceRule, pre: ProxyIpPreResolved) {
+    private suspend fun runOnce(context: Context, rule: ProxyIpSourceRule, pre: ProxyIpPreResolved, coreTrigger: String = "核心加载后补应用") {
         val cleared = rule.copy(pendingRerun = "")
         if (!ProxyIpSourceStore.write(context, cleared)) return
         val trigger = when (rule.pendingRerun) { // #180: for the write history
-            ProxyIpRerunMark.CORE -> "核心加载后补应用"
+            ProxyIpRerunMark.CORE -> coreTrigger
             ProxyIpRerunMark.TARGET -> "目标配置保存后补应用"
             else -> ""
         }

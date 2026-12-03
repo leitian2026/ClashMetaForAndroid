@@ -13,7 +13,8 @@ import com.github.kr328.clash.service.util.importedDir
  */
 internal object ProxyIpPreResolver {
     fun forRule(context: Context, rule: ProxyIpSourceRule, manual: Boolean = false): ProxyIpPreResolved {
-        if (!CoreLoadedState.isLoaded) return ProxyIpPreResolved.NONE // nothing would be asked; the locked step reports it
+        if (!CoreLoadedState.isLoaded || !ProxyIpNetworkState.online) return ProxyIpPreResolved.NONE // nothing would be asked; the locked step reports it
+        ProxyIpResolvePersist.attach(context)
         return try {
             resolve(context, rule, manual)
         } catch (_: Exception) {

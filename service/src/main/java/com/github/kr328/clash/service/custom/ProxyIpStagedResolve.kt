@@ -5,7 +5,8 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 /**
  * #180: staged domain resolving for automatic runs. A country needs only [Need.count] IPs and its previous IPs to be
  * found again, so domains are asked in node order, a few at a time, until every country is covered, instead of all
- * domains of the country at once. Manual runs keep resolving everything (rotation needs the whole pool).
+ * domains of the country at once. The first stage asks only as many domains as the country needs IPs (and has previous
+ * IPs); later stages ask [BATCH] at a time. Manual runs keep resolving everything (rotation needs the whole pool).
  * A country's pool is trusted only up to the first domain that was not asked yet, so the staged pool is always a
  * leading part of the full pool and the planner picks exactly what it would have picked from the full pool.
  * No Android dependency.
@@ -46,14 +47,21 @@ internal object ProxyIpStagedResolve {
         need.order.mapNotNull { it.domain }.filter { it !in known }
 
     /** The next domains to ask: up to [size] unasked ones, in node order, for each country that is not covered yet. */
-    fun nextBatch(needs: List<Need>, resolved: Map<String, List<String>>, known: Set<String>, size: Int): List<String> {
+    fun nextBatch(needs: List<Need>, resolved: Map<String, List<String>>, known: Set<String>, size: Int): List<String> =
+        nextBatchBy(needs, resolved, known) { size }
+
+    /** Like [nextBatch], with a batch size per country. */
+    fun nextBatchBy(needs: List<Need>, resolved: Map<String, List<String>>, known: Set<String>, sizeOf: (Need) -> Int): List<String> {
         val out = LinkedHashSet<String>()
         needs.forEach { need ->
             if (satisfied(need, resolved, known)) return@forEach
-            unasked(need, known).take(size.coerceAtLeast(1)).forEach { out.add(it) }
+            unasked(need, known).take(sizeOf(need).coerceAtLeast(1)).forEach { out.add(it) }
         }
         return out.toList()
     }
+
+    /** First stage: as many domains as IPs are wanted or were written last time (a domain gives at least one IP), at most one batch. */
+    private fun firstSize(need: Need, batchSize: Int): Int = minOf(batchSize, maxOf(need.count, need.previous.size, 1))
 
     /**
      * Runs the stages. [resolveBatch] resolves one batch (cache first, then the core). A core that is not loaded or a
@@ -68,8 +76,11 @@ internal object ProxyIpStagedResolve {
         var failed = 0
         var queryFailed = false
         var stopped = false
+        var first = true
         while (!stopped) {
-            val batch = nextBatch(needs, resolved, known, batchSize)
+            val batch = if (first) nextBatchBy(needs, resolved, known) { firstSize(it, batchSize) }
+            else nextBatch(needs, resolved, known, batchSize)
+            first = false
             if (batch.isEmpty()) break
             val answer = resolveBatch(batch.toSet())
             known.addAll(batch)
