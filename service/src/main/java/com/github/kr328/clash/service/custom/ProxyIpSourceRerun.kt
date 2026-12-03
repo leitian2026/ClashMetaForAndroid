@@ -176,10 +176,16 @@ object ProxyIpSourceRerun {
      */
     fun onNetworkSettled(context: Context, restored: Boolean) {
         ProxyIpSourceCaches.resolve.clearFailures()
+        ProxyIpReachCheck.failures.clear() // CUSTOM #180: another network, another answer
         // Called on the main thread: the rule files are read on a thread of their own, and only when the network came back.
         if (restored && CoreLoadedState.isLoaded) {
             thread(name = "custom-proxy-ip-network-restored") { rerunCoreMarkedAsync(context, "网络恢复后补应用") }
         }
+    }
+
+    /** CUSTOM #180: the screen turned on: runs that waited for it (the reachability check is not made on an automatic run with the screen off) are redone. */
+    fun onScreenOnAsync(context: Context) {
+        thread(name = "custom-proxy-ip-screen-on") { rerunCoreMarkedAsync(context, "亮屏后补应用") }
     }
 
     private fun rerunCoreMarkedAsync(context: Context, trigger: String) {

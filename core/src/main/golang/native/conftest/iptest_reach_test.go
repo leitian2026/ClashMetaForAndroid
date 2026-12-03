@@ -37,3 +37,29 @@ func TestReachDoesNotTakeTheRunSlot(t *testing.T) {
 		t.Error("a reach check cancelled the run in progress")
 	}
 }
+
+func TestReachPort(t *testing.T) {
+	for text, want := range map[string]int{"443": 443, " 8443 ": 8443, "": 0, "0": 0, "70000": 0, "abc": 0, "-1": 0} {
+		if got := reachPort(text); got != want {
+			t.Errorf("reachPort(%q) = %d, want %d", text, got, want)
+		}
+	}
+}
+
+func TestReachRetryable(t *testing.T) {
+	for failure, want := range map[string]bool{
+		"HTTP 403":                                  false,
+		"HTTP 502":                                  false,
+		"dial tcp 1.2.3.4:443: connection refused":  false,
+		"dial tcp: no route to host":                false,
+		"connect: network is unreachable":           false,
+		"context deadline exceeded":                 true,
+		"i/o timeout":                               true,
+		"read tcp: connection reset by peer":        true,
+		"EOF":                                       true,
+	} {
+		if got := reachRetryable(failure); got != want {
+			t.Errorf("reachRetryable(%q) = %v, want %v", failure, got, want)
+		}
+	}
+}

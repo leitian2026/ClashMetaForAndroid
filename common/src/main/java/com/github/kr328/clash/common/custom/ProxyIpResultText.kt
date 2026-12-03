@@ -12,12 +12,14 @@ object ProxyIpResultText {
     /** Result of an automatic run whose followed node has an IP as server: nothing is written, the node name is still followed. */
     const val IP_LITERAL_SKIPPED = "该节点 server 是 IP，hosts 键无意义，已跳过"
 
-    /** The pre-apply reachability check could not be made (core not loaded, no network, node not in the loaded config, files changed meanwhile): nothing is written. */
-    const val REACH_NOT_TESTED = "未能经节点测试 IP（核心未载入、无网络、目标节点不在已载入的配置里或配置刚变化），本次不应用"
+    /** No result of the pre-apply reachability check matches this run (the files changed meanwhile): nothing is written. */
+    const val REACH_NOT_TESTED = "没有取得节点测试结果（配置刚变化），本次不应用"
 
-    /** Part of the result when IPs were tested through the node before they were written. */
-    fun reachNote(tested: Int, failed: Int): String =
-        if (failed <= 0) "经节点测试 $tested 个 IP，均通" else "经节点测试 $tested 个 IP，$failed 个不通"
+    /** Part of the result when IPs were tested through the node before they were written; [remembered] failures came from the 5-minute memory. */
+    fun reachNote(tested: Int, failed: Int, remembered: Int = 0): String {
+        val text = if (failed <= 0) "经节点测试 $tested 个 IP，均通" else "经节点测试 $tested 个 IP，$failed 个不通"
+        return if (remembered > 0) text + "（其中 $remembered 个沿用 5 分钟内的不通记录）" else text
+    }
 
     /** The test limit was reached before every IP to write was tested: nothing is written. */
     fun reachCapped(tested: Int, failed: Int): String = "经节点测试 $tested 个 IP，$failed 个不通，已达测试上限，本次不应用"

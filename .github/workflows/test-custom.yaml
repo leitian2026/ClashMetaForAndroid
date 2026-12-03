@@ -55,6 +55,7 @@ on:
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPreResolved.kt'
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpStagedResolve.kt'
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpReachLoop.kt'
+      - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpReachMemory.kt'
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpManualHandoff.kt'
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpResolveSnapshot.kt'
       - 'service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceFingerprint.kt'

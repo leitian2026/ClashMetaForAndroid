@@ -87,6 +87,7 @@ object ProxyIpSourceApplier {
         val rule = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull() ?: return ProxyIpPreResolved.NONE
         ProxyIpResolvePersist.attach(context)
         ProxyIpSourceCaches.clearSource(rule.sourceUuid)
+        ProxyIpReachCheck.failures.clear() // CUSTOM #180: the user is looking: no IP is skipped because of an earlier failure
         return ProxyIpPreResolver.forRule(context, rule, manual = true) // a manual run keeps the whole pool (rotation)
     }
 
@@ -222,9 +223,11 @@ object ProxyIpSourceApplier {
             val sourceFile: File,
             val targetFile: File,
             val targetUuid: UUID,
+            val excluded: Set<String> = emptySet(), // CUSTOM #180: the IPs the reachability check dropped (named in the write history)
         ) : Built()
 
-        class Failed(val message: String, val needsRerun: Boolean = false) : Built() // CUSTOM #180: needsRerun = the run waits for the core / network
+        /** CUSTOM #180: needsRerun = the run waits for the core / network / screen; sticky = the mark is kept even on a re-run. */
+        class Failed(val message: String, val needsRerun: Boolean = false, val sticky: Boolean = false) : Built()
     }
 
     private suspend fun applyRules(
@@ -288,8 +291,14 @@ object ProxyIpSourceApplier {
             pre.takeReach(ProxyIpReachResult.Key.of(rule, sourceFile, targetFile))
                 ?: return Built.Failed(ProxyIpResultText.REACH_NOT_TESTED, needsRerun = true)
         } else null
+        if (reach?.blocked != null) {
+            return Built.Failed(
+                ProxyIpReachBlocks.message(reach.blocked, reach.detail),
+                needsRerun = ProxyIpReachBlocks.waits(reach.blocked), sticky = ProxyIpReachBlocks.sticky(reach.blocked),
+            )
+        }
         if (reach != null && reach.capped) return Built.Failed(ProxyIpResultText.reachCapped(reach.tested, reach.failed))
-        val excluded = if (rule.reachCheck) dryExcluded ?: reach?.excluded.orEmpty() else emptySet()
+        val excluded: Set<String> = if (rule.reachCheck) dryExcluded ?: reach?.excluded.orEmpty() else emptySet()
         // CUSTOM #180: automatic hosts runs resolve only as many domains as the chosen IPs need (see ProxyIpStagedResolve).
         val staged = if (ProxyIpStagedResolve.eligible(rule, manual)) {
             ProxyIpSourceDomains.needs(indexed.scan, countries, indexed.matches, rule.lastWrittenIps, rule.countPerCountry, ::isPublicIpv4)
@@ -297,9 +306,9 @@ object ProxyIpSourceApplier {
         val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp, pre, rule.targetUuid, staged).without(excluded)
         val planned = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry) { targetScan.value }
         val plan = if (reach != null && reach.tested > 0) { // CUSTOM #180: the result says what was tested
-            planned.copy(result = planned.result + "；" + ProxyIpResultText.reachNote(reach.tested, reach.failed))
+            planned.copy(result = planned.result + "；" + ProxyIpResultText.reachNote(reach.tested, reach.failed, reach.remembered))
         } else planned
-        return Built.Ok(plan, targetText, sourceFile, targetFile, targetUuid)
+        return Built.Ok(plan, targetText, sourceFile, targetFile, targetUuid, excluded)
     }
 
     /** CUSTOM #180: a dry run for [ProxyIpReachCheck]: what the run would write when [excluded] IPs are no candidates; writes nothing. */
@@ -308,7 +317,8 @@ object ProxyIpSourceApplier {
     ): ProxyIpReachCheck.Probe? {
         val built = buildPlan(context, rule, manual, pre = pre, dryExcluded = excluded) as? Built.Ok ?: return null
         return ProxyIpReachCheck.Probe(
-            built.plan.rule.lastWrittenIps, built.targetText, ProxyIpReachResult.Key.of(rule, built.sourceFile, built.targetFile),
+            built.plan.rule.lastWrittenIps, built.plan.ports, built.targetText,
+            ProxyIpReachResult.Key.of(rule, built.sourceFile, built.targetFile),
         )
     }
 
@@ -324,7 +334,11 @@ object ProxyIpSourceApplier {
         val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry, pre)) {
             is Built.Failed -> {
                 // CUSTOM #180: a run that could not be tested waits for the core / network like one that skipped domains
-                val marked = if (result.needsRerun) rule.copy(pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, 1)) else rule
+                val marked = when {
+                    !result.needsRerun -> rule
+                    result.sticky && !manual -> rule.copy(pendingRerun = ProxyIpRerunMark.CORE) // the screen-on event brings the next run
+                    else -> rule.copy(pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, 1))
+                }
                 record(context, marked, result.message)
                 return
             }
@@ -373,6 +387,7 @@ object ProxyIpSourceApplier {
         record(
             context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true,
             trigger = trigger.ifEmpty { if (manual) "手动应用" else "" },
+            note = ProxyIpHistory.excludedLine(built.excluded),
         )
     }
 
@@ -480,7 +495,10 @@ object ProxyIpSourceApplier {
         return true
     }
 
-    private fun record(context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false, trigger: String = "") {
+    private fun record(
+        context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false, trigger: String = "",
+        note: String = "", // CUSTOM #180: one more history line, e.g. the IPs the reachability check dropped
+    ) {
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
         val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
         val base = previous?.history ?: rule.history // the stored history wins: the rule passed in may have been read earlier
@@ -495,7 +513,7 @@ object ProxyIpSourceApplier {
             base,
             ProxyIpHistoryEntry(
                 now, trigger, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
-                ProxyIpHistory.diffLines(previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps),
+                ProxyIpHistory.diffLines(previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps) + listOfNotNull(note.ifEmpty { null }),
             ),
         )
         if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt, history = history)) && (resultChanged || applied)) { // #180: the home line shows the time too

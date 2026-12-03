@@ -27,6 +27,8 @@ internal data class Plan(
     val rule: ProxyIpSourceRule,
     val result: String,
     val changes: List<String> = emptyList(),
+    /** CUSTOM #180: the port written per key (country) when ports are applied too; the reachability check tests with it. */
+    val ports: Map<String, String> = emptyMap(),
 )
 
 /** #180: pure planning of what a rule writes into the target text; moved out of ProxyIpSourceApplier unchanged. */
@@ -54,6 +56,7 @@ internal object ProxyIpSourcePlanner {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
+        val keyPorts = LinkedHashMap<String, String>() // CUSTOM #180: country -> the port its IPs are written with
         val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget)
             ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain).toList() else rule.selectedCountries).distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
@@ -133,7 +136,7 @@ internal object ProxyIpSourcePlanner {
                             return@forEach
                         }
                         if (selection.message.isNotEmpty()) portShortageNotes += selection.message
-                        targetPortNodes.forEach { node -> targetPortValues[node.name] = selection.port }
+                        targetPortNodes.forEach { node -> targetPortValues[node.name] = selection.port }; keyPorts[country] = selection.port
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
                         nextWritten[country] = chosen
@@ -191,7 +194,7 @@ internal object ProxyIpSourcePlanner {
             rule, candidates, missingTargets, unknownTargets, unreadableTargets,
             noCandidates, shortage, keptIncomplete, portShortageNotes + hostsShortageNotes + rotationNotes, changed,
         )
-        return Plan(updatedText, nextRule, result, changes)
+        return Plan(updatedText, nextRule, result, changes, keyPorts)
     }
 
     private fun planResult(

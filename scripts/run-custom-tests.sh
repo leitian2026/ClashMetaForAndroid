@@ -66,6 +66,7 @@ fi
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPreResolved.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpStagedResolve.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpReachLoop.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpReachMemory.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpManualHandoff.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpResolveSnapshot.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceFingerprint.kt" \

@@ -24,6 +24,13 @@ object ProxyIpHistory {
         return if (changed.size <= MAX_LINES) changed else changed.take(MAX_LINES) + ("…等 " + changed.size + " 项")
     }
 
+    /** CUSTOM #180: the line that names the IPs the reachability check dropped in this write ("" when none). */
+    fun excludedLine(excluded: Set<String>): String {
+        if (excluded.isEmpty()) return ""
+        val shown = excluded.take(MAX_IPS).joinToString(", ")
+        return "排除不通的 IP：" + if (excluded.size > MAX_IPS) shown + " 等 " + excluded.size + " 个" else shown
+    }
+
     private fun ipText(ips: List<String>): String {
         if (ips.isEmpty()) return "无"
         val shown = ips.take(MAX_IPS).joinToString(", ")
