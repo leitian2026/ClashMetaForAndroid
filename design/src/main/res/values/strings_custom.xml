@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="proxy_ip_source_apply_port">Apply source port as well</string>
+    <string name="proxy_ip_source_reach_check">Test new IPs through the node before applying (off by default)</string>
     <string name="ip_delay_timeout">Timeout</string>
     <string name="geosite_download_button">Download and install</string>
     <string name="geosite_download_cancel">Cancel</string>

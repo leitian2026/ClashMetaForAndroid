@@ -41,7 +41,7 @@ const (
 // IPRequest is what the app sends (as the filter of the query, with "kind":"ip").
 type IPRequest struct {
 	Kind    string `json:"kind"`
-	Mode    string `json:"mode"`    // "nodes", "config", "resolve", "asn", "parse", "normalize", "probe", "nodeone", "download" or "colo"
+	Mode    string `json:"mode"`    // "nodes", "config", "resolve", "asn", "parse", "normalize", "probe", "nodeone", "reach", "download" or "colo"
 	Domains string `json:"domains"` // resolve: domain names to look up for IPv4
 	Domain  string `json:"domain"`  // direct: SNI and Host
 	Node    string `json:"node"`    // node: the node to copy
@@ -274,6 +274,10 @@ func RunIP(filter string) IPReport {
 		lookupOwners(&rep, req.IPs)
 
 		return rep
+	}
+
+	if req.Mode == "reach" { // CUSTOM #180: light "works through this node" check (iptest_reach.go); no shared run slot
+		return runReach(req, rep)
 	}
 
 	// CUSTOM.md #52: one address per call (the app loops, so it can draw the table and the log after each)

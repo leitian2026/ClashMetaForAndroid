@@ -224,7 +224,7 @@ object ProxyIpSourceApplier {
             val targetUuid: UUID,
         ) : Built()
 
-        class Failed(val message: String) : Built()
+        class Failed(val message: String, val needsRerun: Boolean = false) : Built() // CUSTOM #180: needsRerun = the run waits for the core / network
     }
 
     private suspend fun applyRules(
@@ -255,6 +255,7 @@ object ProxyIpSourceApplier {
         sharedIndexed: ProxyIpScanCache.Indexed? = null,
         retry: Boolean = false,
         pre: ProxyIpPreResolved = ProxyIpPreResolved.NONE,
+        dryExcluded: Set<String>? = null, // CUSTOM #180: set by the reachability check's own dry runs (see reachProbe)
     ): Built {
         ProxyIpResolvePersist.attach(context) // CUSTOM #180: restores the saved resolved IPs once per process
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
@@ -281,13 +282,34 @@ object ProxyIpSourceApplier {
         } else rule
         val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
         val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
+        // CUSTOM #180: the rule's reachability switch: IPs that failed the check through the node are no candidates; a run
+        // without a matching check (made before the lock, see ProxyIpReachCheck) writes nothing.
+        val reach = if (rule.reachCheck && dryExcluded == null) {
+            pre.takeReach(ProxyIpReachResult.Key.of(rule, sourceFile, targetFile))
+                ?: return Built.Failed(ProxyIpResultText.REACH_NOT_TESTED, needsRerun = true)
+        } else null
+        if (reach != null && reach.capped) return Built.Failed(ProxyIpResultText.reachCapped(reach.tested, reach.failed))
+        val excluded = if (rule.reachCheck) dryExcluded ?: reach?.excluded.orEmpty() else emptySet()
         // CUSTOM #180: automatic hosts runs resolve only as many domains as the chosen IPs need (see ProxyIpStagedResolve).
         val staged = if (ProxyIpStagedResolve.eligible(rule, manual)) {
             ProxyIpSourceDomains.needs(indexed.scan, countries, indexed.matches, rule.lastWrittenIps, rule.countPerCountry, ::isPublicIpv4)
         } else null
-        val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp, pre, rule.targetUuid, staged)
-        val plan = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry) { targetScan.value }
+        val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp, pre, rule.targetUuid, staged).without(excluded)
+        val planned = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry) { targetScan.value }
+        val plan = if (reach != null && reach.tested > 0) { // CUSTOM #180: the result says what was tested
+            planned.copy(result = planned.result + "；" + ProxyIpResultText.reachNote(reach.tested, reach.failed))
+        } else planned
         return Built.Ok(plan, targetText, sourceFile, targetFile, targetUuid)
+    }
+
+    /** CUSTOM #180: a dry run for [ProxyIpReachCheck]: what the run would write when [excluded] IPs are no candidates; writes nothing. */
+    internal fun reachProbe(
+        context: Context, rule: ProxyIpSourceRule, manual: Boolean, pre: ProxyIpPreResolved, excluded: Set<String>,
+    ): ProxyIpReachCheck.Probe? {
+        val built = buildPlan(context, rule, manual, pre = pre, dryExcluded = excluded) as? Built.Ok ?: return null
+        return ProxyIpReachCheck.Probe(
+            built.plan.rule.lastWrittenIps, built.targetText, ProxyIpReachResult.Key.of(rule, built.sourceFile, built.targetFile),
+        )
     }
 
     internal suspend fun applyRule(
@@ -301,7 +323,9 @@ object ProxyIpSourceApplier {
     ) {
         val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry, pre)) {
             is Built.Failed -> {
-                record(context, rule, result.message)
+                // CUSTOM #180: a run that could not be tested waits for the core / network like one that skipped domains
+                val marked = if (result.needsRerun) rule.copy(pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, 1)) else rule
+                record(context, marked, result.message)
                 return
             }
             is Built.Ok -> result

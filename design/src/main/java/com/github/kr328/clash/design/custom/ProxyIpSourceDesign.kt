@@ -77,6 +77,9 @@ class ProxyIpSourceDesign(
     private val applyPortCheck = CheckBox(context).apply {
         setText(R.string.proxy_ip_source_apply_port)
     }
+    private val reachCheckCheck = CheckBox(context).apply { // CUSTOM #180: off by default
+        setText(R.string.proxy_ip_source_reach_check)
+    }
     private val countInput = EditText(context).apply {
         hint = context.getString(R.string.proxy_ip_source_count)
         inputType = InputType.TYPE_CLASS_NUMBER
@@ -229,6 +232,7 @@ class ProxyIpSourceDesign(
         body.addView(hostsKeyButton, fullWidth())
         body.addView(followGroupButton, fullWidth())
         body.addView(applyPortCheck, fullWidth())
+        body.addView(reachCheckCheck, fullWidth())
         body.addView(domainInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_count_section))
         body.addView(countInput, fullWidth())
@@ -316,6 +320,7 @@ class ProxyIpSourceDesign(
             suppressRuleInvalidation = false
             countInput.setText("1")
             applyPortCheck.isChecked = false
+            reachCheckCheck.isChecked = false
         } else {
             mode = rule.mode
             selectedCountries.clear()
@@ -331,6 +336,7 @@ class ProxyIpSourceDesign(
             suppressRuleInvalidation = false
             countInput.setText(rule.countPerCountry.toString())
             applyPortCheck.isChecked = rule.applyPort
+            reachCheckCheck.isChecked = rule.reachCheck
         }
         renderMode()
         renderCountries()
@@ -477,7 +483,7 @@ class ProxyIpSourceDesign(
 
     /** CUSTOM #180: a fingerprint of the editable fields; compared only when an automatic switch is about to happen. */
     private fun draftKey(): String = ProxyIpSourceTargetFollow.draftKey(
-        source?.uuid?.toString(), mode.name, selectedCountries, countInput.text.toString().trim(),
+        source?.uuid?.toString(), mode.name + if (reachCheckCheck.isChecked) "+reach" else "", selectedCountries, countInput.text.toString().trim(),
         domainInput.text.toString().trim(), hostsAutoTarget, followGroup, applyPortCheck.isChecked,
         selectedNodes, selectedNodeCountries, nodeCountrySelections,
     )
@@ -720,6 +726,7 @@ class ProxyIpSourceDesign(
             hostsAutoTarget = mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget,
             followGroup = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) followGroup else "",
             applyPort = mode == ProxyIpSourceRule.Mode.Hosts && applyPortCheck.isChecked,
+            reachCheck = reachCheckCheck.isChecked,
             serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
             serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
             nodeCountries = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) nodeCountrySelections.toMap() else base.nodeCountries,

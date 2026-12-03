@@ -19,9 +19,12 @@ internal object ProxyIpStagedResolve {
 
     class Need(val order: List<Item>, val previous: List<String>, val count: Int)
 
-    /** Only automatic runs of a hosts rule without port handling are staged; everything else resolves in full. */
+    /**
+     * Only automatic runs of a hosts rule without port handling are staged; everything else resolves in full. A rule with
+     * the reachability check resolves in full too: a dead IP is replaced by the next candidate of the whole pool.
+     */
     fun eligible(rule: ProxyIpSourceRule, manual: Boolean): Boolean =
-        !manual && rule.mode == ProxyIpSourceRule.Mode.Hosts && !rule.applyPort
+        !manual && rule.mode == ProxyIpSourceRule.Mode.Hosts && !rule.applyPort && !rule.reachCheck
 
     private fun trustedPool(need: Need, resolved: Map<String, List<String>>, known: Set<String>): Set<String> {
         val pool = LinkedHashSet<String>()

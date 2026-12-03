@@ -22,7 +22,10 @@ internal data class DomainResolution(
  * fresh one. A resolution is used only when the planning step asks for exactly the same target, source stamp and
  * domains; if the config changed meanwhile, the planning step resolves again itself. No Android dependency.
  */
-internal class ProxyIpPreResolved(private val items: List<Item> = emptyList()) {
+internal class ProxyIpPreResolved(
+    private val items: List<Item> = emptyList(),
+    private val reach: List<ProxyIpReachResult> = emptyList(), // #180: the pre-apply reachability checks of the same operation
+) {
     class Item(
         val targetUuid: String,
         val stamp: ProxyIpResolveCache.Stamp,
@@ -35,13 +38,16 @@ internal class ProxyIpPreResolved(private val items: List<Item> = emptyList()) {
         return items.firstOrNull { it.targetUuid == targetUuid && it.stamp == stamp && it.domains == domains }?.resolution
     }
 
-    /** True when something was resolved and nothing failed, was skipped or stayed unresolved. */
+    /** #180: the reachability result made for exactly this target, followed node and file stamps; null when there is none. */
+    fun takeReach(key: ProxyIpReachResult.Key): ProxyIpReachResult? = reach.firstOrNull { it.key == key }
+
+    /** True when something was resolved (or checked) and nothing failed, was skipped or stayed unresolved. */
     val complete: Boolean
-        get() = items.isNotEmpty() && items.all {
+        get() = (items.isNotEmpty() || reach.isNotEmpty()) && items.all {
             it.resolution.skipped == 0 && it.resolution.failed == 0 && it.resolution.unresolved.isEmpty()
         }
 
-    operator fun plus(other: ProxyIpPreResolved): ProxyIpPreResolved = ProxyIpPreResolved(items + other.items)
+    operator fun plus(other: ProxyIpPreResolved): ProxyIpPreResolved = ProxyIpPreResolved(items + other.items, reach + other.reach)
 
     companion object {
         val NONE = ProxyIpPreResolved()

@@ -13,6 +13,12 @@ import com.github.kr328.clash.service.util.importedDir
  */
 internal object ProxyIpPreResolver {
     fun forRule(context: Context, rule: ProxyIpSourceRule, manual: Boolean = false): ProxyIpPreResolved {
+        val resolved = resolveDomains(context, rule, manual)
+        // CUSTOM #180: the rule's switch: the IPs about to be written are tested through the node, still before the lock
+        return if (rule.reachCheck) resolved + ProxyIpReachCheck.forRule(context, rule, manual, resolved) else resolved
+    }
+
+    private fun resolveDomains(context: Context, rule: ProxyIpSourceRule, manual: Boolean): ProxyIpPreResolved {
         if (!CoreLoadedState.isLoaded || !ProxyIpNetworkState.online) return ProxyIpPreResolved.NONE // nothing would be asked; the locked step reports it
         ProxyIpResolvePersist.attach(context)
         return try {

@@ -31,6 +31,8 @@ data class ProxyIpSourceRule(
     val followGroup: String = "",
     /** Successful writes, newest first (see [ProxyIpHistory]); kept by the writer, a page's copy may be older. */
     val history: List<ProxyIpHistoryEntry> = emptyList(),
+    /** #180: before an IP is written, check through the node that it works; off by default (only the IPs about to be written are tested). */
+    val reachCheck: Boolean = false,
 ) {
     enum class Mode { Hosts, Server }
 

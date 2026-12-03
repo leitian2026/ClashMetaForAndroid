@@ -65,6 +65,7 @@ fi
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceDomains.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPreResolved.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpStagedResolve.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpReachLoop.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpManualHandoff.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpResolveSnapshot.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpSourceFingerprint.kt" \
@@ -101,6 +102,7 @@ fi
   "$ROOT/tests/custom/ProxyIpPreResolveTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourcePlannerTests.kt" \
   "$ROOT/tests/custom/ProxyIpStagedResolveTests.kt" \
+  "$ROOT/tests/custom/ProxyIpReachLoopTests.kt" \
   "$ROOT/tests/custom/ProxyIpManualHandoffTests.kt" \
   "$ROOT/tests/custom/ProxyIpResolveKeepTests.kt" \
   "$ROOT/tests/custom/ProxyIpSelectionWorkerTests.kt" \

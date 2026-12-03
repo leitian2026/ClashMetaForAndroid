@@ -12,6 +12,16 @@ object ProxyIpResultText {
     /** Result of an automatic run whose followed node has an IP as server: nothing is written, the node name is still followed. */
     const val IP_LITERAL_SKIPPED = "该节点 server 是 IP，hosts 键无意义，已跳过"
 
+    /** The pre-apply reachability check could not be made (core not loaded, no network, node not in the loaded config, files changed meanwhile): nothing is written. */
+    const val REACH_NOT_TESTED = "未能经节点测试 IP（核心未载入、无网络、目标节点不在已载入的配置里或配置刚变化），本次不应用"
+
+    /** Part of the result when IPs were tested through the node before they were written. */
+    fun reachNote(tested: Int, failed: Int): String =
+        if (failed <= 0) "经节点测试 $tested 个 IP，均通" else "经节点测试 $tested 个 IP，$failed 个不通"
+
+    /** The test limit was reached before every IP to write was tested: nothing is written. */
+    fun reachCapped(tested: Int, failed: Int): String = "经节点测试 $tested 个 IP，$failed 个不通，已达测试上限，本次不应用"
+
     /** Hosts mode: a country has fewer candidates than asked; every candidate is written. */
     fun hostsShortage(country: String, written: Int): String = "$country 只有 $written 个候选，已写入 $written 个"
 

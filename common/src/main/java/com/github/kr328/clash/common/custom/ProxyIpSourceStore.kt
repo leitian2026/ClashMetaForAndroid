@@ -166,6 +166,7 @@ object ProxyIpSourceStore {
         put("lastResult", rule.lastResult)
         put("followGroup", rule.followGroup)
         put("history", encodeHistory(rule.history))
+        put("reachCheck", rule.reachCheck)
     }
 
     private fun encodeHistory(history: List<ProxyIpHistoryEntry>): JSONArray = JSONArray().apply {
@@ -228,6 +229,7 @@ object ProxyIpSourceStore {
             lastResult = json.optString("lastResult"),
             followGroup = json.optString("followGroup"),
             history = decodeHistory(json.optJSONArray("history")),
+            reachCheck = json.optBoolean("reachCheck", false),
         )
     }
 
