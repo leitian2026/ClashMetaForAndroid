@@ -50,6 +50,10 @@ object ProxyIpResultText {
         }
     }
 
+    /** Home card: of several rules, the one written most recently (ties keep the first); null when none has a time and a result. */
+    fun latestWritten(rules: List<ProxyIpSourceRule>): ProxyIpSourceRule? =
+        rules.filter { it.lastAppliedAt > 0L && it.lastResult.isNotBlank() }.maxByOrNull { it.lastAppliedAt }
+
     /** Home card line: the result, then [writeTime] after " · ". Without a time ([appliedAt] <= 0) the result alone. */
     fun withTime(result: String, appliedAt: Long, now: Long, zone: TimeZone = TimeZone.getDefault()): String {
         val time = writeTime(appliedAt, now, zone)
