@@ -35,7 +35,7 @@ object ProxyIpResultTextTests { // #180
         check(ProxyIpResultText.writeTime(0L, now, utc) == "" && ProxyIpResultText.withTime("应用完成，IP 无变化", 0L, now, utc) == "应用完成，IP 无变化", "no time keeps the result alone")
         check(ProxyIpResultText.withTime("应用完成，1 个国家有变化；IP 数量不足 1 个", at(2026, 1, 1, 0, 0), now, utc).endsWith("；IP 数量不足 1 个 · 上次写入 335 天前 (01-01 00:00)"), "time follows the notes")
         fun rule(at: Long, result: String) = com.github.kr328.clash.common.custom.ProxyIpSourceRule("s", "t", com.github.kr328.clash.common.custom.ProxyIpSourceRule.Mode.Hosts, lastAppliedAt = at, lastResult = result)
-        val older = rule(100L, "A")
+        val older = rule(100L, "应用完成，A")
         val newer = rule(200L, "应用完成，B")
         check(ProxyIpResultText.latestWritten(listOf(older, newer)) == newer && ProxyIpResultText.latestWritten(listOf(newer, older)) == newer, "the rule written last wins whatever the order")
         check(ProxyIpResultText.latestWritten(listOf(rule(0L, "x"), rule(300L, ""))) == null, "no write time or no result is skipped")
