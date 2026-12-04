@@ -5,7 +5,6 @@ import android.content.Intent
 import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpHistory
-import com.github.kr328.clash.common.custom.ProxyIpHistoryEntry
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -51,6 +50,13 @@ object ProxyIpSourceApplier {
             val restored = previous == null || previous.mode == rule.mode || restore(app, targetUuid)
             restored && ProxyIpSourceStore.write(app, rule.copy(pendingRerun = "", history = previous?.history ?: rule.history)) // #180: the page's copy of the history may be older
         }
+    }
+
+    /** CUSTOM #180: empties the write history of one rule (the page's "清空"); under the apply lock so a run cannot write in between. */
+    fun clearHistoryBlocking(context: Context, targetUuid: UUID): Boolean = synchronized(applyLock) {
+        val app = context.applicationContext
+        val rule = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
+        rule != null && (rule.history.isEmpty() || ProxyIpSourceStore.write(app, rule.copy(history = emptyList())))
     }
 
     fun previewBlocking(context: Context, targetUuid: UUID): String {
@@ -511,9 +517,9 @@ object ProxyIpSourceApplier {
         val lastAppliedAt = if (applied) now else previous?.lastAppliedAt ?: rule.lastAppliedAt
         val history = if (!applied) base else ProxyIpHistory.add( // #180: one entry per successful write, nothing for skips and failures
             base,
-            ProxyIpHistoryEntry(
+            ProxyIpHistory.newEntry(
                 now, trigger, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
-                ProxyIpHistory.diffLines(previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps) + listOfNotNull(note.ifEmpty { null }),
+                previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps, note,
             ),
         )
         if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt, history = history)) && (resultChanged || applied)) { // #180: the home line shows the time too

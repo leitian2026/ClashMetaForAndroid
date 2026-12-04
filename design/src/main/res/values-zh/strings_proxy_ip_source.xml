@@ -71,5 +71,19 @@
     <string name="proxy_ip_history_title">写入历史</string>
     <string name="proxy_ip_history_empty">还没有成功写入过。</string>
     <string name="proxy_ip_history_hint">点击查看写入历史</string>
-    <string name="proxy_ip_history_note">最新的在前，最多保留最近 %1$d 次写入。</string>
+    <string name="proxy_ip_history_note">点 IP 复制该 IP，点时间行复制整条。最新的在前，最多保留最近 %1$d 次写入。</string>
+    <string name="proxy_ip_history_summary">%1$d / %2$d 条 · 最近一次 %3$s</string>
+    <string name="proxy_ip_history_today">今天</string>
+    <string name="proxy_ip_history_yesterday">昨天</string>
+    <string name="proxy_ip_history_no_change">IP 未变</string>
+    <string name="proxy_ip_history_more">…共 %1$d 个（旧记录只存了前几个）</string>
+    <string name="proxy_ip_history_copy_all">复制全部</string>
+    <string name="proxy_ip_history_copied">已复制</string>
+    <string name="proxy_ip_history_clear">清空</string>
+    <string name="proxy_ip_history_clear_title">清空写入历史？</string>
+    <string name="proxy_ip_history_clear_message">将删除 %1$d 条记录，清空后无法恢复。</string>
+    <string name="proxy_ip_history_cleared">已清空写入历史</string>
+    <string name="proxy_ip_history_clear_failed">清空失败</string>
+    <string name="proxy_ip_written_title">当前写入：</string>
+    <string name="proxy_ip_written_more">…等 %1$d 项</string>
 </resources>

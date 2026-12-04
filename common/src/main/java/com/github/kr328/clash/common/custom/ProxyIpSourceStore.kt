@@ -176,6 +176,16 @@ object ProxyIpSourceStore {
                 put("trigger", item.trigger)
                 put("node", item.node)
                 put("lines", JSONArray(item.lines))
+                if (item.changes.isNotEmpty()) put("changes", JSONArray().apply { // CUSTOM #180: the real IP lists, for the +/− view
+                    item.changes.forEach { change ->
+                        put(JSONObject().apply {
+                            put("k", change.key)
+                            put("b", JSONArray(change.before))
+                            put("a", JSONArray(change.after))
+                        })
+                    }
+                })
+                if (item.notes.isNotEmpty()) put("notes", JSONArray(item.notes))
             })
         }
     }
@@ -186,14 +196,27 @@ object ProxyIpSourceStore {
         val result = ArrayList<ProxyIpHistoryEntry>()
         for (index in 0 until minOf(array.length(), ProxyIpHistory.MAX_ENTRIES)) {
             val item = array.optJSONObject(index) ?: continue
-            val lines = item.optJSONArray("lines").let { list ->
-                if (list == null) emptyList() else (0 until list.length()).map { list.optString(it) }.filter { it.isNotBlank() }
+            val lines = historyStrings(item.optJSONArray("lines"))
+            // an older record has no "changes" / "notes"; the history page then reads "lines"
+            val changes = item.optJSONArray("changes").let { list ->
+                if (list == null) emptyList() else (0 until minOf(list.length(), ProxyIpHistory.MAX_CHANGES)).mapNotNull { position ->
+                    list.optJSONObject(position)?.let { change ->
+                        ProxyIpChange(change.optString("k"), historyStrings(change.optJSONArray("b")), historyStrings(change.optJSONArray("a")))
+                    }
+                }
             }
             val at = item.optLong("at")
-            if (at > 0L) result += ProxyIpHistoryEntry(at, item.optString("trigger"), item.optString("node"), lines)
+            if (at > 0L) {
+                result += ProxyIpHistoryEntry(
+                    at, item.optString("trigger"), item.optString("node"), lines, changes, historyStrings(item.optJSONArray("notes")),
+                )
+            }
         }
         return result
     }
+
+    private fun historyStrings(list: JSONArray?): List<String> =
+        if (list == null) emptyList() else (0 until list.length()).map { list.optString(it) }.filter { it.isNotBlank() }
 
     private fun decode(json: JSONObject): ProxyIpSourceRule {
         val ips = LinkedHashMap<String, List<String>>()

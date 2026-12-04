@@ -47,6 +47,7 @@ class ProxyIpSourceDesign(
         data class Restore(val rule: ProxyIpSourceRule) : Request()
         data class Preview(val rule: ProxyIpSourceRule) : Request()
         data class DeleteRule(val rule: ProxyIpSourceRule, val restore: Boolean) : Request()
+        data class ClearHistory(val targetUuid: String) : Request() // CUSTOM #180: empty the write history
         data object RefreshAutoNode : Request()
         data object ChooseFollowGroup : Request()
         data class FollowGroupChanged(val group: String) : Request()
@@ -131,7 +132,9 @@ class ProxyIpSourceDesign(
         textSize = 13f
         setTextColor(Color.GRAY)
         setPadding(0, dp(8), 0, dp(8))
-        setOnClickListener { ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) } // CUSTOM #180: write history
+        setOnClickListener { // CUSTOM #180: write history
+            ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) { requests.trySend(Request.ClearHistory(it)) }
+        }
     }
 
     private val writtenText = TextView(context).apply {
@@ -343,7 +346,7 @@ class ProxyIpSourceDesign(
         renderNodes()
         savedKey = draftKey()
         showResult(currentRule?.lastResult.orEmpty(), currentRule?.lastAppliedAt ?: 0L)
-        showWritten(ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty()))
+        showWrittenIps(rule)
     }
 
     /** CUSTOM #180: lets the user pick the proxy group whose selection the automatic mode follows. */
@@ -369,7 +372,22 @@ class ProxyIpSourceDesign(
         if (hostsAutoTarget) renderMode()
     }
 
-    fun showWritten(text: String) {
+    /** CUSTOM #180: the IPs of the last write, one per line in monospace; the ones that write added carry a "+". */
+    fun showWrittenIps(rule: ProxyIpSourceRule?) =
+        showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull()))
+
+    /** CUSTOM #180: "清空" worked; the page's copy of the history is emptied too (the "+" marks go with it). */
+    fun showHistoryCleared() {
+        currentRule = currentRule?.copy(history = emptyList())
+        showWrittenIps(currentRule)
+        Toast.makeText(context, R.string.proxy_ip_history_cleared, Toast.LENGTH_SHORT).show()
+    }
+
+    fun showHistoryClearFailed() {
+        Toast.makeText(context, R.string.proxy_ip_history_clear_failed, Toast.LENGTH_LONG).show()
+    }
+
+    fun showWritten(text: CharSequence) {
         writtenText.text = text
         writtenText.visibility = if (text.isBlank()) View.GONE else View.VISIBLE
     }
@@ -619,8 +637,9 @@ class ProxyIpSourceDesign(
                 val countries = sourceScan?.nodes.orEmpty().mapNotNull { ProxyCountryMatcher.match(it.name).countryCode }.distinct().sorted()
                 val chosen = nodeCountrySelections[node.name] ?: ruleCountriesForNode(node.name)
                 nodeRows.addView(TextView(context).apply {
-                    text = hostsKeyLine(node, ProxyIpNodeCountries.summary(chosen))
-                    setPadding(0, dp(4), 0, dp(4))
+                    text = ProxyIpHistoryStyle.nodeRow(hostsKeyLine(node, ProxyIpNodeCountries.summary(chosen))) // CUSTOM #180: monospace IPs
+                    setPadding(0, dp(6), 0, dp(6))
+                    setLineSpacing(dp(3).toFloat(), 1f)
                     setOnClickListener { ProxyIpSourcePickers.chooseCountries(context, countries, chosen) { nodeCountrySelections[node.name] = it; renderNodes() } }
                 })
                 return@forEach

@@ -74,5 +74,19 @@
     <string name="proxy_ip_history_title">Write history</string>
     <string name="proxy_ip_history_empty">No successful write yet.</string>
     <string name="proxy_ip_history_hint">Tap to see the write history</string>
-    <string name="proxy_ip_history_note">Newest first, the last %1$d writes are kept.</string>
+    <string name="proxy_ip_history_note">Tap an IP to copy it, tap the time row to copy that record. Newest first, the last %1$d writes are kept.</string>
+    <string name="proxy_ip_history_summary">%1$d / %2$d · latest %3$s</string>
+    <string name="proxy_ip_history_today">Today</string>
+    <string name="proxy_ip_history_yesterday">Yesterday</string>
+    <string name="proxy_ip_history_no_change">IP unchanged</string>
+    <string name="proxy_ip_history_more">…%1$d in total, the old record kept only the first ones</string>
+    <string name="proxy_ip_history_copy_all">Copy all</string>
+    <string name="proxy_ip_history_copied">Copied</string>
+    <string name="proxy_ip_history_clear">Clear</string>
+    <string name="proxy_ip_history_clear_title">Clear the write history?</string>
+    <string name="proxy_ip_history_clear_message">%1$d records will be deleted. This cannot be undone.</string>
+    <string name="proxy_ip_history_cleared">Write history cleared</string>
+    <string name="proxy_ip_history_clear_failed">Could not clear the write history</string>
+    <string name="proxy_ip_written_title">Currently written:</string>
+    <string name="proxy_ip_written_more">…and %1$d more</string>
 </resources>

@@ -6,14 +6,29 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** CUSTOM #180: one successful write of a country-IP rule. [lines] are ready-to-show texts ("US：old → new"). */
-data class ProxyIpHistoryEntry(val at: Long, val trigger: String, val node: String, val lines: List<String>)
+/** CUSTOM #180: one key (country or node) whose written IPs changed; the lists are the real IPs (at most 20 each). */
+data class ProxyIpChange(val key: String, val before: List<String>, val after: List<String>)
+
+/**
+ * CUSTOM #180: one successful write of a country-IP rule. [lines] are ready-to-show texts ("US：old → new"), kept for the
+ * plain-text fallback and for records written before [changes] existed; [changes] and [notes] drive the history page.
+ */
+data class ProxyIpHistoryEntry(
+    val at: Long,
+    val trigger: String,
+    val node: String,
+    val lines: List<String>,
+    val changes: List<ProxyIpChange> = emptyList(),
+    val notes: List<String> = emptyList(),
+)
 
 /** CUSTOM #180: pure helpers of the write history kept inside the rule file (newest first, at most [MAX_ENTRIES]). */
 object ProxyIpHistory {
     const val MAX_ENTRIES = 30
     const val NO_IP_CHANGE = "写入内容有变化（IP 未变）"
+    const val MAX_CHANGES = 8
     private const val MAX_LINES = 4
+    private const val MAX_STORED_IPS = 20
     private const val MAX_IPS = 3
 
     /** One line per key (country in hosts mode, node name in server mode) whose IPs differ; at most [MAX_LINES] lines. */
@@ -22,6 +37,22 @@ object ProxyIpHistory {
             .map { (key, ips) -> key + "：" + ipText(previous[key].orEmpty()) + " → " + ipText(ips) }
         if (changed.isEmpty()) return listOf(NO_IP_CHANGE)
         return if (changed.size <= MAX_LINES) changed else changed.take(MAX_LINES) + ("…等 " + changed.size + " 项")
+    }
+
+    /** CUSTOM #180: the keys whose IPs differ, with the real IP lists (a key that is only in [previous] is not listed, as in [diffLines]). */
+    fun diffChanges(previous: Map<String, List<String>>, next: Map<String, List<String>>): List<ProxyIpChange> =
+        next.filter { (key, ips) -> ips != previous[key].orEmpty() }
+            .map { (key, ips) -> ProxyIpChange(key, previous[key].orEmpty().take(MAX_STORED_IPS), ips.take(MAX_STORED_IPS)) }
+
+    /** CUSTOM #180: the entry of one successful write; [note] is one extra line (e.g. the IPs the reachability check dropped), "" for none. */
+    fun newEntry(
+        at: Long, trigger: String, node: String,
+        previous: Map<String, List<String>>, next: Map<String, List<String>>, note: String,
+    ): ProxyIpHistoryEntry {
+        val changes = diffChanges(previous, next)
+        val extra = listOfNotNull(note.ifEmpty { null })
+        val more = if (changes.size > MAX_CHANGES) listOf("…等 " + changes.size + " 项") else emptyList()
+        return ProxyIpHistoryEntry(at, trigger, node, diffLines(previous, next) + extra, changes.take(MAX_CHANGES), more + extra)
     }
 
     /** CUSTOM #180: the line that names the IPs the reachability check dropped in this write ("" when none). */

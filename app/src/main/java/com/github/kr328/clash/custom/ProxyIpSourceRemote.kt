@@ -48,6 +48,10 @@ object ProxyIpSourceRemote {
             })?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true
         }
 
+    suspend fun clearHistory(context: Context, targetUuid: String): Boolean = withContext(Dispatchers.IO) {
+        call(context, request(ProxyIpSourceBridge.OP_CLEAR_HISTORY, targetUuid))?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true
+    }
+
     /** The master switch as the :background process holds it; null when that process cannot be reached. */
     suspend fun getEnabled(context: Context): Boolean? = withContext(Dispatchers.IO) {
         enabledOf(call(context, request(ProxyIpSourceBridge.OP_GET_ENABLED)))

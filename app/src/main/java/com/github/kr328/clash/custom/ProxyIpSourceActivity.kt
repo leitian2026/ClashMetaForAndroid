@@ -57,10 +57,9 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         autoNodeJob = launch { refreshAutoNode(profile, scan, rule) }
     }
 
-    /** The IPs the last run wrote (shown under the result); the rule file is shared with :background. */
-    private suspend fun writtenOf(targetUuid: String): String = withContext(Dispatchers.IO) {
-        val rule = runCatching { ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(targetUuid)) }.getOrNull()
-        ProxyIpResultText.written(rule?.lastWrittenIps.orEmpty())
+    /** The rule as the file holds it now (its last written IPs are shown under the result); the file is shared with :background. */
+    private suspend fun ruleOf(targetUuid: String): ProxyIpSourceRule? = withContext(Dispatchers.IO) {
+        runCatching { ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(targetUuid)) }.getOrNull()
     }
     private var sourceUpdatedAt: Long = 0L
 
@@ -226,7 +225,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 }
                                 selectedTargetRule = updatedRule
                                 page.showRunFinished(result, updatedRule?.lastAppliedAt ?: 0L)
-                                page.showWritten(ProxyIpResultText.written(updatedRule?.lastWrittenIps.orEmpty()))
+                                page.showWrittenIps(updatedRule)
                             }
                         }
                         is ProxyIpSourceDesign.Request.Restore -> {
@@ -235,7 +234,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 page.showRestoreFinished(
                                     ProxyIpSourceRemote.restore(this@ProxyIpSourceActivity, request.rule.targetUuid),
                                 )
-                                page.showWritten(writtenOf(request.rule.targetUuid))
+                                page.showWrittenIps(ruleOf(request.rule.targetUuid))
                             }
                         }
                         is ProxyIpSourceDesign.Request.DeleteRule -> launch {
@@ -243,6 +242,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                                 this@ProxyIpSourceActivity, request.rule.targetUuid, request.restore,
                             )
                             if (deleted) page.showRuleDeleted() else page.showDeleteFailed()
+                        }
+                        is ProxyIpSourceDesign.Request.ClearHistory -> launch {
+                            if (ProxyIpSourceRemote.clearHistory(this@ProxyIpSourceActivity, request.targetUuid)) {
+                                page.showHistoryCleared()
+                            } else page.showHistoryClearFailed()
                         }
                         is ProxyIpSourceDesign.Request.Save -> launch {
                             val saved = ProxyIpSourceRemote.save(this@ProxyIpSourceActivity, request.rule)

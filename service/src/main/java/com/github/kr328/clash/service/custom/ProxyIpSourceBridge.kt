@@ -28,6 +28,7 @@ object ProxyIpSourceBridge {
     const val OP_RUN = "run"
     const val OP_RESTORE = "restore"
     const val OP_DELETE = "delete"
+    const val OP_CLEAR_HISTORY = "clearHistory"
     const val OP_GET_ENABLED = "getEnabled"
     const val OP_SET_ENABLED = "setEnabled"
 
@@ -49,6 +50,9 @@ object ProxyIpSourceBridge {
                     target != null && ProxyIpSourceApplier.deleteRuleBlocking(
                         context, target, args.getBoolean(KEY_RESTORE, false),
                     ),
+                )
+                OP_CLEAR_HISTORY -> result.putBoolean(
+                    KEY_OK, target != null && ProxyIpSourceApplier.clearHistoryBlocking(context, target),
                 )
                 // The master switch lives only in this process: the page and the backup read and write it through here.
                 OP_GET_ENABLED -> result.putEnabled(ProxyIpSourceEnabledStore.isEnabled(context))
