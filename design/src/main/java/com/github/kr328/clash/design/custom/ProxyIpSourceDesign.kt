@@ -382,7 +382,6 @@ class ProxyIpSourceDesign(
         if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps) // what the file holds now
         showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull()))
         status.refresh(currentRule) // its "newest change" line and the history row follow the history
-        if (target != null) renderNodes()
     }
 
     /** CUSTOM #180: "清空" worked; the page's copy of the history is emptied too (the "+" marks go with it). */

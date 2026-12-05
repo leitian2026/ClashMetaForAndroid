@@ -109,15 +109,4 @@ internal object ProxyIpHistoryStyle {
         setSpan(ForegroundColorSpan(color), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return this
     }
-
-    /** A node row: its line, then (when it has any) "当前写入" with the IPs of its countries, one per line like on the history page. */
-    fun nodeRow(context: Context, head: String, ips: Map<String, List<String>>, last: ProxyIpHistoryEntry?): CharSequence {
-        val text = SpannableStringBuilder(head)
-        val entries = ips.entries.filter { it.value.isNotEmpty() }
-        if (entries.isNotEmpty()) {
-            text.append('\n').append(context.getString(R.string.proxy_ip_written_title))
-            appendIps(text, entries, ProxyIpHistoryView.addedIps(last), ProxyIpHistoryPalette(context))
-        }
-        return text
-    }
 }

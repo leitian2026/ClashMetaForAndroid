@@ -93,6 +93,4 @@
     <string name="proxy_ip_source_caption_mode">Write mode</string>
     <string name="proxy_ip_source_caption_key">Hosts key (domain)</string>
     <string name="proxy_ip_source_caption_group">Proxy group the automatic mode follows</string>
-    <string name="proxy_ip_source_nodes_collapsed">%1$d more nodes without countries (tap to show)</string>
-    <string name="proxy_ip_source_nodes_expanded">Hide the %1$d nodes without countries</string>
 </resources>

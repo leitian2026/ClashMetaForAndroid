@@ -48,6 +48,4 @@
     <string name="proxy_ip_source_caption_mode">写入方式</string>
     <string name="proxy_ip_source_caption_key">hosts 键（域名）</string>
     <string name="proxy_ip_source_caption_group">自动模式跟随的代理组</string>
-    <string name="proxy_ip_source_nodes_collapsed">另有 %1$d 个节点未选择国家（点此展开）</string>
-    <string name="proxy_ip_source_nodes_expanded">收起未选择国家的 %1$d 个节点</string>
 </resources>
