@@ -236,7 +236,7 @@ object ProxyIpSourceApplier {
         ) : Built()
 
         /** CUSTOM #180: needsRerun = the run waits for the core / network / screen; sticky = the mark is kept even on a re-run. */
-        class Failed(val message: String, val needsRerun: Boolean = false, val sticky: Boolean = false) : Built()
+        class Failed(val message: String, val needsRerun: Boolean = false, val sticky: Boolean = false, val staleNode: Boolean = false) : Built() // CUSTOM #180: staleNode = the stored node name does not resolve in the target
     }
 
     private suspend fun applyRules(
@@ -287,7 +287,7 @@ object ProxyIpSourceApplier {
         // The target is checked before any domain is resolved, so a missing target never costs a core query.
         val planningRule = if (automaticHosts) {
             val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan.value)
-                ?: return Built.Failed("自动目标查不到（所选节点 server 不存在或为空），跳过")
+                ?: return Built.Failed("自动目标查不到（所选节点 server 不存在或为空），跳过", staleNode = true)
             // CUSTOM #180: an IP server cannot be a hosts key; decided before any domain is resolved, so no core query is made.
             if (ProxyIpSourceAutoTarget.isIpLiteral(resolvedDomain)) return Built.Failed(ProxyIpResultText.IP_LITERAL_SKIPPED)
             ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
@@ -342,6 +342,10 @@ object ProxyIpSourceApplier {
     ) {
         val built = when (val result = buildPlan(context, rule, manual, sharedIndexed, retry, pre)) {
             is Built.Failed -> {
+                // CUSTOM #180: a stored node name that no longer resolves is corrected from the core once, then the run is repeated
+                if (result.staleNode) ProxyIpSelectionHeal.heal(context, rule)?.let { healed ->
+                    return applyRule(context, healed, manual, null, retry, ProxyIpPreResolved.NONE, "节点名失效，已校正")
+                }
                 // CUSTOM #180: a run that could not be tested waits for the core / network like one that skipped domains
                 val marked = when {
                     !result.needsRerun -> rule
