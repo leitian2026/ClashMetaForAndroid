@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.custom
 import android.content.Context
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
@@ -31,7 +32,7 @@ internal class ProxyIpHostsNodeRows(
         scan.nodes.forEach { node ->
             val chosen = selections[node.name] ?: rule?.nodeCountries?.get(node.name) ?: emptySet()
             container.addView(TextView(context).apply {
-                text = keyLine(node, ProxyIpNodeCountries.summary(chosen))
+                text = keyLine(node, ProxyIpNodeCountries.summary(chosen, ProxyIpCountryText::label))
                 setPadding(0, dp(6), 0, dp(6))
                 setOnClickListener { ProxyIpSourcePickers.chooseCountries(context, countries, chosen) { selections[node.name] = it; onChanged() } }
             })

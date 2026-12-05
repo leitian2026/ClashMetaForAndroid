@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.custom
 import android.content.Context
 import android.text.InputType
 import android.widget.EditText
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.design.R
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -69,7 +70,7 @@ internal object ProxyIpSourcePickers {
         val checked = BooleanArray(choices.size) { choices[it] in selected }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_node_countries_section)
-            .setMultiChoiceItems(choices.toTypedArray(), checked) { _, index, value -> checked[index] = value }
+            .setMultiChoiceItems(choices.map(ProxyIpCountryText::label).toTypedArray(), checked) { _, index, value -> checked[index] = value }
             .setPositiveButton(android.R.string.ok) { _, _ -> onSelected(choices.filterIndexed { index, _ -> checked[index] }.toSet()) }
             .setNegativeButton(R.string.cancel, null)
             .show()

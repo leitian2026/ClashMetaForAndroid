@@ -10,6 +10,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyIpHistoryEntry
 import com.github.kr328.clash.common.custom.ProxyIpHomeState
 import com.github.kr328.clash.common.custom.ProxyIpHistoryView
@@ -60,7 +61,7 @@ internal object ProxyIpHistoryStyle {
         entries.forEach { entry ->
             text.append('\n')
             val keyStart = text.length
-            text.append(entry.key)
+            text.append(ProxyIpCountryText.keyLabel(entry.key))
             text.setSpan(StyleSpan(Typeface.BOLD), keyStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             ProxyIpHistoryView.sortIps(entry.value).forEach { ip ->
                 text.append('\n')
@@ -82,14 +83,14 @@ internal object ProxyIpHistoryStyle {
         val text = SpannableStringBuilder()
         fun newLine() { if (text.isNotEmpty()) text.append('\n') }
         if (state.result.isNotBlank()) {
-            text.append(state.result)
+            text.append(ProxyIpCountryText.decorate(state.result))
             if (state.failed) text.setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.custom_notice_red)), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         if (state.changes.isNotEmpty()) {
             newLine()
             state.changes.take(MAX_HOME_KEYS).forEachIndexed { index, count ->
                 if (index > 0) text.append(" · ")
-                text.append(count.key)
+                text.append(ProxyIpCountryText.keyLabel(count.key))
                 if (count.added > 0) text.append(' ').appendColored("+" + count.added, palette.added)
                 if (count.removed > 0) text.append(' ').appendColored("−" + count.removed, palette.removed)
             }

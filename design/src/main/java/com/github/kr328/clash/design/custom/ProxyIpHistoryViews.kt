@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyIpBlock
 import com.github.kr328.clash.common.custom.ProxyIpDayGroup
 import com.github.kr328.clash.common.custom.ProxyIpEntryView
@@ -155,7 +156,7 @@ internal class ProxyIpHistoryViews(private val context: Context, private val now
         view.blocks.forEach { block -> appendBlock(text, block) }
         view.notes.forEach { note ->
             if (text.isNotEmpty()) text.append('\n')
-            text.appendStyled(note, palette.kept)
+            text.appendStyled(ProxyIpCountryText.decorate(note), palette.kept)
         }
         return text
     }
@@ -164,7 +165,7 @@ internal class ProxyIpHistoryViews(private val context: Context, private val now
         if (text.isNotEmpty()) text.append('\n')
         if (block.key.isNotBlank()) {
             val start = text.length
-            text.appendStyled(block.key, palette.kept)
+            text.appendStyled(ProxyIpCountryText.keyLabel(block.key), palette.kept)
             text.setSpan(StyleSpan(Typeface.BOLD), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         block.rows.forEach { row ->

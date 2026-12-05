@@ -8,6 +8,7 @@ import android.text.TextWatcher
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyIpHomeState
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -75,7 +76,7 @@ internal class ProxyIpStatusCard(private val context: Context, openHistory: () -
         lastResult = Pair(result, lastAppliedAt)
         val now = System.currentTimeMillis()
         text.text = if (rule == null) {
-            listOf(ProxyIpResultText.shown(result), ProxyIpResultText.writeTime(lastAppliedAt, now)).filter { it.isNotBlank() }.joinToString("\n")
+            listOf(ProxyIpCountryText.decorate(ProxyIpResultText.shown(result)), ProxyIpResultText.writeTime(lastAppliedAt, now)).filter { it.isNotBlank() }.joinToString("\n")
         } else {
             ProxyIpHistoryStyle.homeLines(context, ProxyIpHomeState.of(rule.copy(lastResult = result, lastAppliedAt = lastAppliedAt), now))
         }

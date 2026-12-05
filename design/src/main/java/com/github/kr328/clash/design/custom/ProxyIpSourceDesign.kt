@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpHistory
 import com.github.kr328.clash.common.custom.ProxyIpResultText
@@ -431,7 +432,7 @@ class ProxyIpSourceDesign(
         val canApply = summary.startsWith("预览结果")
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_preview_title)
-            .setMessage(summary)
+            .setMessage(ProxyIpCountryText.decorate(summary))
             .setPositiveButton(if (canApply) R.string.proxy_ip_source_run_now else R.string.cancel) { _, _ ->
                 if (canApply) currentRule?.let { requests.trySend(Request.RunNow(it)) }
             }
@@ -642,7 +643,7 @@ class ProxyIpSourceDesign(
         }
         counts.forEach { (code, count) ->
             countryRows.addView(CheckBox(context).apply {
-                text = context.getString(R.string.proxy_ip_source_country_count, code, count)
+                text = context.getString(R.string.proxy_ip_source_country_count, ProxyIpCountryText.label(code), count)
                 isChecked = code in selectedCountries
                 setOnCheckedChangeListener { _, checked ->
                     if (checked) selectedCountries.add(code) else selectedCountries.remove(code)
@@ -676,7 +677,7 @@ class ProxyIpSourceDesign(
                 text = context.getString(
                     R.string.proxy_ip_source_node_country,
                     node.name,
-                    effectiveCountry ?: context.getString(R.string.proxy_ip_source_select_country),
+                    effectiveCountry?.let(ProxyIpCountryText::label) ?: context.getString(R.string.proxy_ip_source_select_country),
                 )
                 isChecked = node.name in selectedNodes
                 setOnCheckedChangeListener { _, checked ->

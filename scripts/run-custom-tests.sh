@@ -58,6 +58,7 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceTargetFollow.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpNodeCountries.kt" \
+  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpCountryText.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyHostsKeyScanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpTextRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceRule.kt" \
@@ -104,6 +105,7 @@ fi
   "$ROOT/tests/custom/ProxyIpScanCacheTests.kt" \
   "$ROOT/tests/custom/ProxyIpSelectionGateTests.kt" \
   "$ROOT/tests/custom/ProxyIpSelectionHealTests.kt" \
+  "$ROOT/tests/custom/ProxyIpCountryTextTests.kt" \
   "$ROOT/tests/custom/ProxyIpPreResolveTests.kt" \
   "$ROOT/tests/custom/ProxyIpSourcePlannerTests.kt" \
   "$ROOT/tests/custom/ProxyIpStagedResolveTests.kt" \

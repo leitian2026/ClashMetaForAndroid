@@ -5,10 +5,10 @@ object ProxyIpNodeCountries {
     fun countriesFor(rule: ProxyIpSourceRule, nodeName: String): Set<String> =
         rule.nodeCountries[nodeName] ?: emptySet()
 
-    fun summary(countries: Set<String>): String =
+    fun summary(countries: Set<String>, label: (String) -> String = { it }): String =
         when {
             countries.isEmpty() -> "不选择国家"
-            countries.size == 1 -> countries.first()
-            else -> countries.sorted().joinToString("、")
+            countries.size == 1 -> label(countries.first())
+            else -> countries.sorted().joinToString("、") { label(it) }
         }
 }

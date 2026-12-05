@@ -9,6 +9,7 @@ import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.util.withClash
+import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -401,7 +402,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             null
         }
         val display = nodeName?.takeIf { it.isNotBlank() }
-            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：${ProxyIpResultText.shown(it)}" }
+            ?: rule.lastResult.takeIf { it.isNotBlank() }?.let { "上次：${ProxyIpCountryText.decorate(ProxyIpResultText.shown(it))}" }
             ?: "核心未运行"
         if (seq == autoNodeSeq) design?.showAutoNode(display) // a newer refresh started meanwhile: its result wins
     }
