@@ -61,9 +61,14 @@ internal object ProxyIpReachCheck {
         var missingNode = ""
         // A manual run is the user looking: the IPs kept from the last write are tested too.
         val previous: Map<String, List<String>> = if (manual) emptyMap() else rule.lastWrittenIps
-        val outcome = ProxyIpReachLoop.run(
+        val ports = ProxyIpReachLoop.PortView(
+            { key, ip -> last?.ports?.get(key).orEmpty().let { port -> if (port.isEmpty()) ip else "$ip:$port" } },
+            { key -> last?.let { portMoved(rule, targetFile, it, key) } == true },
+        )
+        val outcome = ProxyIpReachLoop.runWith(
             previous,
             { excluded -> ProxyIpSourceApplier.reachProbe(context, rule, manual, resolved, excluded)?.also { last = it }?.chosen },
+            ports,
             { chunk ->
                 val probe = last
                 if (probe == null) chunk.map { ProxyIpReachLoop.Verdict.BLOCKED_NO_ANSWER }
@@ -80,6 +85,16 @@ internal object ProxyIpReachCheck {
             detail = missingNode,
         )
         return ProxyIpPreResolved(reach = listOf(result))
+    }
+
+    /** True when the plan writes [key] with another port than its target node carries now: the IPs written before must be tested again with the new port. */
+    private fun portMoved(rule: ProxyIpSourceRule, targetFile: File, probe: Probe, key: String): Boolean {
+        val port = probe.ports[key].orEmpty()
+        if (port.isEmpty()) return false
+        val scan = ProxyIpSourceCaches.scans.getForText(targetFile, probe.targetText, ::readText).scan
+        val node = ProxyIpReachLoop.testNode(rule, key, scan) ?: return false
+        val current = scan.nodes.firstOrNull { it.name == node }?.port?.trim().orEmpty()
+        return current.isNotEmpty() && current != port
     }
 
     /** Why nothing can be asked right now, or null. A manual run never waits for the screen. */

@@ -29,7 +29,9 @@ object ProxyIpPortPlan {
      *   listed first);
      * - an automatic run ([keepPrevious]) stays on [previousPort] (or the port of the first kept IP), and moves only
      *   when that port cannot fill [count] and another port can;
-     * - a manual run keeps the normal rotation: the first IP of the next batch decides.
+     * - a manual run stays on that port and rotates inside it; only when the port has nothing to rotate to (no more
+     *   candidates than [count]) it moves to the next port, in listed order, that has more candidates (one that can
+     *   fill [count] first).
      * An error means this one country has no usable IP: the caller skips just that country instead of rejecting the
      * whole operation. Cost: one pass over the candidates and their ports.
      */
@@ -111,16 +113,55 @@ object ProxyIpPortPlan {
     ): String {
         if (fixedPort != null && fixedPort in byPort) return fixedPort
         if (kept.isEmpty()) return largest(byPort)
-        if (!keepPrevious) {
-            val first = ProxyIpSelection.selectCountry(kept, usable, limit).selected.first()
-            return portOf(first, byPort, sourcePorts)
-        }
+        if (!keepPrevious) return manualPort(kept, byPort, sourcePorts, limit, previousPort)
         val keptSet = kept.toHashSet()
         val stay = previousPort?.takeIf { port -> byPort[port]?.any { it in keptSet } == true }
             ?: portOf(kept.first(), byPort, sourcePorts)
         if (byPort.getValue(stay).size >= limit) return stay
         val filling = byPort.filter { (port, ips) -> port != stay && ips.size >= limit }
         return if (filling.isEmpty()) stay else largest(filling)
+    }
+
+    /** Manual "next batch": stay on the port and rotate inside it; move on only when there is nothing to rotate to. */
+    private fun manualPort(
+        kept: List<String>,
+        byPort: Map<String, List<String>>,
+        sourcePorts: Map<String, Set<String>>,
+        limit: Int,
+        previousPort: String?,
+    ): String {
+        val stay = previousPort?.takeIf { it in byPort } ?: portOf(kept.first(), byPort, sourcePorts)
+        val size = byPort.getValue(stay).size
+        if (size > limit) return stay
+        val bigger = byPort.filter { (port, ips) -> port != stay && ips.size > size }
+        if (bigger.isEmpty()) return stay
+        val order = byPort.keys.toList()
+        val from = order.indexOf(stay) + 1
+        val next = List(order.size) { order[(from + it) % order.size] }.filter { it in bigger }
+        return next.firstOrNull { bigger.getValue(it).size >= limit } ?: next.first()
+    }
+
+    /** The IPs of [ips] that the source lists on [port]; the others cannot be written with it. */
+    fun keepOnPort(ips: List<String>, sourcePorts: Map<String, Set<String>>, port: String): List<String> =
+        ips.filter { sourcePorts[it]?.contains(port) == true }
+
+    /** True when any of the [pools] has an IP the source lists on [port]. */
+    fun hasCandidateOn(pools: List<List<String>>, sourcePorts: Map<String, Set<String>>, port: String): Boolean =
+        pools.any { pool -> pool.any { sourcePorts[it]?.contains(port) == true } }
+
+    /** What an automatic run does about a wanted port change: [port] is the port to use now (null: no wish), [pending] what to remember for the next run. */
+    data class Hold(val port: String?, val pending: String)
+
+    /**
+     * A move to another port that nothing forces (the current port still has candidates) is made only when the same
+     * port was wanted by the run before ([pending]), so a candidate count that wobbles between two runs does not make
+     * the port jump back and forth. A manual run, an unknown current port, or a current port with no candidate left
+     * moves at once.
+     */
+    fun settlePort(desired: String?, current: String?, currentHasCandidates: Boolean, pending: String, manual: Boolean): Hold {
+        if (desired == null) return Hold(null, "")
+        if (manual || current == null || desired == current || !currentHasCandidates) return Hold(desired, "")
+        return if (pending == desired) Hold(desired, "") else Hold(current, desired)
     }
 
     /** Candidates per port, ports in the order they first appear, IPs in candidate order. */

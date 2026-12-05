@@ -14,13 +14,49 @@ object ProxyIpSourcePlannerTests { // #180
 
     private fun portCandidates(ips: Map<String, List<String>>, ports: Map<String, Set<String>>) = candidates(ips).copy(sourcePorts = ports)
 
+    private fun text(port: String) = "proxies:\n  - name: n1\n    type: vless\n    server: old.example\n    port: $port\nhosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
+
+    private fun portRule(countries: List<String>, count: Int = 1) = ProxyIpSourceRule(
+        sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
+        selectedCountries = countries, countPerCountry = count, hostsDomain = "old.example", applyPort = true,
+    )
+
+    /** #180: holding a port change for one run, and the old IPs of a skipped country. */
+    private fun holdTests() {
+        val rule = portRule(listOf("US"), count = 2)
+        val pool = portCandidates(
+            mapOf("US" to listOf("1.1.1.1", "1.1.2.1", "1.1.3.1", "1.1.4.1")),
+            mapOf("1.1.1.1" to setOf("443"), "1.1.2.1" to setOf("8443"), "1.1.3.1" to setOf("8443"), "1.1.4.1" to setOf("8443")),
+        )
+        val first = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = false)
+        check(first.ports == mapOf("US" to "443") && first.rule.pendingPort == "8443", "a move nothing forces waits one automatic run")
+        check(first.result.contains("端口 8443 候选更多，下次仍是它时再换") && first.portChange.isEmpty(), "the waiting run says so")
+        val second = ProxyIpSourcePlanner.buildPlan(rule.copy(pendingPort = "8443"), text("443"), pool, manual = false)
+        check(second.ports == mapOf("US" to "8443") && second.rule.pendingPort.isEmpty() && second.portChange == "端口 443→8443", "the same wish twice moves the port")
+        check(second.rule.lastWrittenIps["US"] == listOf("1.1.2.1", "1.1.3.1"), "after the move the IPs come from the new port")
+        val manual = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = true)
+        check(manual.ports == mapOf("US" to "8443") && manual.rule.pendingPort.isEmpty(), "a manual run moves at once and clears the wish")
+
+        val both = portRule(listOf("US", "JP"))
+        val skippedPool = portCandidates(
+            mapOf("US" to listOf("1.1.1.1"), "JP" to listOf("2.2.2.1")),
+            mapOf("1.1.1.1" to setOf("8443"), "2.2.2.1" to setOf("443"), "2.2.2.3" to setOf("443", "8443")),
+        )
+        val withOld = both.copy(lastWrittenIps = mapOf("JP" to listOf("2.2.2.1", "2.2.2.3")))
+        val skipped = ProxyIpSourcePlanner.buildPlan(withOld, text("443"), skippedPool, manual = true)
+        check(skipped.ports == mapOf("US" to "8443") && skipped.result.contains("JP：端口 443 与已处理国家不同，已跳过"), "a country with no candidate on the settled port is skipped")
+        check(skipped.result.contains("JP：旧 IP 不在新端口 8443 上，已不写入 1 个"), "its old IP that is not on the new port is not written")
+        check(skipped.rule.lastWrittenIps["JP"] == listOf("2.2.2.3") && skipped.text.contains("2.2.2.3") && !skipped.text.contains("2.2.2.1"), "only the old IP listed on the new port stays")
+        val stays = ProxyIpSourcePlanner.buildPlan(withOld, text("8443"), skippedPool, manual = true)
+        check(stays.rule.lastWrittenIps["JP"] == listOf("2.2.2.1", "2.2.2.3") && !stays.result.contains("已不写入"), "while the port stays the skipped country keeps its old IPs")
+    }
+
     /** #180: several countries share the one port of the target node. */
     private fun portTests() {
         val rule = ProxyIpSourceRule(
             sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
             selectedCountries = listOf("US", "JP"), hostsDomain = "old.example", applyPort = true,
         )
-        fun text(port: String) = "proxies:\n  - name: n1\n    type: vless\n    server: old.example\n    port: $port\nhosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
         // US: 1.1.1.1 is on 8443 and listed first, the two others are on 443; JP lists its 8443 IP first.
         val pool = portCandidates(
             mapOf("US" to listOf("1.1.1.1", "1.1.1.2", "1.1.1.3"), "JP" to listOf("2.2.2.2", "2.2.2.1")),
@@ -121,5 +157,6 @@ object ProxyIpSourcePlannerTests { // #180
         val withHostsScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false) { ProxyServerScanner.scan(hostsText) }
         check(withHostsScan.text == noScan.text && withHostsScan.result == noScan.result, "port-aware hosts plan is the same with the caller's scan")
         portTests()
+        holdTests()
     }
 }

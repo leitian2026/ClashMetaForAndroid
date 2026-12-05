@@ -188,6 +188,7 @@ object ProxyIpSourceApplier {
             context,
             rule.copy(
                 lastWrittenIps = emptyMap(),
+                pendingPort = "",
                 hostsOriginalEntry = "",
                 originalServers = emptyMap(),
             ),

@@ -39,6 +39,7 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
         blocks()
         memory()
         texts()
+        portAware()
     }
 
     private fun loop() {
@@ -220,5 +221,42 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
             ProxyIpHistory.excludedLine(linkedSetOf("1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4", "5.5.5.5")) == "排除不通的 IP：1.1.1.1, 2.2.2.2, 3.3.3.3 等 5 个",
             "history: at most three IPs are named",
         )
+    }
+
+    /** #180: with ports written, a failure and a pass count only for the port they were tested with. */
+    private fun portAware() {
+        val tag = ProxyIpReachLoop.PortView({ _, ip -> "$ip:443" }, { false })
+        val plan: (Set<String>) -> Map<String, List<String>>? = { excluded ->
+            mapOf("US" to listOf("1.1.1.1", "2.2.2.2").filter { "$it:443" !in excluded }.take(1))
+        }
+        val tested = ArrayList<String>()
+        val out = ProxyIpReachLoop.runWith(emptyMap(), plan, tag, each { _, ip ->
+            tested += ip
+            if (ip == "1.1.1.1") Verdict.FAIL else Verdict.PASS
+        })
+        check(out.excluded == setOf("1.1.1.1:443") && out.failed == 1 && tested == listOf("1.1.1.1", "2.2.2.2"), "a failure is recorded with its port and the next candidate is tested")
+
+        var moved = 0
+        val movedView = ProxyIpReachLoop.PortView({ _, ip -> "$ip:8443" }, { true })
+        ProxyIpReachLoop.runWith(mapOf("US" to listOf("1.1.1.1")), { mapOf("US" to listOf("1.1.1.1")) }, movedView, each { _, _ ->
+            moved++
+            Verdict.PASS
+        })
+        check(moved == 1, "a moved port tests the IPs written before again")
+        var kept = 0
+        ProxyIpReachLoop.runWith(mapOf("US" to listOf("1.1.1.1")), { mapOf("US" to listOf("1.1.1.1")) }, ProxyIpReachLoop.PortView.NONE, each { _, _ ->
+            kept++
+            Verdict.PASS
+        })
+        check(kept == 0, "the same port: the IPs written before are not tested")
+
+        val data = CandidateData(
+            mapOf("US" to listOf("1.1.1.1", "2.2.2.2")), mapOf("1.1.1.1" to setOf("443", "8443"), "2.2.2.2" to setOf("443")), emptyMap(),
+            0, emptyList(), 0, 0, 0, 0, 0, emptySet(),
+        )
+        val cut = data.without(setOf("1.1.1.1:443"))
+        check(cut.ips == data.ips && cut.sourcePorts == mapOf("1.1.1.1" to setOf("8443"), "2.2.2.2" to setOf("443")), "an IP that failed with one port stays a candidate of its other ports")
+        val both = data.without(setOf("1.1.1.1:443", "1.1.1.1:8443", "2.2.2.2"))
+        check(both.ips == mapOf("US" to listOf("1.1.1.1")) && both.sourcePorts["1.1.1.1"].orEmpty().isEmpty(), "an IP with every port failed has no port left; a plain entry still removes the IP")
     }
 }

@@ -73,32 +73,25 @@ internal object ProxyIpSourcePlanner {
         var unknownTargets = 0
         var unreadableTargets = 0
         var portChange = ""
+        var nextPendingPort = rule.pendingPort
 
         val updatedText = when (rule.mode) {
             ProxyIpSourceRule.Mode.Hosts -> {
                 if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, if (rule.hostsAutoTarget) "自动目标域名查不到，跳过" else "hosts 域名为空")
-                val combined = LinkedHashSet<String>()
-                val targetPortScan = if (rule.applyPort) targetScan?.invoke() ?: ProxyServerScanner.scan(targetText) else null
-                val targetPortNodes = targetPortScan?.nodes.orEmpty().filter {
-                    it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true)
-                }
-                targetPortScan?.unreadable?.forEach {
-                    portShortageNotes += "目标节点第${it.line}行无法读取：${it.reason}，已跳过"
-                }
+                val parts = HostsParts()
+                val setup = portSetup(rule, targetText, targetScan, candidates, selectedCountries, manual, portShortageNotes)
+                val targetPortNodes = setup.nodes
+                val currentPort = setup.currentPort
+                val sharedPort = setup.sharedPort
+                nextPendingPort = setup.pending
                 val targetPortValues = LinkedHashMap<String, String>()
-                // The port the target nodes carry now: what an automatic run stays on, and what a port change is told against.
-                val currentPort = targetPortNodes.firstNotNullOfOrNull { it.port?.trim()?.takeIf { port -> port.isNotEmpty() } }
-                // Automatic run: one port for all countries is settled first; a manual run lets the first country's rotation settle it.
-                val sharedPort = if (rule.applyPort && !manual) {
-                    ProxyIpPortPlan.sharedPort(selectedCountries.map { candidates.ips[it].orEmpty() }, candidates.sourcePorts, rule.countPerCountry, currentPort)
-                } else null
                 selectedCountries.forEach { country ->
                     val previous = rule.lastWrittenIps[country].orEmpty()
                     if (country in candidates.incompleteCountries && previous.isNotEmpty()) {
                         // Some domain nodes of this country could not be resolved: the pool is incomplete,
                         // so keep what was written last time instead of switching on partial data.
                         keptIncomplete++
-                        previous.forEach(combined::add)
+                        parts.skip(country, previous)
                         return@forEach
                     }
                     val selection = if (rule.applyPort) {
@@ -109,7 +102,7 @@ internal object ProxyIpSourcePlanner {
                         )
                         decision.error?.let {
                             portShortageNotes += "$country：$it，已跳过"
-                            previous.forEach(combined::add)
+                            parts.skip(country, previous)
                             return@forEach
                         }
                         decision.result
@@ -129,7 +122,7 @@ internal object ProxyIpSourcePlanner {
                         }
                         if (conflict) {
                             portShortageNotes += "$country：端口 ${selection.port} 与已处理国家不同，已跳过"
-                            previous.forEach(combined::add)
+                            parts.skip(country, previous)
                             return@forEach
                         }
                         if (selection.message.isNotEmpty()) portShortageNotes += selection.message
@@ -138,9 +131,11 @@ internal object ProxyIpSourcePlanner {
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
                         nextWritten[country] = chosen
                     }
-                    chosen.forEach(combined::add)
+                    parts.add(country, chosen)
                 }
-                portChange = ProxyIpResultText.portChange(currentPort, keyPorts.values.firstOrNull())
+                val finalPort = keyPorts.values.firstOrNull()
+                val combined = settle(parts, rule, candidates, currentPort, finalPort, nextWritten, portShortageNotes)
+                portChange = ProxyIpResultText.portChange(currentPort, finalPort)
                 if (portChange.isNotEmpty()) portShortageNotes += portChange
                 val portPlan = ProxyIpPortRewrite.apply(targetText, targetPortNodes, targetPortValues)
                 if (portPlan.error != null) return Plan(targetText, rule, portPlan.error)
@@ -187,6 +182,7 @@ internal object ProxyIpSourcePlanner {
             hostsOriginalEntry = nextHostsOriginalEntry,
             originalServers = nextOriginal,
             lastNodeCountries = candidates.nodeCountries,
+            pendingPort = nextPendingPort,
         )
         val changed = nextWritten.count { (key, ips) -> rule.lastWrittenIps[key] != ips }
         val result = planResult(
@@ -286,6 +282,60 @@ internal object ProxyIpSourcePlanner {
             }
         }
         return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes, rotationNotes)
+    }
+
+    /** Hosts mode: the IPs of every country in country order; a skipped country keeps what it wrote last time. */
+    private class HostsParts {
+        val parts = LinkedHashMap<String, List<String>>()
+        val skipped = HashSet<String>()
+        fun add(country: String, ips: List<String>) { parts[country] = ips }
+        fun skip(country: String, ips: List<String>) { parts[country] = ips; skipped += country }
+    }
+
+    /**
+     * The hosts IPs of all countries. When the port moves, the old IPs a skipped country keeps must also be listed on
+     * the new port by the source, or they are dropped (the country then shows fewer IPs, or none, until it is planned
+     * again). Nothing changes while the port stays or ports are not applied.
+     */
+    private fun settle(
+        hostsParts: HostsParts, rule: ProxyIpSourceRule, candidates: CandidateData, currentPort: String?, finalPort: String?,
+        nextWritten: MutableMap<String, List<String>>, notes: MutableList<String>,
+    ): LinkedHashSet<String> {
+        val combined = LinkedHashSet<String>()
+        val moved = rule.applyPort && finalPort != null && finalPort != currentPort
+        hostsParts.parts.forEach { (country, ips) ->
+            if (!moved || country !in hostsParts.skipped) {
+                combined.addAll(ips)
+                return@forEach
+            }
+            val kept = ProxyIpPortPlan.keepOnPort(ips, candidates.sourcePorts, finalPort!!)
+            if (kept.size < ips.size) {
+                notes += "$country：旧 IP 不在新端口 $finalPort 上，已不写入 ${ips.size - kept.size} 个"
+                if (kept.isEmpty()) nextWritten.remove(country) else nextWritten[country] = kept
+            }
+            combined.addAll(kept)
+        }
+        return combined
+    }
+
+    private class PortSetup(val nodes: List<ProxyServerScanner.Node>, val currentPort: String?, val sharedPort: String?, val pending: String)
+
+    /** The target nodes of the hosts key, the port they carry now, and for an automatic run the one port all countries share (see [ProxyIpPortPlan.settlePort]). */
+    private fun portSetup(
+        rule: ProxyIpSourceRule, targetText: String, targetScan: (() -> ProxyServerScanner.Result)?, candidates: CandidateData,
+        countries: List<String>, manual: Boolean, notes: MutableList<String>,
+    ): PortSetup {
+        val scan = if (rule.applyPort) targetScan?.invoke() ?: ProxyServerScanner.scan(targetText) else null
+        val nodes = scan?.nodes.orEmpty().filter { it.server.trim().equals(rule.hostsDomain.trim().trimEnd('.'), ignoreCase = true) }
+        scan?.unreadable?.forEach { notes += "目标节点第${it.line}行无法读取：${it.reason}，已跳过" }
+        val current = nodes.firstNotNullOfOrNull { it.port?.trim()?.takeIf { port -> port.isNotEmpty() } }
+        if (!rule.applyPort) return PortSetup(nodes, current, null, "")
+        val pools = countries.map { candidates.ips[it].orEmpty() }
+        val desired = if (manual) null else ProxyIpPortPlan.sharedPort(pools, candidates.sourcePorts, rule.countPerCountry, current)
+        val onCurrent = current != null && ProxyIpPortPlan.hasCandidateOn(pools, candidates.sourcePorts, current)
+        val hold = ProxyIpPortPlan.settlePort(desired, current, onCurrent, rule.pendingPort, manual)
+        if (desired != null && hold.port != desired) notes += "端口 $desired 候选更多，下次仍是它时再换"
+        return PortSetup(nodes, current, hold.port, hold.pending)
     }
 
     private class PlainChoice(val ips: List<String>, val noCandidates: Boolean)

@@ -379,7 +379,7 @@ class ProxyIpSourceDesign(
 
     /** CUSTOM #180: the IPs of the last write, one per line in monospace; the ones that write added carry a "+". */
     fun showWrittenIps(rule: ProxyIpSourceRule?) {
-        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps) // what the file holds now
+        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps, pendingPort = rule.pendingPort) // what the file holds now
         showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull()))
         status.refresh(currentRule) // its "newest change" line and the history row follow the history
     }

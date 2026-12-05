@@ -24,7 +24,7 @@
 | dir:custom/config_history | filesDir/custom/config_history incl. markers and pinned configs | 备份 |
 | file:custom_network_identity.json | filesDir custom network identity | 备份 |
 | file:custom_carrier_switch_*.json | filesDir per-profile carrier mappings | 备份 |
-| file:custom_ip_source_*.json | filesDir per-target-profile subscription country IP rules, including applyPort, original hosts entries, explicit target-node country overrides, pool signatures, pending rerun marker, reachCheck switch and write history; source/target UUIDs remapped on restore | 备份 |
+| file:custom_ip_source_*.json | filesDir per-target-profile subscription country IP rules, including applyPort, original hosts entries, explicit target-node country overrides, pool signatures, pending rerun marker, pending port move, reachCheck switch and write history; source/target UUIDs remapped on restore | 备份 |
 | file:logs/clash-*.log | Clash logs | 备份 |
 | prefs:custom_cloud_backup | CloudBackup account/app_password/backup_password，密码凭据 | 不备份：账号密码 |
 | file:backup/archive | generated backup archives | 不备份：备份文件自身 |

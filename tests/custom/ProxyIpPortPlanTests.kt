@@ -36,7 +36,7 @@ object ProxyIpPortPlanTests {
             ),
             count = 2,
         ).result!!
-        check(firstChoosesOtherPort.port == "2980" && firstChoosesOtherPort.selected == listOf("B", "C"), "first IP determines port 2980 and selects B,C")
+        check(firstChoosesOtherPort.port == "443" && firstChoosesOtherPort.selected == listOf("A", "D"), "a manual run stays on the port of the kept IP when no other port has more candidates")
 
         val shortage = ProxyIpPortPlan.select(
             previous = emptyList(),
@@ -99,7 +99,7 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("2980"), "C" to setOf("443"), "D" to setOf("2980")),
             count = 1,
         ).result!!
-        check(rotateBack.port == "2980" && nextRound.port == "443", "rotateBack/nextRound ports 2980/443")
+        check(rotateBack.port == "2980" && rotateBack.selected == listOf("B") && nextRound.port == "2980" && nextRound.selected == listOf("D"), "manual rotation stays inside the port: B then D on 2980")
 
         // The previous port is gone: the port with the most candidates is chosen, not the one listed first.
         val ports = mapOf("A" to setOf("8443"), "B" to setOf("443"), "C" to setOf("443"), "D" to setOf("8443"), "E" to setOf("443"))
@@ -113,6 +113,7 @@ object ProxyIpPortPlanTests {
         check(staysOnPort.port == "8443" && staysOnPort.selected == listOf("D", "A"), "a previous IP still usable keeps its port even if another port has more candidates")
 
         newRuleTests()
+        manualAndHoldTests()
 
         val stablePort = ProxyIpPortPlan.select(listOf("B", "A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 2, keepPrevious = true).result!!
         check(stablePort.selected == listOf("B", "A"), "keepPrevious retains usable IPs")
@@ -168,5 +169,36 @@ object ProxyIpPortPlanTests {
         check(ProxyIpPortPlan.sharedPort(listOf(listOf("A"), listOf("B"), listOf("C")), coverBeatsStay, 1, previousPort = "443") == "8443", "filling more countries beats staying on the previous port")
         check(ProxyIpPortPlan.sharedPort(emptyList(), sharedPorts, 1) == null, "no country: no shared port")
         check(ProxyIpPortPlan.sharedPort(listOf(listOf("Q")), sharedPorts, 1) == null, "no IP with a known port: no shared port")
+    }
+
+    /** #180: manual rotation inside the port, skipped countries' old IPs, and holding a port change for one run. */
+    private fun manualAndHoldTests() {
+        val rotate = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443"), "D" to setOf("8443"))
+        val inside = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C", "D"), rotate, 1).result!!
+        check(inside.port == "443" && inside.selected == listOf("B"), "manual: rotates inside the current port while it has more candidates than the count")
+        val noMore = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("8443")), 2).result!!
+        check(noMore.port == "443" && noMore.selected == listOf("A", "B"), "manual: nothing to rotate to and no bigger port: stay")
+        val bigger = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C", "D"), mapOf("A" to setOf("443"), "B" to setOf("8443"), "C" to setOf("8443"), "D" to setOf("8443")), 1).result!!
+        check(bigger.port == "8443" && bigger.selected == listOf("B"), "manual: nothing to rotate to: move to a port with more candidates")
+        val cycle = mapOf("A" to setOf("443"), "B" to setOf("2000"), "C" to setOf("2000"), "D" to setOf("3000"), "E" to setOf("3000"), "F" to setOf("3000"))
+        val fill = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C", "D", "E", "F"), cycle, 3, previousPort = "443").result!!
+        check(fill.port == "3000" && fill.selected == listOf("D", "E", "F"), "manual: the next port that can fill the count is preferred")
+        val short = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C", "D", "E"), cycle - "F", 4, previousPort = "443").result!!
+        check(short.port == "2000", "manual: listed order decides between bigger ports that cannot fill")
+        val current = mapOf("A" to setOf("443", "8443"), "B" to setOf("8443"), "C" to setOf("9"))
+        check(ProxyIpPortPlan.keepOnPort(listOf("A", "B", "C", "Q"), current, "8443") == listOf("A", "B"), "only IPs the source lists on the port are kept; unknown IPs are dropped")
+        check(ProxyIpPortPlan.hasCandidateOn(listOf(listOf("C"), listOf("B", "Q")), current, "8443"), "a pool with an IP on the port has a candidate there")
+        check(!ProxyIpPortPlan.hasCandidateOn(listOf(listOf("C"), listOf("Q")), current, "8443"), "no IP on the port: no candidate")
+        val hold = ProxyIpPortPlan.settlePort("8443", "443", true, "", false)
+        check(hold.port == "443" && hold.pending == "8443", "a move nothing forces waits one run")
+        val confirmed = ProxyIpPortPlan.settlePort("8443", "443", true, "8443", false)
+        check(confirmed.port == "8443" && confirmed.pending.isEmpty(), "the same port wanted twice in a row is taken")
+        val other = ProxyIpPortPlan.settlePort("2053", "443", true, "8443", false)
+        check(other.port == "443" && other.pending == "2053", "a different wish starts waiting again")
+        check(ProxyIpPortPlan.settlePort("8443", "443", false, "", false) == ProxyIpPortPlan.Hold("8443", ""), "a current port with no candidate left moves at once")
+        check(ProxyIpPortPlan.settlePort("8443", "443", true, "", true) == ProxyIpPortPlan.Hold("8443", ""), "a manual run moves at once")
+        check(ProxyIpPortPlan.settlePort("8443", null, true, "", false) == ProxyIpPortPlan.Hold("8443", ""), "an unknown current port moves at once")
+        check(ProxyIpPortPlan.settlePort("443", "443", true, "8443", false) == ProxyIpPortPlan.Hold("443", ""), "wanting the current port again clears the wish")
+        check(ProxyIpPortPlan.settlePort(null, "443", true, "8443", false) == ProxyIpPortPlan.Hold(null, ""), "no wish clears the pending port")
     }
 }

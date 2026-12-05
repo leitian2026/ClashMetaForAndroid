@@ -40,9 +40,20 @@ internal class ProxyIpReachResult(
     }
 }
 
-/** The candidates without the IPs that failed the reachability check (the pools of every country). */
-internal fun CandidateData.without(excluded: Set<String>): CandidateData =
-    if (excluded.isEmpty()) this else copy(ips = ips.mapValues { (_, pool) -> pool.filter { it !in excluded } })
+/**
+ * The candidates without what failed the reachability check. An entry is an IP, or "ip:port" when ports are written
+ * too: such an IP failed only with that port, so it stays a candidate of its other ports (IPv4 has no colon, so the
+ * two forms cannot be mixed up).
+ */
+internal fun CandidateData.without(excluded: Set<String>): CandidateData {
+    if (excluded.isEmpty()) return this
+    val deadIps = excluded.filter { ':' !in it }.toHashSet()
+    val deadPorts = HashMap<String, MutableSet<String>>()
+    excluded.filter { ':' in it }.forEach { entry -> deadPorts.getOrPut(entry.substringBeforeLast(':')) { HashSet() }.add(entry.substringAfterLast(':')) }
+    val liveIps = if (deadIps.isEmpty()) ips else ips.mapValues { (_, pool) -> pool.filter { it !in deadIps } }
+    val livePorts = if (deadPorts.isEmpty()) sourcePorts else sourcePorts.mapValues { (ip, ports) -> deadPorts[ip]?.let { ports - it } ?: ports }
+    return copy(ips = liveIps, sourcePorts = livePorts)
+}
 
 /**
  * #180: the pure part of the pre-apply reachability check. It plans, tests only the IPs the plan is about to write that
@@ -78,6 +89,25 @@ internal object ProxyIpReachLoop {
         previous: Map<String, List<String>>,
         plan: (Set<String>) -> Map<String, List<String>>?,
         testAll: (List<Pair<String, String>>) -> List<Verdict>,
+    ): Outcome = runWith(previous, plan, PortView.NONE, testAll)
+
+    /**
+     * How the loop sees the port written with each key (country in hosts mode): [tag] names an IP together with that
+     * port ("ip:port", or just the IP when no port is written), so a failure or a pass counts only for that port;
+     * [moved] says the plan moves the key to another port than the target carries now, which makes the IPs written
+     * before untested again.
+     */
+    class PortView(val tag: (key: String, ip: String) -> String, val moved: (key: String) -> Boolean) {
+        companion object {
+            val NONE = PortView({ _, ip -> ip }, { false })
+        }
+    }
+
+    fun runWith(
+        previous: Map<String, List<String>>,
+        plan: (Set<String>) -> Map<String, List<String>>?,
+        ports: PortView,
+        testAll: (List<Pair<String, String>>) -> List<Verdict>,
     ): Outcome {
         val excluded = LinkedHashSet<String>()
         val passed = HashSet<Pair<String, String>>()
@@ -89,7 +119,8 @@ internal object ProxyIpReachLoop {
         repeat(MAX_ROUNDS) { round ->
             val chosen = plan(excluded) ?: return outcome(Status.PLAN_FAILED)
             val fresh = chosen.flatMap { (key, ips) ->
-                ips.filter { it !in previous[key].orEmpty() && (key to it) !in passed }.map { key to it }
+                val written = if (ports.moved(key)) emptyList() else previous[key].orEmpty()
+                ips.filter { it !in written && (key to ports.tag(key, it)) !in passed }.map { key to it }
             }
             if (fresh.isEmpty()) return outcome(Status.DONE)
             if (round == 0) limit = cap(fresh.size)
@@ -101,11 +132,11 @@ internal object ProxyIpReachLoop {
                     val (key, ip) = chunk[index]
                     when (val verdict = verdicts.getOrNull(index) ?: Verdict.BLOCKED_NO_ANSWER) {
                         Verdict.PASS -> {
-                            passed.add(key to ip)
+                            passed.add(key to ports.tag(key, ip))
                             tested++
                         }
                         Verdict.FAIL, Verdict.FAIL_KNOWN -> {
-                            excluded.add(ip)
+                            excluded.add(ports.tag(key, ip))
                             failed++
                             tested++
                             if (verdict == Verdict.FAIL_KNOWN) remembered++
