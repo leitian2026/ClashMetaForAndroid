@@ -213,10 +213,21 @@ class ProxyIpSourceDesign(
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        hostsKeyButton.setOnClickListener {
-            if (hostsAutoTarget) hostsAutoTarget = false else hostsAutoTarget = true
-            renderMode()
-            renderNodes()
+        hostsKeyButton.setOnClickListener { // CUSTOM #180: a picker (auto / the target's hosts keys / manual input), not a toggle
+            ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString(), hostsAutoTarget,
+                onAuto = {
+                    hostsAutoTarget = true
+                    domainInput.setText("") // a manual key is not the followed node's name
+                    renderMode()
+                    renderNodes()
+                    requests.trySend(Request.RefreshAutoNode)
+                },
+                onSelected = { key ->
+                    hostsAutoTarget = false
+                    domainInput.setText(key)
+                    renderMode()
+                    renderNodes()
+                })
         }
         followGroupButton.setOnClickListener { requests.trySend(Request.ChooseFollowGroup) }
         domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->
@@ -593,7 +604,7 @@ class ProxyIpSourceDesign(
         hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         hostsKeyButton.text = if (hostsAutoTarget) {
             "自动${autoNodeText.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""}"
-        } else context.getString(R.string.proxy_ip_source_choose_hosts_key)
+        } else domainInput.text.toString().trim().ifEmpty { context.getString(R.string.proxy_ip_source_choose_hosts_key) } // CUSTOM #180: manual mode shows the chosen key
         followGroupButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) View.VISIBLE else View.GONE
         followGroupButton.text = context.getString(
             R.string.proxy_ip_source_follow_group,

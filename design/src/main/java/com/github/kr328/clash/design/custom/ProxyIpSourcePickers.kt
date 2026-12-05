@@ -10,25 +10,33 @@ import android.widget.Toast
 
 /** Small dialogs used by the country IP source editor. */
 internal object ProxyIpSourcePickers {
+    /** CUSTOM #180: first item "自动" (follow the node chosen on the proxy page), then the target's hosts keys, then manual input. */
     fun chooseHostsKey(
         context: Context,
         keys: List<ProxyHostsKeyScanner.Key>,
         selected: String,
+        auto: Boolean,
+        onAuto: () -> Unit,
         onSelected: (String) -> Unit,
     ) {
         val choices = keys.filter { it.supported }.map { it.name }.distinct()
-        val labels = choices.map { key ->
-            if (key == selected) "$key ✓" else key
-        } + context.getString(R.string.proxy_ip_source_manual_input)
+        val labels = listOf(if (auto) "$AUTO_LABEL ✓" else AUTO_LABEL) +
+            choices.map { key -> if (!auto && key == selected) "$key ✓" else key } +
+            context.getString(R.string.proxy_ip_source_manual_input)
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_choose_hosts_key)
             .setItems(labels.toTypedArray()) { _, index ->
-                if (index < choices.size) onSelected(choices[index])
-                else enterHostsKey(context, selected, onSelected)
+                when {
+                    index == 0 -> onAuto()
+                    index <= choices.size -> onSelected(choices[index - 1])
+                    else -> enterHostsKey(context, if (auto) "" else selected, onSelected)
+                }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
+
+    private const val AUTO_LABEL = "自动（跟随代理页选中节点）"
 
     fun enterHostsKey(context: Context, current: String, onSelected: (String) -> Unit) {
         val input = EditText(context).apply {
