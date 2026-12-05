@@ -43,4 +43,5 @@
     <string name="proxy_ip_history_clear_failed">清空失败</string>
     <string name="proxy_ip_written_title">当前写入：</string>
     <string name="proxy_ip_written_more">…等 %1$d 项</string>
+    <string name="proxy_ip_source_home_title">国家 IP 更新</string>
 </resources>

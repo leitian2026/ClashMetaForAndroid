@@ -8,6 +8,7 @@ import android.text.style.ForegroundColorSpan
 import android.view.View
 import android.widget.TextView
 import com.github.kr328.clash.core.model.TunnelState
+import com.github.kr328.clash.common.custom.ProxyIpHomeState
 import com.github.kr328.clash.common.custom.UpdateGuardRecord
 import com.github.kr328.clash.common.custom.NetworkIdentitySnapshot
 import com.github.kr328.clash.core.custom.IssuesSnapshot
@@ -19,7 +20,7 @@ sealed class IssuesDisplayState {
         val running: Boolean,
         val snapshot: IssuesSnapshot?,
         val identity: NetworkIdentitySnapshot?,
-        val proxyIpStatus: String?, // CUSTOM #180: result line of the most recently saved country-IP rule
+        val proxyIp: ProxyIpHomeState?, // CUSTOM #180: what the country-IP card shows (the rule of the home card)
         val automaticEnabled: Boolean, // CUSTOM #169: the global automatic carrier-switch switch
         val updateGuard: UpdateGuardRecord?, // CUSTOM #173: newest warning that was not ignored
         val readFailed: String? = null,
@@ -44,13 +45,15 @@ class MainCustomCards(
     private val issuesCard: com.github.kr328.clash.design.view.LargeActionCard? =
         root.findViewById(R.id.custom_issues_card)
 
+    private val proxyIpCard: com.github.kr328.clash.design.view.LargeActionCard? =
+        root.findViewById(R.id.custom_proxy_ip_card)
+
     // CUSTOM #168: this card stays visible even when Clash is stopped or there are no problems.
     fun setIssues(state: IssuesDisplayState) {
         val card = issuesCard ?: return
         val summary = state as? IssuesDisplayState.Summary ?: return
         val active = summary.snapshot?.items.orEmpty().filter { !it.ignored && !it.resolved }
         val updateGuard = summary.updateGuard // CUSTOM changes.md #35: read off the main thread by MainIssuesFeed
-        val proxyIpStatus = summary.proxyIpStatus
         val identity = summary.identity
         val networkError = identity?.takeIf { it.hasNetworkError }
         val total = active.size + (if (networkError != null) 1 else 0) + (if (updateGuard != null) 1 else 0)
@@ -66,10 +69,8 @@ class MainCustomCards(
                 (total == 0 && summary.readFailed == null && switchResult.isNotEmpty()) ||
                 onlyMissingSwitchTarget
             )
-        val showProxyIpEntry = proxyIpStatus != null && total == 0 && summary.readFailed == null && !showSwitchEntry
         card.setOnClickListener {
             val target = when {
-                showProxyIpEntry -> "com.github.kr328.clash.custom.ProxyIpSourceActivity"
                 showSwitchEntry -> "com.github.kr328.clash.custom.CarrierSwitchActivity"
                 else -> "com.github.kr328.clash.custom.ErrorsActivity"
             }
@@ -85,7 +86,6 @@ class MainCustomCards(
                 ?: context.getString(if (identity == null) R.string.network_identity_pending else R.string.network_identity_unknown)
             card.subtext = buildList {
                 add(location)
-                proxyIpStatus?.let { add(context.getString(R.string.proxy_ip_source_home_result, it)) }
                 if (!automaticEnabled) {
                     add(context.getString(R.string.carrier_switch_home_disabled))
                 } else {
@@ -123,7 +123,6 @@ class MainCustomCards(
                 lines += context.getString(R.string.main_issues_card_more)
             }
             identityLine?.let { lines += it }
-            proxyIpStatus?.let { lines += context.getString(R.string.proxy_ip_source_home_result, it) }
             if (automaticEnabled) identity?.switchNotice?.takeIf { it.isNotEmpty() }?.let { lines += it }
             val subtext = SpannableStringBuilder()
             lines.forEachIndexed { index, line ->
@@ -146,7 +145,33 @@ class MainCustomCards(
             card.subtext = subtext
         }
         card.visibility = View.VISIBLE
+        setProxyIp(summary.proxyIp)
     }
+
+    // CUSTOM #180: the country-IP card of its own: tap = write history, long press = the rule page.
+    private fun setProxyIp(state: ProxyIpHomeState?) {
+        writtenIps = state?.writtenIps.orEmpty()
+        val card = proxyIpCard ?: return
+        if (state == null) {
+            card.visibility = View.GONE
+            return
+        }
+        card.text = context.getString(R.string.proxy_ip_source_home_title)
+        card.subtext = ProxyIpHistoryStyle.homeLines(context, state)
+        card.setOnClickListener { ProxyIpHistoryDialog.show(context, state.targetUuid, null) } // clearing is on the rule page
+        card.setOnLongClickListener {
+            context.startActivity(Intent().setClassName(context, "com.github.kr328.clash.custom.ProxyIpSourceActivity"))
+            true
+        }
+        card.visibility = View.VISIBLE
+    }
+
+    // The IPs the last country-IP write put into the config; update() marks the ones the proxy card shows.
+    private var writtenIps: Set<String> = emptySet()
+
+    private fun markWritten(text: String): String =
+        if (writtenIps.isEmpty() || text.isEmpty()) text
+        else text.split(' ').joinToString(" ") { if (it in writtenIps) it + WRITTEN_MARK else it }
 
     fun update(running: Boolean, state: TunnelState): String? {
         geoSiteNotice?.visibility = if (GeoSiteResetNotice.isPending(context)) View.VISIBLE else View.GONE
@@ -154,7 +179,7 @@ class MainCustomCards(
         if (!running) return null
 
         // every address the requests went through most recently (CUSTOM.md #7)
-        val text = state.ipsText { context.getString(R.string.custom_ips_more, it) }
+        val text = markWritten(state.ipsText { context.getString(R.string.custom_ips_more, it) })
 
         // does the node in use work (CUSTOM.md #37); nothing is written while that is not known yet
         val age = if (state.reachAt > 0) context.getString(R.string.custom_reach_age, AgeText.reachAgo(context, state.reachAt)) else ""
@@ -174,6 +199,10 @@ class MainCustomCards(
         val parts = listOf(text, reach).filter { it.isNotEmpty() }
 
         return if (parts.isEmpty()) null else " · " + parts.joinToString(" · ")
+    }
+
+    private companion object {
+        const val WRITTEN_MARK = "※" // after an IP that came from the country-IP auto apply
     }
 
     private fun openGeoSiteSettings() {

@@ -27,6 +27,9 @@ data class ProxyIpEntryView(
     val repeat: Int,
 )
 
+/** CUSTOM #180: how many IPs of one key the newest write added and removed. */
+data class ProxyIpKeyCount(val key: String, val added: Int, val removed: Int)
+
 /** [daysAgo] 0 = today, 1 = yesterday; [dateText] is the date for older (or future) days. */
 data class ProxyIpDayGroup(val daysAgo: Int, val dateText: String, val items: List<ProxyIpEntryView>)
 
@@ -107,6 +110,14 @@ object ProxyIpHistoryView {
     fun addedIps(entry: ProxyIpHistoryEntry?): Map<String, Set<String>> {
         if (entry == null) return emptyMap()
         return parse(entry).blocks.associate { block -> block.key to block.rows.filter { it.mark == ProxyIpMark.Added }.map { it.ip }.toSet() }
+    }
+
+    /** The keys that really changed in [entry], with their counts (the home card's "US +1 −1"). */
+    fun keyCounts(entry: ProxyIpHistoryEntry?): List<ProxyIpKeyCount> {
+        if (entry == null) return emptyList()
+        return parse(entry).blocks.map { block ->
+            ProxyIpKeyCount(block.key, block.rows.count { it.mark == ProxyIpMark.Added }, block.rows.count { it.mark == ProxyIpMark.Removed })
+        }.filter { it.added + it.removed > 0 }
     }
 
     private fun entryView(entry: ProxyIpHistoryEntry, zone: TimeZone): ProxyIpEntryView {

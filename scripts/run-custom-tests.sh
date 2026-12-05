@@ -51,6 +51,7 @@ fi
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpResultText.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpHistory.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpHistoryView.kt" \
+  "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpHomeState.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/ProxyIpPortRewrite.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyServerScanner.kt" \
   "$ROOT/common/src/main/java/com/github/kr328/clash/common/custom/ProxyIpSourceAutoTarget.kt" \

@@ -4,12 +4,14 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import androidx.core.content.ContextCompat
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import com.github.kr328.clash.common.custom.ProxyIpHistoryEntry
+import com.github.kr328.clash.common.custom.ProxyIpHomeState
 import com.github.kr328.clash.common.custom.ProxyIpHistoryView
 import com.github.kr328.clash.design.R
 
@@ -36,6 +38,7 @@ internal class ProxyIpHistoryPalette(context: Context) {
 /** CUSTOM #180: styled texts of the rule page that share the history page's look (monospace IPs, "+" for new ones). */
 internal object ProxyIpHistoryStyle {
     private const val MAX_KEYS = 8
+    private const val MAX_HOME_KEYS = 3
 
     /** "当前写入" with one IP per line under each key; the IPs the last write added carry a green "+". */
     fun written(context: Context, ips: Map<String, List<String>>, last: ProxyIpHistoryEntry?): CharSequence {
@@ -60,6 +63,43 @@ internal object ProxyIpHistoryStyle {
         }
         if (entries.size > MAX_KEYS) text.append('\n').append(context.getString(R.string.proxy_ip_written_more, entries.size - MAX_KEYS))
         return text
+    }
+
+    /**
+     * Home card text: the result (red when the run failed), then what the newest write changed ("US +1 −1" in the history's colours,
+     * with what started it), then when it was written. A line without content is left out.
+     */
+    fun homeLines(context: Context, state: ProxyIpHomeState): CharSequence {
+        val palette = ProxyIpHistoryPalette(context)
+        val text = SpannableStringBuilder()
+        fun newLine() { if (text.isNotEmpty()) text.append('\n') }
+        if (state.result.isNotBlank()) {
+            text.append(state.result)
+            if (state.failed) text.setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.custom_notice_red)), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        if (state.changes.isNotEmpty()) {
+            newLine()
+            state.changes.take(MAX_HOME_KEYS).forEachIndexed { index, count ->
+                if (index > 0) text.append(" · ")
+                text.append(count.key)
+                if (count.added > 0) text.append(' ').appendColored("+" + count.added, palette.added)
+                if (count.removed > 0) text.append(' ').appendColored("−" + count.removed, palette.removed)
+            }
+            if (state.changes.size > MAX_HOME_KEYS) text.append(" ").append(context.getString(R.string.proxy_ip_written_more, state.changes.size - MAX_HOME_KEYS))
+            if (state.trigger.isNotBlank()) text.append(" · ").append(state.trigger)
+        }
+        if (state.time.isNotBlank()) {
+            newLine()
+            text.append(state.time)
+        }
+        return text
+    }
+
+    private fun SpannableStringBuilder.appendColored(part: String, color: Int): SpannableStringBuilder {
+        val start = length
+        append(part)
+        setSpan(ForegroundColorSpan(color), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return this
     }
 
     /** A node row: its last line ("当前写入：…") in the monospace font, the IPs lined up like on the history page. */

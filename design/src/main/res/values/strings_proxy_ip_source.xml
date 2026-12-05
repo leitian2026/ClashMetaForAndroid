@@ -42,7 +42,7 @@
     <string name="proxy_ip_source_saved">Rule saved</string>
     <string name="proxy_ip_source_saved_pending">Rule saved; it will be applied after the next subscription update.</string>
     <string name="proxy_ip_source_save_failed">Could not save the rule</string>
-    <string name="proxy_ip_source_home_result">Country IP update: %1$s</string>
+    <string name="proxy_ip_source_home_title">Country IP update</string>
     <string name="proxy_ip_source_preview_apply">Preview and apply</string>
     <string name="proxy_ip_source_preview_title">Application preview</string>
     <string name="proxy_ip_source_restore">Restore managed values</string>

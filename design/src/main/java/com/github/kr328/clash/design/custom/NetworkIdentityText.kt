@@ -13,7 +13,9 @@ object NetworkIdentityText {
             .ifEmpty { "?" }
     }
 
-    private fun clean(value: String): String = value.trim()
+    // a record saved with a leading colon ("：中国") and a bare "中国" are cleaned here too
+    private fun clean(value: String): String = value.trim().trimStart('：', ':', ' ')
+        .takeUnless { it == "中国" }.orEmpty()
         .removeSuffix("特别行政区")
         .removeSuffix("壮族自治区")
         .removeSuffix("维吾尔自治区")

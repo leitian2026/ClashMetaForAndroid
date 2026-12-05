@@ -16,7 +16,7 @@
 |`core/src/main/java/com/github/kr328/clash/core/model/Proxy.kt`|#1|低|重加 ipDelays 参数|
 |`core/src/main/java/com/github/kr328/clash/core/model/TunnelState.kt`|#7 #37 #147|低|重加 current* 参数（currentNode / currentIp / currentCountry / currentIps / currentMore）、CurrentI详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`|#1 #12 #55 #151|高|重做 #1 IP 行绘制与高度，按 #12 显示测速时间；勿硬合|
-|`design/src/main/res/layout/design_main.xml`|#7 #8 #20 #21 #22 #32 #53 #168 #174|中|详见下方“细节”。|
+|`design/src/main/res/layout/design_main.xml`|#7 #8 #20 #21 #22 #32 #53 #168 #174 #180|中|详见下方“细节”。|
 |`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
 |`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 在 setter 停止分支清除 CoreLoadedState，并在 call() 加 proxyIpSource 分支转给 ProxyIpSourceBridge。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|详见下方“细节”。|
@@ -61,7 +61,7 @@
 ### `design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`
 以上游新版为底，按 #1 表格的描述重做 IP 行的高度和绘制，再按 #12 加最后一行"N 分钟前测速"，不要硬合
 ### `design/src/main/res/layout/design_main.xml`
-以上游新版为底，按 #7 重做：新增变量 customIp、包住 App 名字并加红字 custom_geosite_notice、代理卡片 subtext 改成带 customIp、删掉代理卡片的 visibility；#8 在"日志"标签前加"连接"标签，#20 在它后面再加"底层连接"标签（Request.OpenMux），#21 在"日志"标签前再加"错误与诊断"标签（Request.OpenErrors），#22 在"错误与诊断"标签前再加"配置检查"标签（Request.OpenConfigCheck）；#32 在顶部（logo + App 名字）那一行末尾加右上角的 ImageView（@+id/custom_more，三点图标，48dp）；同时把包住 App 名字的 LinearLayout（#7 加的那层）改成 layout_width=0dp + layout_weight=1（原来是 wrap_content）
+以上游新版为底，按 #7 重做：新增变量 customIp、包住 App 名字并加红字 custom_geosite_notice、代理卡片 subtext 改成带 customIp、删掉代理卡片的 visibility；#8 在"日志"标签前加"连接"标签，#20 在它后面再加"底层连接"标签（Request.OpenMux），#21 在"日志"标签前再加"错误与诊断"标签（Request.OpenErrors），#22 在"错误与诊断"标签前再加"配置检查"标签（Request.OpenConfigCheck）；#32 在顶部（logo + App 名字）那一行末尾加右上角的 ImageView（@+id/custom_more，三点图标，48dp）；同时把包住 App 名字的 LinearLayout（#7 加的那层）改成 layout_width=0dp + layout_weight=1（原来是 wrap_content）；#180 在问题卡片后加国家 IP 更新卡片（@+id/custom_proxy_ip_card，默认 gone，图标 ic_baseline_sync）
 ### `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`
 重加 customCards、setCustomCards()；#146 refreshCustomIssues(running, raw, readFailed)（#35，转给 customIssuesFeed = MainIssuesFeed(context, customCards)，在 customCards 后声明）；Request 枚举加 OpenConnections（#8）、OpenMux（#20）、OpenErrors（#21）、OpenConfigCheck（#22）；#32 重加 customMenu = MainCustomMenu(context, binding.root) 和它的 import；#180 tickUptime 首行调 customIssuesFeed.tickAge()
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`

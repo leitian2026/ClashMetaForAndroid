@@ -1,0 +1,31 @@
+package com.github.kr328.clash.common.custom
+
+import java.util.TimeZone
+
+/**
+ * CUSTOM #180: everything the home page's "国家 IP 更新" card shows, for the rule [ProxyIpSourceStore.forHome] picked. Built when the
+ * rule file changed; [withTime] only redoes the "how long ago" text (once a minute, no file read).
+ */
+data class ProxyIpHomeState(
+    val targetUuid: String,
+    val result: String,
+    val failed: Boolean,
+    val changes: List<ProxyIpKeyCount>, // of the newest write in the history, empty when there is none
+    val trigger: String,
+    val appliedAt: Long,
+    val time: String,
+    val writtenIps: Set<String>, // every IP of the last write; the proxy card marks the ones it uses
+) {
+    fun withTime(now: Long, zone: TimeZone = TimeZone.getDefault()): ProxyIpHomeState = copy(time = ProxyIpResultText.writeTime(appliedAt, now, zone))
+
+    companion object {
+        fun of(rule: ProxyIpSourceRule, now: Long, zone: TimeZone = TimeZone.getDefault()): ProxyIpHomeState {
+            val entry = rule.history.firstOrNull()
+            return ProxyIpHomeState(
+                rule.targetUuid, ProxyIpResultText.shown(rule.lastResult), ProxyIpResultText.isFailure(rule.lastResult),
+                ProxyIpHistoryView.keyCounts(entry), entry?.trigger.orEmpty(), rule.lastAppliedAt,
+                ProxyIpResultText.writeTime(rule.lastAppliedAt, now, zone), rule.lastWrittenIps.values.flatten().toSet(),
+            )
+        }
+    }
+}

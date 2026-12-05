@@ -4,8 +4,12 @@ import com.github.kr328.clash.common.custom.ProxyIpChange
 import com.github.kr328.clash.common.custom.ProxyIpHistory
 import com.github.kr328.clash.common.custom.ProxyIpHistoryEntry
 import com.github.kr328.clash.common.custom.ProxyIpHistoryView
+import com.github.kr328.clash.common.custom.ProxyIpHomeState
+import com.github.kr328.clash.common.custom.ProxyIpKeyCount
 import com.github.kr328.clash.common.custom.ProxyIpMark
+import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpRow
+import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import java.util.TimeZone
 
 object ProxyIpHistoryTests { // CUSTOM #180
@@ -93,5 +97,14 @@ object ProxyIpHistoryTests { // CUSTOM #180
             "copy text of one record",
         )
         check(ProxyIpHistoryView.plainText(listOf(unchanged, unchanged), zone).split("\n\n").size == 2, "the plain text keeps every record")
+
+        check(ProxyIpHistoryView.keyCounts(written) == listOf(ProxyIpKeyCount("US", 1, 1)) && ProxyIpHistoryView.keyCounts(same).isEmpty() && ProxyIpHistoryView.keyCounts(null).isEmpty(), "per-key counts of a write")
+        val rule = ProxyIpSourceRule("", "u1", ProxyIpSourceRule.Mode.Hosts)
+            .copy(lastResult = "应用完成，1 个国家有变化", lastAppliedAt = at, lastWrittenIps = after, history = listOf(written))
+        val home = ProxyIpHomeState.of(rule, at + 3_600_000L, zone)
+        check(home.result == "1 个国家有变化" && !home.failed && home.trigger == "订阅更新" && home.changes == listOf(ProxyIpKeyCount("US", 1, 1)), "home card: result, newest write")
+        check(home.writtenIps == setOf("2.2.2.2", "3.3.3.3") && home.targetUuid == "u1" && home.time.startsWith("上次写入 1 小时前"), "home card: IPs to mark, target, time")
+        check(home.withTime(at + 120_000L, zone).time.startsWith("上次写入 2 分钟前"), "home card: only the time part is redone")
+        check(ProxyIpHomeState.of(rule.copy(lastResult = ProxyIpResultText.REACH_NOT_TESTED, history = emptyList()), at, zone).let { it.failed && it.changes.isEmpty() && it.trigger.isEmpty() }, "home card: a failed run, no history")
     }
 }

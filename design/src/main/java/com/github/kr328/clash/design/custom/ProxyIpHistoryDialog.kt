@@ -12,7 +12,7 @@ import java.util.UUID
 // page; the small rule file is read only then (the page's own copy of the rule may be older than the file). The views
 // (day groups, +/− IPs, tags) are in ProxyIpHistoryViews; "清空" goes to the :background process through [onClear].
 internal object ProxyIpHistoryDialog {
-    fun show(context: Context, targetUuid: String?, onClear: (String) -> Unit) {
+    fun show(context: Context, targetUuid: String?, onClear: ((String) -> Unit)?) {
         val history = runCatching { ProxyIpSourceStore.read(context, UUID.fromString(targetUuid))?.history }
             .getOrNull().orEmpty()
         if (history.isEmpty() || targetUuid == null) {
@@ -23,15 +23,16 @@ internal object ProxyIpHistoryDialog {
                 .show()
             return
         }
-        MaterialAlertDialogBuilder(context)
+        val builder = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_history_title)
             .setView(ProxyIpHistoryViews(context, System.currentTimeMillis()).build(history))
             .setPositiveButton(android.R.string.ok, null)
             .setNeutralButton(R.string.proxy_ip_history_copy_all) { _, _ ->
                 ProxyIpHistoryViews.copy(context, ProxyIpHistoryView.plainText(history))
             }
-            .setNegativeButton(R.string.proxy_ip_history_clear) { _, _ -> confirmClear(context, targetUuid, history.size, onClear) }
-            .show()
+        // the home card passes no onClear: emptying the history is on the rule page
+        if (onClear != null) builder.setNegativeButton(R.string.proxy_ip_history_clear) { _, _ -> confirmClear(context, targetUuid, history.size, onClear) }
+        builder.show()
     }
 
     private fun confirmClear(context: Context, targetUuid: String, count: Int, onClear: (String) -> Unit) {

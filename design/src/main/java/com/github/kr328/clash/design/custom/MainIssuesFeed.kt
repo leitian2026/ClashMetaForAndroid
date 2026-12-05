@@ -6,7 +6,7 @@ import com.github.kr328.clash.common.custom.FileStamp
 import com.github.kr328.clash.common.custom.IssuesInputKey
 import com.github.kr328.clash.common.custom.NetworkIdentitySnapshot
 import com.github.kr328.clash.common.custom.NetworkIdentityStore
-import com.github.kr328.clash.common.custom.ProxyIpResultText
+import com.github.kr328.clash.common.custom.ProxyIpHomeState
 import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.RenderGate
 import com.github.kr328.clash.common.custom.StampedValue
@@ -33,7 +33,7 @@ class MainIssuesFeed(
     private val cards: MainCustomCards,
 ) {
     private val identity = StampedValue<NetworkIdentitySnapshot?>()
-    private val proxyIpStatus = StampedValue<Pair<String, Long>?>() // last result text + time of the last write
+    private val proxyIpStatus = StampedValue<ProxyIpHomeState?>() // the home rule as the card shows it (time part made on every call)
     private val switchEnabled = StampedValue<Boolean>()
     private val updateGuard = StampedValue<UpdateGuardRecord?>()
     private val gate = RenderGate<IssuesInputKey>()
@@ -43,10 +43,10 @@ class MainIssuesFeed(
     private var parsedFailure: String? = null
 
     private var lastKey: IssuesInputKey? = null
-    private var ageRule: Pair<String, Long>? = null // what the drawn "how long ago" text was made from
+    private var ageRule: ProxyIpHomeState? = null // what the drawn "how long ago" text was made from
     private var ageMinute = -1L // whole minutes of age that text shows
 
-    private class Built(val key: IssuesInputKey, val summary: IssuesDisplayState.Summary?, val rule: Pair<String, Long>? = null)
+    private class Built(val key: IssuesInputKey, val summary: IssuesDisplayState.Summary?, val rule: ProxyIpHomeState? = null)
 
     /**
      * Called by the home page's existing 1 s ticker (MainDesign.tickUptime). A subtraction and a division per call; only when
@@ -54,18 +54,18 @@ class MainIssuesFeed(
      * read, no parsing: it works from what refresh() drew last. Does nothing before the first refresh or without a rule.
      */
     suspend fun tickAge() {
-        val rule = ageRule?.takeIf { it.second > 0L } ?: return // a rule that never wrote has no age to show
+        val rule = ageRule?.takeIf { it.appliedAt > 0L } ?: return // a rule that never wrote has no age to show
         val state = lastState ?: return
         val now = System.currentTimeMillis()
-        val minute = (now - rule.second) / 60_000L
+        val minute = (now - rule.appliedAt) / 60_000L
         if (minute == ageMinute) return
         ageMinute = minute
-        val text = ProxyIpResultText.withTime(ProxyIpResultText.shown(rule.first), rule.second, now)
-        if (text == state.proxyIpStatus) return
-        val next = state.copy(proxyIpStatus = text)
+        val text = rule.withTime(now)
+        if (text == state.proxyIp) return
+        val next = state.copy(proxyIp = text)
         withContext(Dispatchers.Main) { cards.setIssues(next) }
         lastState = next
-        lastKey?.copy(proxyIpStatus = text)?.let { lastKey = it; gate.rendered(it) }
+        lastKey?.copy(proxyIpStatus = text.toString())?.let { lastKey = it; gate.rendered(it) }
     }
 
     /** [raw] is the core's issues text (null when stopped or when asking the core failed with [readFailed]). */
@@ -76,7 +76,7 @@ class MainIssuesFeed(
         lastState = summary
         lastKey = built.key
         ageRule = built.rule
-        ageMinute = built.rule?.let { (System.currentTimeMillis() - it.second) / 60_000L } ?: -1L
+        ageMinute = built.rule?.let { (System.currentTimeMillis() - it.appliedAt) / 60_000L } ?: -1L
         gate.rendered(built.key)
         return summary
     }
@@ -91,10 +91,10 @@ class MainIssuesFeed(
         // CUSTOM #180: the rule file is read only when its stamp changed; the "how long ago" text is rebuilt on every call (a few
         // string operations) and is part of the key, so the card is redrawn exactly when that text changes (about once a minute).
         val proxyIpRaw = proxyIpStatus.get(ruleStamp) {
-            ProxyIpSourceStore.forHome(context)?.let { it.lastResult to it.lastAppliedAt } // a failed rule first, else the one written last
+            ProxyIpSourceStore.forHome(context)?.let { ProxyIpHomeState.of(it, System.currentTimeMillis()) } // a failed rule first, else the one written last
         }
-        val proxyIpText = proxyIpRaw?.let { ProxyIpResultText.withTime(ProxyIpResultText.shown(it.first), it.second, System.currentTimeMillis()) }
-        val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIpText)
+        val proxyIp = proxyIpRaw?.withTime(System.currentTimeMillis())
+        val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIp?.toString())
         if (lastState != null && !gate.needsRender(key)) return Built(key, null)
 
         var snapshot: IssuesSnapshot? = null
@@ -123,7 +123,7 @@ class MainIssuesFeed(
             running = running,
             snapshot = snapshot,
             identity = identity.get(identityStamp) { NetworkIdentityStore.read(context) },
-            proxyIpStatus = proxyIpText,
+            proxyIp = proxyIp,
             automaticEnabled = switchEnabled.get(switchStamp) { CarrierSwitchEnabledStore.read(context) },
             updateGuard = updateGuard.get(guardStamp) { readUpdateGuard(guardFiles) },
             readFailed = failed,

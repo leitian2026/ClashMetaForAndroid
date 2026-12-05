@@ -137,6 +137,16 @@
                     app:subtext="@string/network_identity_pending"
                     app:text="@string/network_identity_card_current" />
 
+                <!-- CUSTOM (changes.md #180): the country-IP update card, shown by MainCustomCards -->
+                <com.github.kr328.clash.design.view.LargeActionCard
+                    android:id="@+id/custom_proxy_ip_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="@dimen/main_card_margin_vertical"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_baseline_sync"
+                    app:text="@string/proxy_ip_source_home_title" />
+
                 <com.github.kr328.clash.design.view.LargeActionCard
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

@@ -221,7 +221,7 @@ object NetworkIdentity {
 
     private fun parseIpip(body: String): Answer? {
         val ip = findPublicIp(body) ?: return null
-        val tail = body.substringAfter(ip).substringAfter("来自于", "").trim()
+        val tail = body.substringAfter(ip).substringAfter("来自于", "").trim().trimStart('：', ':', ' ') // "来自于：中国 …" keeps its colon otherwise
         if (tail.isEmpty()) return Answer(ip, "未知", source = "ipip")
         val tokens = tail.split(Regex("[\\s,，]+")).filter { it.isNotBlank() }
         val operator = classify(tokens.lastOrNull().orEmpty()) ?: "未知"
