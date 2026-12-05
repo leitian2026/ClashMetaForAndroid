@@ -91,7 +91,7 @@ class MainIssuesFeed(
         // CUSTOM #180: the rule file is read only when its stamp changed; the "how long ago" text is rebuilt on every call (a few
         // string operations) and is part of the key, so the card is redrawn exactly when that text changes (about once a minute).
         val proxyIpRaw = proxyIpStatus.get(ruleStamp) {
-            ProxyIpSourceStore.forHome(context)?.let { ProxyIpHomeState.of(it, System.currentTimeMillis()) } // a failed rule first, else the one written last
+            ProxyIpSourceStore.forHome(context)?.let { ProxyIpHomeState.of(it, System.currentTimeMillis(), compact = true) } // a failed rule first, else the one written last
         }
         val proxyIp = proxyIpRaw?.withTime(System.currentTimeMillis())
         val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIp?.toString())

@@ -19,10 +19,12 @@ data class ProxyIpHomeState(
     fun withTime(now: Long, zone: TimeZone = TimeZone.getDefault()): ProxyIpHomeState = copy(time = ProxyIpResultText.writeTime(appliedAt, now, zone))
 
     companion object {
-        fun of(rule: ProxyIpSourceRule, now: Long, zone: TimeZone = TimeZone.getDefault()): ProxyIpHomeState {
+        /** [compact]: the home card's short result ([ProxyIpResultText.compact]); the rule page shows all of it. */
+        fun of(rule: ProxyIpSourceRule, now: Long, zone: TimeZone = TimeZone.getDefault(), compact: Boolean = false): ProxyIpHomeState {
             val entry = rule.history.firstOrNull()
+            val shown = ProxyIpResultText.shown(rule.lastResult)
             return ProxyIpHomeState(
-                rule.targetUuid, ProxyIpResultText.shown(rule.lastResult), ProxyIpResultText.isFailure(rule.lastResult),
+                rule.targetUuid, if (compact) ProxyIpResultText.compact(shown) else shown, ProxyIpResultText.isFailure(rule.lastResult),
                 ProxyIpHistoryView.keyCounts(entry), entry?.trigger.orEmpty(), rule.lastAppliedAt,
                 ProxyIpResultText.writeTime(rule.lastAppliedAt, now, zone), rule.lastWrittenIps.values.flatten().toSet(),
             )

@@ -33,8 +33,9 @@ data class ProxyIpSourceRule(
     val history: List<ProxyIpHistoryEntry> = emptyList(),
     /** #180: before an IP is written, check through the node that it works; off by default (only the IPs about to be written are tested). */
     val reachCheck: Boolean = false,
-    /** #180: the port an automatic run wanted to move to last time; it moves there only if the next run wants it too (see ProxyIpPortPlan.settlePort). Kept by the writer. */
+    /** #180: the port an automatic run wants to move to, and since when; it moves there once the wish has lasted long enough (see ProxyIpPortPlan.settlePort). Kept by the writer. */
     val pendingPort: String = "",
+    val pendingPortSince: Long = 0L,
 ) {
     enum class Mode { Hosts, Server }
 

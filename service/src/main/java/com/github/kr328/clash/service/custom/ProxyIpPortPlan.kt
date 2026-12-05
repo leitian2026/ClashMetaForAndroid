@@ -18,6 +18,8 @@ object ProxyIpPortPlan {
 
     /** Most other ports named in the shortage message. */
     private const val MAX_OTHER_PORTS = 3
+    private const val MAX_SPREAD_PORTS = 4
+    private const val MAX_SPREAD_COUNTRIES = 6
 
     /**
      * Only IPs with at least one known source port can be applied together with a port; an IP the source lists on
@@ -149,19 +151,49 @@ object ProxyIpPortPlan {
     fun hasCandidateOn(pools: List<List<String>>, sourcePorts: Map<String, Set<String>>, port: String): Boolean =
         pools.any { pool -> pool.any { sourcePorts[it]?.contains(port) == true } }
 
-    /** What an automatic run does about a wanted port change: [port] is the port to use now (null: no wish), [pending] what to remember for the next run. */
-    data class Hold(val port: String?, val pending: String)
+    /** How long the same port must stay wanted before a move nothing forces is made. */
+    const val HOLD_MS = 10 * 60 * 1000L
+
+    /**
+     * What an automatic run does about a wanted port change: [port] is the port to use now (null: no wish), [pending]
+     * and [since] are what to remember for the next run, [waitMs] how much longer a held move still waits.
+     */
+    data class Hold(val port: String?, val pending: String, val since: Long = 0L, val waitMs: Long = 0L)
 
     /**
      * A move to another port that nothing forces (the current port still has candidates) is made only when the same
-     * port was wanted by the run before ([pending]), so a candidate count that wobbles between two runs does not make
-     * the port jump back and forth. A manual run, an unknown current port, or a current port with no candidate left
-     * moves at once.
+     * port has been wanted for [HOLD_MS] ([pending] since [since]), so a candidate count that wobbles between runs
+     * does not make the port jump back and forth. A manual run, an unknown current port, or a current port with no
+     * candidate left moves at once. A [since] in the future (the clock moved) starts the wait again.
      */
-    fun settlePort(desired: String?, current: String?, currentHasCandidates: Boolean, pending: String, manual: Boolean): Hold {
+    fun settlePort(
+        desired: String?, current: String?, currentHasCandidates: Boolean,
+        pending: String, since: Long, now: Long, manual: Boolean,
+    ): Hold {
         if (desired == null) return Hold(null, "")
         if (manual || current == null || desired == current || !currentHasCandidates) return Hold(desired, "")
-        return if (pending == desired) Hold(desired, "") else Hold(current, desired)
+        val started = if (pending == desired && since in 1..now) since else now
+        val left = HOLD_MS - (now - started)
+        return if (left <= 0L) Hold(desired, "") else Hold(current, desired, started, left)
+    }
+
+    /**
+     * "US 443×5、8443×2；JP 443×3；本次用 443": how many candidates each country has per port (an IP on several ports
+     * counts for each; the biggest [MAX_SPREAD_PORTS] ports, at most [MAX_SPREAD_COUNTRIES] countries). Empty when no
+     * country has an IP with a known port. One pass over the candidates.
+     */
+    fun spread(countries: List<Pair<String, List<String>>>, sourcePorts: Map<String, Set<String>>, used: String?): String {
+        val lines = countries.mapNotNull { (country, pool) ->
+            val byPort = groupByPort(pool.distinct().filter { !sourcePorts[it].isNullOrEmpty() }, sourcePorts)
+            if (byPort.isEmpty()) return@mapNotNull null
+            val ports = byPort.entries.sortedByDescending { it.value.size }
+            val shown = ports.take(MAX_SPREAD_PORTS).joinToString("、") { "${it.key}×${it.value.size}" }
+            "$country $shown" + if (ports.size > MAX_SPREAD_PORTS) " 等" else ""
+        }
+        if (lines.isEmpty()) return ""
+        val more = if (lines.size > MAX_SPREAD_COUNTRIES) "；等 ${lines.size} 个国家" else ""
+        val tail = if (used.isNullOrEmpty()) "" else "；本次用 $used"
+        return lines.take(MAX_SPREAD_COUNTRIES).joinToString("；") + more + tail
     }
 
     /** Candidates per port, ports in the order they first appear, IPs in candidate order. */

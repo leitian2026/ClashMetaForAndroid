@@ -123,9 +123,10 @@ object ProxyIpSourceApplier {
             is Built.Ok -> result
         }
         val plan = built.plan
-        if (plan.text == built.targetText) return "预览无变更；" + plan.result
+        val spread = if (plan.portSpread.isEmpty()) "" else "\n端口分布：" + plan.portSpread
+        if (plan.text == built.targetText) return "预览无变更；" + plan.result + spread
         return buildString {
-            append("预览结果（与“立即应用”一致）：").append(plan.result)
+            append("预览结果（与“立即应用”一致）：").append(plan.result).append(spread)
             plan.changes.take(PREVIEW_MAX_LINES).forEach { append('\n').append(it) }
             if (plan.changes.size > PREVIEW_MAX_LINES) {
                 append("\n…等 ").append(plan.changes.size).append(" 项")
@@ -189,6 +190,7 @@ object ProxyIpSourceApplier {
             rule.copy(
                 lastWrittenIps = emptyMap(),
                 pendingPort = "",
+                pendingPortSince = 0L,
                 hostsOriginalEntry = "",
                 originalServers = emptyMap(),
             ),

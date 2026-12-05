@@ -24,11 +24,11 @@ object ProxyIpResultText {
     /** The test limit was reached before every IP to write was tested: nothing is written. */
     fun reachCapped(tested: Int, failed: Int): String = "经节点测试 $tested 个 IP，$failed 个不通，已达测试上限，本次不应用"
 
-    /** Hosts mode: a country has fewer candidates than asked; every candidate is written. */
     /** #180: "端口 443→8443" when the target nodes move to another port; "" when nothing is known or nothing changes. */
     fun portChange(old: String?, new: String?): String =
         if (old.isNullOrEmpty() || new.isNullOrEmpty() || old == new) "" else "端口 $old→$new"
 
+    /** Hosts mode: a country has fewer candidates than asked; every candidate is written. */
     fun hostsShortage(country: String, written: Int): String = "$country 只有 $written 个候选，已写入 $written 个"
 
     /** First part of the result: how many entries (countries in hosts mode, nodes in server mode) got other IPs. */
@@ -43,6 +43,31 @@ object ProxyIpResultText {
      * the write time shown next to it already says it was applied. The stored text keeps the prefix (ProxyIpSelectionGate reads it).
      */
     fun shown(result: String): String = result.removePrefix("应用完成，")
+
+    private const val SEPARATOR = "；"
+    private const val OTHER_PORTS = "其他端口候选："
+
+    /**
+     * #180: the home card's short form of a shown result: the first part and at most [maxNotes] of the notes, a port
+     * change first, then notes that say something was skipped, failed or short, then the rest; "（另有 N 条，规则页可看全部）"
+     * says what was left out. A result with few notes, or a single message, is returned as it is.
+     */
+    fun compact(shown: String, maxNotes: Int = 2): String {
+        val parts = ArrayList<String>()
+        shown.split(SEPARATOR).forEach { part ->
+            if (part.startsWith(OTHER_PORTS) && parts.isNotEmpty()) parts[parts.size - 1] = parts.last() + SEPARATOR + part else parts += part
+        }
+        if (parts.size <= 1 + maxNotes) return shown
+        val notes = parts.drop(1)
+        val kept = notes.withIndex().sortedWith(compareBy({ noteRank(it.value) }, { it.index })).take(maxNotes).sortedBy { it.index }
+        return (listOf(parts[0]) + kept.map { it.value }).joinToString(SEPARATOR) + "（另有 ${notes.size - maxNotes} 条，规则页可看全部）"
+    }
+
+    private fun noteRank(note: String): Int = when {
+        note.startsWith("端口 ") && '→' in note -> 0
+        note.contains("已跳过") || note.contains("不通") || note.contains("保留") || note.contains("不足") -> 1
+        else -> 2
+    }
 
     /**
      * "上次写入 1 小时 18 分前 (22:40)": how long ago the last real write was, plus its clock time (same day "HH:mm",

@@ -28,14 +28,18 @@ object ProxyIpSourcePlannerTests { // #180
             mapOf("US" to listOf("1.1.1.1", "1.1.2.1", "1.1.3.1", "1.1.4.1")),
             mapOf("1.1.1.1" to setOf("443"), "1.1.2.1" to setOf("8443"), "1.1.3.1" to setOf("8443"), "1.1.4.1" to setOf("8443")),
         )
-        val first = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = false)
-        check(first.ports == mapOf("US" to "443") && first.rule.pendingPort == "8443", "a move nothing forces waits one automatic run")
-        check(first.result.contains("端口 8443 候选更多，下次仍是它时再换") && first.portChange.isEmpty(), "the waiting run says so")
-        val second = ProxyIpSourcePlanner.buildPlan(rule.copy(pendingPort = "8443"), text("443"), pool, manual = false)
-        check(second.ports == mapOf("US" to "8443") && second.rule.pendingPort.isEmpty() && second.portChange == "端口 443→8443", "the same wish twice moves the port")
+        val wait = com.github.kr328.clash.service.custom.ProxyIpPortPlan.HOLD_MS
+        val first = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = false, now = 1_000L)
+        check(first.ports == mapOf("US" to "443") && first.rule.pendingPort == "8443" && first.rule.pendingPortSince == 1_000L, "a move nothing forces starts waiting")
+        check(first.result.contains("端口 8443 候选更多，约 10 分钟后仍是它时再换") && first.portChange.isEmpty(), "the waiting run says how long")
+        val waiting = ProxyIpSourcePlanner.buildPlan(first.rule, text("443"), pool, manual = false, now = 1_000L + wait / 2)
+        check(waiting.ports == mapOf("US" to "443") && waiting.rule.pendingPortSince == 1_000L && waiting.result.contains("约 5 分钟后"), "a later run keeps waiting and keeps the start time")
+        val second = ProxyIpSourcePlanner.buildPlan(first.rule, text("443"), pool, manual = false, now = 1_000L + wait)
+        check(second.ports == mapOf("US" to "8443") && second.rule.pendingPort.isEmpty() && second.rule.pendingPortSince == 0L && second.portChange == "端口 443→8443", "the wish that lasted long enough moves the port")
         check(second.rule.lastWrittenIps["US"] == listOf("1.1.2.1", "1.1.3.1"), "after the move the IPs come from the new port")
-        val manual = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = true)
-        check(manual.ports == mapOf("US" to "8443") && manual.rule.pendingPort.isEmpty(), "a manual run moves at once and clears the wish")
+        val manual = ProxyIpSourcePlanner.buildPlan(first.rule, text("443"), pool, manual = true, now = 2_000L)
+        check(manual.ports == mapOf("US" to "8443") && manual.rule.pendingPort.isEmpty() && manual.rule.pendingPortSince == 0L, "a manual run moves at once and clears the wish")
+        check(first.portSpread == "US 8443×3、443×1；本次用 443", "the plan carries the port spread for the preview")
 
         val both = portRule(listOf("US", "JP"))
         val skippedPool = portCandidates(

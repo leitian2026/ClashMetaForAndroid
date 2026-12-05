@@ -19,6 +19,17 @@ object ProxyIpHistoryTests { // CUSTOM #180
         val withPort = ProxyIpHistory.newEntry(1L, "手动应用", "n", mapOf("US" to listOf("1.1.1.1")), mapOf("US" to listOf("3.3.3.3")), "排除不通的 IP：9.9.9.9", "端口 443→8443")
         check(withPort.notes == listOf("端口 443→8443", "排除不通的 IP：9.9.9.9") && withPort.lines.last() == "排除不通的 IP：9.9.9.9" && withPort.lines.contains("端口 443→8443"), "the history entry names the port change before the other note")
         check(ProxyIpHistory.newEntry(1L, "", "n", emptyMap(), mapOf("US" to listOf("3.3.3.3")), "").notes.isEmpty(), "an entry without port change or note has no notes")
+        check(ProxyIpResultText.compact("2 个国家有变化；端口 443→8443") == "2 个国家有变化；端口 443→8443", "a short result is left as it is")
+        check(ProxyIpResultText.compact("核心校验失败，保留原配置：x") == "核心校验失败，保留原配置：x", "a single message is left as it is")
+        val longResult = "1 个国家有变化；5 个来源节点未读取；同端口候选不足，本次写入 1 个（端口 443）；其他端口候选：8443 有 5 个；端口 443→8443；JP：端口 443 与已处理国家不同，已跳过；端口 8443 候选更多，约 10 分钟后仍是它时再换"
+        check(
+            ProxyIpResultText.compact(longResult) == "1 个国家有变化；同端口候选不足，本次写入 1 个（端口 443）；其他端口候选：8443 有 5 个；端口 443→8443（另有 3 条，规则页可看全部）",
+            "a long result keeps the head, the port change and the shortage, and counts the rest",
+        )
+        val notes = ProxyIpResultText.compact("头；a；b；端口 1→2；c；d；已跳过 x", 2)
+        check(notes == "头；端口 1→2；已跳过 x（另有 4 条，规则页可看全部）", "a port change first, then a skipped or failed note, the rest is counted")
+        val joined = ProxyIpResultText.compact("头；其他；同端口候选不足，本次写入 1 个（端口 443）；其他端口候选：8443 有 5 个；zzz", 1)
+        check(joined == "头；同端口候选不足，本次写入 1 个（端口 443）；其他端口候选：8443 有 5 个（另有 2 条，规则页可看全部）", "the other-ports part stays with its shortage message")
         val old = mapOf("US" to listOf("1.1.1.1"), "JP" to listOf("2.2.2.2"))
         val next = mapOf("US" to listOf("3.3.3.3"), "JP" to listOf("2.2.2.2"))
         check(ProxyIpHistory.diffLines(old, next) == listOf("US：1.1.1.1 → 3.3.3.3"), "only the changed key is listed")
