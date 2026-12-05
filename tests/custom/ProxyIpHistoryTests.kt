@@ -14,6 +14,11 @@ import java.util.TimeZone
 
 object ProxyIpHistoryTests { // CUSTOM #180
     fun run() {
+        check(ProxyIpResultText.portChange("443", "8443") == "端口 443→8443", "a port change is named")
+        check(ProxyIpResultText.portChange("443", "443").isEmpty() && ProxyIpResultText.portChange(null, "443").isEmpty() && ProxyIpResultText.portChange("443", null).isEmpty() && ProxyIpResultText.portChange("", "443").isEmpty(), "no change or an unknown port says nothing")
+        val withPort = ProxyIpHistory.newEntry(1L, "手动应用", "n", mapOf("US" to listOf("1.1.1.1")), mapOf("US" to listOf("3.3.3.3")), "排除不通的 IP：9.9.9.9", "端口 443→8443")
+        check(withPort.notes == listOf("端口 443→8443", "排除不通的 IP：9.9.9.9") && withPort.lines.last() == "排除不通的 IP：9.9.9.9" && withPort.lines.contains("端口 443→8443"), "the history entry names the port change before the other note")
+        check(ProxyIpHistory.newEntry(1L, "", "n", emptyMap(), mapOf("US" to listOf("3.3.3.3")), "").notes.isEmpty(), "an entry without port change or note has no notes")
         val old = mapOf("US" to listOf("1.1.1.1"), "JP" to listOf("2.2.2.2"))
         val next = mapOf("US" to listOf("3.3.3.3"), "JP" to listOf("2.2.2.2"))
         check(ProxyIpHistory.diffLines(old, next) == listOf("US：1.1.1.1 → 3.3.3.3"), "only the changed key is listed")

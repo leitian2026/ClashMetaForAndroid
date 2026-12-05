@@ -25,6 +25,10 @@ object ProxyIpResultText {
     fun reachCapped(tested: Int, failed: Int): String = "经节点测试 $tested 个 IP，$failed 个不通，已达测试上限，本次不应用"
 
     /** Hosts mode: a country has fewer candidates than asked; every candidate is written. */
+    /** #180: "端口 443→8443" when the target nodes move to another port; "" when nothing is known or nothing changes. */
+    fun portChange(old: String?, new: String?): String =
+        if (old.isNullOrEmpty() || new.isNullOrEmpty() || old == new) "" else "端口 $old→$new"
+
     fun hostsShortage(country: String, written: Int): String = "$country 只有 $written 个候选，已写入 $written 个"
 
     /** First part of the result: how many entries (countries in hosts mode, nodes in server mode) got other IPs. */

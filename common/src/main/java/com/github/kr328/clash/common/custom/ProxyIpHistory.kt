@@ -48,9 +48,10 @@ object ProxyIpHistory {
     fun newEntry(
         at: Long, trigger: String, node: String,
         previous: Map<String, List<String>>, next: Map<String, List<String>>, note: String,
+        portLine: String = "", // CUSTOM #180: "端口 443→8443" when the write moved the target nodes to another port
     ): ProxyIpHistoryEntry {
         val changes = diffChanges(previous, next)
-        val extra = listOfNotNull(note.ifEmpty { null })
+        val extra = listOfNotNull(portLine.ifEmpty { null }, note.ifEmpty { null })
         val more = if (changes.size > MAX_CHANGES) listOf("…等 " + changes.size + " 项") else emptyList()
         return ProxyIpHistoryEntry(at, trigger, node, diffLines(previous, next) + extra, changes.take(MAX_CHANGES), more + extra)
     }

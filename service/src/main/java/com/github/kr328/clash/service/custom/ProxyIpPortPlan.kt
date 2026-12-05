@@ -16,11 +16,22 @@ object ProxyIpPortPlan {
         val error: String?,
     )
 
+    /** Most other ports named in the shortage message. */
+    private const val MAX_OTHER_PORTS = 3
+
     /**
-     * Only IPs whose source port is known and unique can be applied together with a port, so the
-     * candidates are filtered to those first. The first IP (normal rotation) then fixes the port and
-     * the rest rotates among candidates with that same port. With no previous IP left, the port with the most candidates wins. An error means this one country has no
-     * usable IP: the caller skips just that country instead of rejecting the whole operation.
+     * Only IPs with at least one known source port can be applied together with a port; an IP the source lists on
+     * several ports counts for each of them (the subscription really has that IP on that port). The port is chosen
+     * first, then the IPs come only from that port's candidates:
+     * - [fixedPort] (the port already settled for the other countries of this write) wins when this country has a
+     *   candidate on it;
+     * - with no previous IP left to stay with, the port with the most candidates is taken (a tie goes to the port
+     *   listed first);
+     * - an automatic run ([keepPrevious]) stays on [previousPort] (or the port of the first kept IP), and moves only
+     *   when that port cannot fill [count] and another port can;
+     * - a manual run keeps the normal rotation: the first IP of the next batch decides.
+     * An error means this one country has no usable IP: the caller skips just that country instead of rejecting the
+     * whole operation. Cost: one pass over the candidates and their ports.
      */
     fun select(
         previous: List<String>,
@@ -28,39 +39,111 @@ object ProxyIpPortPlan {
         sourcePorts: Map<String, Set<String>>,
         count: Int,
         keepPrevious: Boolean = false,
+        fixedPort: String? = null,
+        previousPort: String? = null,
     ): Decision {
         val available = candidates.distinct()
         if (available.isEmpty()) return Decision(null, null)
-        val usable = available.filter { sourcePorts[it]?.size == 1 }
-        if (usable.isEmpty()) return Decision(null, "没有来源端口唯一的候选 IP")
+        val usable = available.filter { !sourcePorts[it].isNullOrEmpty() }
+        if (usable.isEmpty()) return Decision(null, "没有可确定来源端口的候选 IP")
+        val byPort = groupByPort(usable, sourcePorts)
         val usableSet = usable.toHashSet()
         val kept = previous.filter { it in usableSet }
-        // No previous IP to stay with: the port is chosen anew, so take the port that has the most candidates.
-        val first = if (kept.isEmpty()) firstOfLargestPort(usable, sourcePorts)
-            else if (keepPrevious) kept.first()
-            else ProxyIpSelection.selectCountry(kept, usable, count).selected.first()
-        val port = sourcePorts.getValue(first).single()
-        val samePort = usable.filter { sourcePorts.getValue(it).single() == port }
-        val selection = if (keepPrevious) ProxyIpSelection.selectCountry(previous.filter { it in samePort }, samePort, count, keepPrevious = true)
-            else ProxyIpSelection.selectCountry(previous.filter { it in samePort }, samePort, count)
-        val selected = selection.selected
-        val shortage = (count.coerceAtLeast(1) - selected.size).coerceAtLeast(0)
+        val limit = count.coerceAtLeast(1)
+        val port = choosePort(kept, usable, byPort, sourcePorts, limit, keepPrevious, fixedPort, previousPort)
+        val samePort = byPort.getValue(port)
+        val samePortSet = samePort.toHashSet()
+        val previousSame = previous.filter { it in samePortSet }
+        val selected = ProxyIpSelection.selectCountry(previousSame, samePort, count, keepPrevious = keepPrevious).selected
+        val shortage = (limit - selected.size).coerceAtLeast(0)
         val message = if (shortage > 0) {
-            "同端口候选不足，本次写入 ${selected.size} 个（端口 $port）"
+            "同端口候选不足，本次写入 ${selected.size} 个（端口 $port）" + otherPorts(byPort, port)
         } else {
             ""
         }
         return Decision(Result(selected, port, shortage, message), null)
     }
 
-    /** First IP (subscription order) of the port with the most [usable] candidates; a tie goes to the port that appears first. One pass. */
-    private fun firstOfLargestPort(usable: List<String>, sourcePorts: Map<String, Set<String>>): String {
-        val counts = LinkedHashMap<String, Int>()
-        usable.forEach { ip ->
-            val port = sourcePorts.getValue(ip).single()
-            counts[port] = (counts[port] ?: 0) + 1
+    /**
+     * One port for every country of an automatic write, chosen before any country is planned: the port that lets the
+     * most countries fill [count], then the most countries with any candidate, then [previousPort], then the most
+     * candidates in all; a tie goes to the port listed first. Null when no country has an IP with a known port.
+     */
+    fun sharedPort(
+        pools: List<List<String>>,
+        sourcePorts: Map<String, Set<String>>,
+        count: Int,
+        previousPort: String? = null,
+    ): String? {
+        val limit = count.coerceAtLeast(1)
+        val perCountry = pools.map { groupByPort(it.distinct().filter { ip -> !sourcePorts[ip].isNullOrEmpty() }, sourcePorts) }
+        val ports = LinkedHashSet<String>()
+        perCountry.forEach { ports.addAll(it.keys) }
+        var best: String? = null
+        var bestScore: List<Int>? = null
+        for (port in ports) {
+            val sizes = perCountry.map { it[port]?.size ?: 0 }
+            val score = listOf(
+                sizes.count { it >= limit }, sizes.count { it > 0 }, if (port == previousPort) 1 else 0, sizes.sum(),
+            )
+            if (bestScore == null || compareScores(score, bestScore) > 0) {
+                best = port
+                bestScore = score
+            }
         }
-        val best = counts.entries.maxByOrNull { it.value }!!.key
-        return usable.first { sourcePorts.getValue(it).single() == best }
+        return best
+    }
+
+    private fun compareScores(a: List<Int>, b: List<Int>): Int {
+        for (index in a.indices) if (a[index] != b[index]) return a[index].compareTo(b[index])
+        return 0
+    }
+
+    private fun choosePort(
+        kept: List<String>,
+        usable: List<String>,
+        byPort: Map<String, List<String>>,
+        sourcePorts: Map<String, Set<String>>,
+        limit: Int,
+        keepPrevious: Boolean,
+        fixedPort: String?,
+        previousPort: String?,
+    ): String {
+        if (fixedPort != null && fixedPort in byPort) return fixedPort
+        if (kept.isEmpty()) return largest(byPort)
+        if (!keepPrevious) {
+            val first = ProxyIpSelection.selectCountry(kept, usable, limit).selected.first()
+            return portOf(first, byPort, sourcePorts)
+        }
+        val keptSet = kept.toHashSet()
+        val stay = previousPort?.takeIf { port -> byPort[port]?.any { it in keptSet } == true }
+            ?: portOf(kept.first(), byPort, sourcePorts)
+        if (byPort.getValue(stay).size >= limit) return stay
+        val filling = byPort.filter { (port, ips) -> port != stay && ips.size >= limit }
+        return if (filling.isEmpty()) stay else largest(filling)
+    }
+
+    /** Candidates per port, ports in the order they first appear, IPs in candidate order. */
+    private fun groupByPort(usable: List<String>, sourcePorts: Map<String, Set<String>>): LinkedHashMap<String, MutableList<String>> {
+        val byPort = LinkedHashMap<String, MutableList<String>>()
+        usable.forEach { ip -> sourcePorts.getValue(ip).forEach { port -> byPort.getOrPut(port) { ArrayList() }.add(ip) } }
+        return byPort
+    }
+
+    /** The port with the most candidates; the first one listed on a tie. */
+    private fun largest(byPort: Map<String, List<String>>): String = byPort.entries.maxByOrNull { it.value.size }!!.key
+
+    /** Of the ports one IP is listed on, the one with the most candidates (the first listed on a tie). */
+    private fun portOf(ip: String, byPort: Map<String, List<String>>, sourcePorts: Map<String, Set<String>>): String {
+        val own = sourcePorts.getValue(ip)
+        return byPort.entries.filter { it.key in own }.maxByOrNull { it.value.size }!!.key
+    }
+
+    /** "；其他端口候选：8443 有 5 个、2053 有 2 个" (the biggest few), or "" when there is no other port. */
+    private fun otherPorts(byPort: Map<String, List<String>>, port: String): String {
+        val others = byPort.entries.filter { it.key != port }.sortedByDescending { it.value.size }
+        if (others.isEmpty()) return ""
+        val shown = others.take(MAX_OTHER_PORTS).joinToString("、") { "${it.key} 有 ${it.value.size} 个" }
+        return "；其他端口候选：" + shown + if (others.size > MAX_OTHER_PORTS) " 等" else ""
     }
 }

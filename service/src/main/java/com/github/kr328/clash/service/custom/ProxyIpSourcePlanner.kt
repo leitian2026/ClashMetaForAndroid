@@ -29,6 +29,8 @@ internal data class Plan(
     val changes: List<String> = emptyList(),
     /** CUSTOM #180: the port written per key (country) when ports are applied too; the reachability check tests with it. */
     val ports: Map<String, String> = emptyMap(),
+    /** CUSTOM #180: "端口 443→8443" when this plan moves the target nodes to another port, else empty (see [ProxyIpResultText.portChange]). */
+    val portChange: String = "",
 )
 
 /** #180: pure planning of what a rule writes into the target text; moved out of ProxyIpSourceApplier unchanged. */
@@ -70,6 +72,7 @@ internal object ProxyIpSourcePlanner {
         var missingTargets = 0
         var unknownTargets = 0
         var unreadableTargets = 0
+        var portChange = ""
 
         val updatedText = when (rule.mode) {
             ProxyIpSourceRule.Mode.Hosts -> {
@@ -83,6 +86,12 @@ internal object ProxyIpSourcePlanner {
                     portShortageNotes += "目标节点第${it.line}行无法读取：${it.reason}，已跳过"
                 }
                 val targetPortValues = LinkedHashMap<String, String>()
+                // The port the target nodes carry now: what an automatic run stays on, and what a port change is told against.
+                val currentPort = targetPortNodes.firstNotNullOfOrNull { it.port?.trim()?.takeIf { port -> port.isNotEmpty() } }
+                // Automatic run: one port for all countries is settled first; a manual run lets the first country's rotation settle it.
+                val sharedPort = if (rule.applyPort && !manual) {
+                    ProxyIpPortPlan.sharedPort(selectedCountries.map { candidates.ips[it].orEmpty() }, candidates.sourcePorts, rule.countPerCountry, currentPort)
+                } else null
                 selectedCountries.forEach { country ->
                     val previous = rule.lastWrittenIps[country].orEmpty()
                     if (country in candidates.incompleteCountries && previous.isNotEmpty()) {
@@ -96,6 +105,7 @@ internal object ProxyIpSourcePlanner {
                         val decision = ProxyIpPortPlan.select(
                             previous, candidates.ips[country].orEmpty(),
                             candidates.sourcePorts, rule.countPerCountry, keepPrevious = !manual,
+                            fixedPort = sharedPort ?: keyPorts.values.firstOrNull(), previousPort = currentPort,
                         )
                         decision.error?.let {
                             portShortageNotes += "$country：$it，已跳过"
@@ -108,22 +118,9 @@ internal object ProxyIpSourcePlanner {
                         return Plan(targetText, rule, "IP 来源端口无法确定，未修改")
                     }
                     val chosen = if (rule.applyPort) selection?.selected ?: previous else {
-                        // Automatic runs keep the previous IPs that are still in the pool and only replace vanished ones.
-                        val normal = ProxyIpSelection.selectCountry(
-                            previous, candidates.ips[country].orEmpty(), rule.countPerCountry,
-                            keepPrevious = !manual,
-                        )
-                        if (!normal.hasCandidates) {
-                            noCandidates++
-                            previous
-                        } else {
-                            if (normal.shortage > 0) hostsShortageNotes += ProxyIpResultText.hostsShortage(country, normal.selected.size)
-                            val poolSize = candidates.ips[country].orEmpty().distinct().size
-                            if (manual && poolSize <= rule.countPerCountry.coerceAtLeast(1)) {
-                                rotationNotes += rotationNote(country, poolSize)
-                            }
-                            normal.selected
-                        }
+                        val plain = plainChoice(country, previous, candidates.ips[country].orEmpty(), rule.countPerCountry, manual, hostsShortageNotes, rotationNotes)
+                        if (plain.noCandidates) noCandidates++
+                        plain.ips
                     }
                     if (rule.applyPort && selection == null) noCandidates++
                     if (rule.applyPort && selection != null) {
@@ -143,6 +140,8 @@ internal object ProxyIpSourcePlanner {
                     }
                     chosen.forEach(combined::add)
                 }
+                portChange = ProxyIpResultText.portChange(currentPort, keyPorts.values.firstOrNull())
+                if (portChange.isNotEmpty()) portShortageNotes += portChange
                 val portPlan = ProxyIpPortRewrite.apply(targetText, targetPortNodes, targetPortValues)
                 if (portPlan.error != null) return Plan(targetText, rule, portPlan.error)
                 changes += portPlan.changes
@@ -194,7 +193,7 @@ internal object ProxyIpSourcePlanner {
             rule, candidates, missingTargets, unknownTargets, unreadableTargets,
             noCandidates, shortage, keptIncomplete, portShortageNotes + hostsShortageNotes + rotationNotes, changed,
         )
-        return Plan(updatedText, nextRule, result, changes, keyPorts)
+        return Plan(updatedText, nextRule, result, changes, keyPorts, portChange)
     }
 
     private fun planResult(
@@ -287,6 +286,21 @@ internal object ProxyIpSourcePlanner {
             }
         }
         return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes, rotationNotes)
+    }
+
+    private class PlainChoice(val ips: List<String>, val noCandidates: Boolean)
+
+    /** Hosts mode without ports (moved out of buildPlan unchanged): automatic runs keep the previous IPs still in the pool and only replace vanished ones. */
+    private fun plainChoice(
+        country: String, previous: List<String>, pool: List<String>, count: Int, manual: Boolean,
+        hostsShortageNotes: MutableList<String>, rotationNotes: MutableList<String>,
+    ): PlainChoice {
+        val normal = ProxyIpSelection.selectCountry(previous, pool, count, keepPrevious = !manual)
+        if (!normal.hasCandidates) return PlainChoice(previous, true)
+        if (normal.shortage > 0) hostsShortageNotes += ProxyIpResultText.hostsShortage(country, normal.selected.size)
+        val poolSize = pool.distinct().size
+        if (manual && poolSize <= count.coerceAtLeast(1)) rotationNotes += rotationNote(country, poolSize)
+        return PlainChoice(normal.selected, false)
     }
 
     private fun rotationNote(country: String, poolSize: Int): String = "$country 只有 $poolSize 个候选，无法轮换"

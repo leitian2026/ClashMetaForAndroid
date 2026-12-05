@@ -45,7 +45,7 @@ object ProxyIpPortPlanTests {
             count = 3,
         ).result!!
         check(shortage.selected == listOf("A", "B") && shortage.shortage == 1, "same-port shortage writes every matching candidate")
-        check(shortage.message == "同端口候选不足，本次写入 2 个（端口 443）", "same-port shortage has explicit message")
+        check(shortage.message == "同端口候选不足，本次写入 2 个（端口 443）；其他端口候选：2980 有 1 个", "same-port shortage names the other ports and their candidates")
 
         val unknownOther = ProxyIpPortPlan.select(
             previous = emptyList(),
@@ -69,15 +69,15 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443", "2980"), "B" to setOf("443")),
             count = 1,
         )
-        check(conflictingFirst.result?.selected == listOf("B") && conflictingFirst.result?.port == "443", "IPs with conflicting source ports are skipped before choosing the first IP")
+        check(conflictingFirst.result?.selected == listOf("A") && conflictingFirst.result?.port == "443", "an IP listed on several ports counts for each of them, so A is usable on the larger port 443")
 
         val nothingUsable = ProxyIpPortPlan.select(
             previous = emptyList(),
             candidates = listOf("A", "B"),
-            sourcePorts = mapOf("A" to setOf("443", "2980")),
+            sourcePorts = mapOf("A" to emptySet()),
             count = 1,
         )
-        check(nothingUsable.result == null && nothingUsable.error != null, "no unique-port IP skips only this country")
+        check(nothingUsable.result == null && nothingUsable.error != null, "no IP with a known port skips only this country")
 
         val conflictingOther = ProxyIpPortPlan.select(
             previous = emptyList(),
@@ -85,7 +85,7 @@ object ProxyIpPortPlanTests {
             sourcePorts = mapOf("A" to setOf("443"), "B" to setOf("443", "2980"), "C" to setOf("443")),
             count = 3,
         ).result!!
-        check(conflictingOther.selected == listOf("A", "C"), "other IPs with conflicting ports are excluded")
+        check(conflictingOther.selected == listOf("A", "B", "C") && conflictingOther.port == "443", "an IP also listed on another port is a candidate of the chosen port")
 
         val rotateBack = ProxyIpPortPlan.select(
             previous = listOf("D", "A"),
@@ -112,9 +112,61 @@ object ProxyIpPortPlanTests {
         val staysOnPort = ProxyIpPortPlan.select(listOf("D"), listOf("A", "B", "C", "D", "E"), ports, 2, keepPrevious = true).result!!
         check(staysOnPort.port == "8443" && staysOnPort.selected == listOf("D", "A"), "a previous IP still usable keeps its port even if another port has more candidates")
 
+        newRuleTests()
+
         val stablePort = ProxyIpPortPlan.select(listOf("B", "A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 2, keepPrevious = true).result!!
         check(stablePort.selected == listOf("B", "A"), "keepPrevious retains usable IPs")
         val vanishedPort = ProxyIpPortPlan.select(listOf("A", "B"), listOf("B", "C", "D"), mapOf("B" to setOf("443"), "C" to setOf("443"), "D" to setOf("443")), 2, keepPrevious = true).result!!
         check(vanishedPort.selected == listOf("B", "C") && vanishedPort.port == "443", "keepPrevious replaces only the vanished IP in the port group")
+    }
+
+    /** #180: port choice when the previous port is gone, shortage, multi-port IPs, settled and shared ports. */
+    private fun newRuleTests() {
+        // 3: a port that cannot fill the count is left only when another port can.
+        val switchPorts = mapOf("A" to setOf("443"), "B" to setOf("8443"), "C" to setOf("8443"), "D" to setOf("8443"))
+        val switched = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C", "D"), switchPorts, 3, keepPrevious = true, previousPort = "443").result!!
+        check(switched.port == "8443" && switched.selected == listOf("B", "C", "D") && switched.shortage == 0, "an automatic run moves to a port that can fill the count")
+        val noSwitch = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("8443")), 3, keepPrevious = true, previousPort = "443").result!!
+        check(noSwitch.port == "443" && noSwitch.selected == listOf("A", "B") && noSwitch.shortage == 1, "no other port can fill the count: stay on the previous port")
+        check(noSwitch.message == "同端口候选不足，本次写入 2 个（端口 443）；其他端口候选：8443 有 1 个", "staying with a shortage names the other port")
+        val manualRotation = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C", "D"), switchPorts, 3).result!!
+        check(manualRotation.port == "8443" && manualRotation.selected == listOf("B", "C", "D"), "a manual run keeps the normal rotation: the first IP of the next batch decides the port")
+        val others = ProxyIpPortPlan.select(
+            emptyList(), listOf("A", "B", "C", "D", "E"),
+            mapOf("A" to setOf("1"), "B" to setOf("2"), "C" to setOf("2"), "D" to setOf("3"), "E" to setOf("4")), 3, keepPrevious = true,
+        ).result!!
+        check(others.message == "同端口候选不足，本次写入 2 个（端口 2）；其他端口候选：1 有 1 个、3 有 1 个、4 有 1 个", "the shortage message names at most three other ports")
+        val moreOthers = ProxyIpPortPlan.select(
+            emptyList(), listOf("A", "B", "C", "D", "E", "F"),
+            mapOf("A" to setOf("1"), "B" to setOf("2"), "C" to setOf("2"), "D" to setOf("3"), "E" to setOf("4"), "F" to setOf("5")), 3, keepPrevious = true,
+        ).result!!
+        check(moreOthers.message.endsWith("1 有 1 个、3 有 1 个、4 有 1 个 等"), "more than three other ports end with 等")
+
+        // 5: an IP the source lists on several ports is a candidate of each of them.
+        val multi = mapOf("X" to setOf("443", "8443"), "Y" to setOf("443"), "Z" to setOf("8443"))
+        val multiStay = ProxyIpPortPlan.select(listOf("X"), listOf("X", "Y", "Z"), multi, 2, keepPrevious = true, previousPort = "8443").result!!
+        check(multiStay.port == "8443" && multiStay.selected == listOf("X", "Z"), "a multi-port IP stays on the previous port")
+        val multiNoPrevious = ProxyIpPortPlan.select(listOf("X"), listOf("X", "Y", "Z"), multi, 2, keepPrevious = true).result!!
+        check(multiNoPrevious.port == "443" && multiNoPrevious.selected == listOf("X", "Y"), "without a known previous port a multi-port IP takes its port with most candidates (the first listed on a tie)")
+
+        // 7: a port settled for the other countries is taken when this country has a candidate on it.
+        val fixedPorts = mapOf("A" to setOf("8443"), "B" to setOf("8443"), "C" to setOf("443"))
+        val fixed = ProxyIpPortPlan.select(emptyList(), listOf("A", "B", "C"), fixedPorts, 1, keepPrevious = true, fixedPort = "443").result!!
+        check(fixed.port == "443" && fixed.selected == listOf("C"), "the settled port wins over this country's own largest port")
+        val fixedManual = ProxyIpPortPlan.select(listOf("A"), listOf("A", "B", "C"), fixedPorts, 1, fixedPort = "443").result!!
+        check(fixedManual.port == "443" && fixedManual.selected == listOf("C"), "a manual run follows the settled port too")
+        val fixedMissing = ProxyIpPortPlan.select(emptyList(), listOf("A", "B", "C"), fixedPorts, 1, keepPrevious = true, fixedPort = "9999").result!!
+        check(fixedMissing.port == "8443", "a settled port this country has no candidate on is ignored (the caller then skips it as a port conflict)")
+
+        // 8: one port for all countries of an automatic write.
+        val sharedPorts = mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("8443"), "D" to setOf("8443"), "E" to setOf("443"))
+        check(ProxyIpPortPlan.sharedPort(listOf(listOf("A", "B", "C"), listOf("D", "E")), sharedPorts, 2) == "443", "the port that fills the most countries wins")
+        val sharedTie = mapOf("A" to setOf("443"), "B" to setOf("8443"), "C" to setOf("443"), "D" to setOf("8443"))
+        check(ProxyIpPortPlan.sharedPort(listOf(listOf("A", "B"), listOf("C", "D")), sharedTie, 1) == "443", "equal ports go to the one listed first")
+        check(ProxyIpPortPlan.sharedPort(listOf(listOf("A", "B"), listOf("C", "D")), sharedTie, 1, previousPort = "8443") == "8443", "equal ports go to the previous port")
+        val coverBeatsStay = mapOf("A" to setOf("443"), "B" to setOf("8443"), "C" to setOf("8443"))
+        check(ProxyIpPortPlan.sharedPort(listOf(listOf("A"), listOf("B"), listOf("C")), coverBeatsStay, 1, previousPort = "443") == "8443", "filling more countries beats staying on the previous port")
+        check(ProxyIpPortPlan.sharedPort(emptyList(), sharedPorts, 1) == null, "no country: no shared port")
+        check(ProxyIpPortPlan.sharedPort(listOf(listOf("Q")), sharedPorts, 1) == null, "no IP with a known port: no shared port")
     }
 }

@@ -12,6 +12,38 @@ object ProxyIpSourcePlannerTests { // #180
         incompleteCountries = emptySet(),
     )
 
+    private fun portCandidates(ips: Map<String, List<String>>, ports: Map<String, Set<String>>) = candidates(ips).copy(sourcePorts = ports)
+
+    /** #180: several countries share the one port of the target node. */
+    private fun portTests() {
+        val rule = ProxyIpSourceRule(
+            sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
+            selectedCountries = listOf("US", "JP"), hostsDomain = "old.example", applyPort = true,
+        )
+        fun text(port: String) = "proxies:\n  - name: n1\n    type: vless\n    server: old.example\n    port: $port\nhosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
+        // US: 1.1.1.1 is on 8443 and listed first, the two others are on 443; JP lists its 8443 IP first.
+        val pool = portCandidates(
+            mapOf("US" to listOf("1.1.1.1", "1.1.1.2", "1.1.1.3"), "JP" to listOf("2.2.2.2", "2.2.2.1")),
+            mapOf(
+                "1.1.1.1" to setOf("8443"), "1.1.1.2" to setOf("443"), "1.1.1.3" to setOf("443"),
+                "2.2.2.2" to setOf("8443"), "2.2.2.1" to setOf("443"),
+            ),
+        )
+        val auto = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = false)
+        check(auto.ports == mapOf("US" to "443", "JP" to "443") && !auto.result.contains("已跳过"), "automatic run: both countries stay on the node's current port")
+        check(auto.rule.lastWrittenIps["US"] == listOf("1.1.1.2") && auto.rule.lastWrittenIps["JP"] == listOf("2.2.2.1"), "automatic run: each country picks its IPs on the shared port")
+        check(auto.portChange.isEmpty(), "no port change is reported when the port stays")
+        val manual = ProxyIpSourcePlanner.buildPlan(rule, text("443"), pool, manual = true)
+        check(manual.ports == mapOf("US" to "443", "JP" to "443") && !manual.result.contains("已跳过"), "manual run: the second country follows the port the first one settled")
+        val onlyNew = portCandidates(
+            mapOf("US" to listOf("1.1.1.1"), "JP" to listOf("2.2.2.2")),
+            mapOf("1.1.1.1" to setOf("8443"), "2.2.2.2" to setOf("8443")),
+        )
+        val moved = ProxyIpSourcePlanner.buildPlan(rule, text("443"), onlyNew, manual = false)
+        check(moved.ports == mapOf("US" to "8443", "JP" to "8443") && moved.text.contains("port: 8443"), "the port moves when no candidate is left on the current one")
+        check(moved.portChange == "端口 443→8443" && moved.result.contains("端口 443→8443"), "a port change is named in the result")
+    }
+
     fun run() {
         val hostsRule = ProxyIpSourceRule(
             sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
@@ -88,5 +120,6 @@ object ProxyIpSourcePlannerTests { // #180
         val noScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false)
         val withHostsScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false) { ProxyServerScanner.scan(hostsText) }
         check(withHostsScan.text == noScan.text && withHostsScan.result == noScan.result, "port-aware hosts plan is the same with the caller's scan")
+        portTests()
     }
 }

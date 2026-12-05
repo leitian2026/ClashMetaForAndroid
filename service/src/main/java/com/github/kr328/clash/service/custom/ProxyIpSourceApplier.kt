@@ -394,6 +394,7 @@ object ProxyIpSourceApplier {
             context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true,
             trigger = trigger.ifEmpty { if (manual) "手动应用" else "" },
             note = ProxyIpHistory.excludedLine(built.excluded),
+            portLine = plan.portChange,
         )
     }
 
@@ -504,6 +505,7 @@ object ProxyIpSourceApplier {
     private fun record(
         context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false, trigger: String = "",
         note: String = "", // CUSTOM #180: one more history line, e.g. the IPs the reachability check dropped
+        portLine: String = "", // CUSTOM #180: history line "端口 A→B" when the write changed the port
     ) {
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
         val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
@@ -519,7 +521,7 @@ object ProxyIpSourceApplier {
             base,
             ProxyIpHistory.newEntry(
                 now, trigger, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
-                previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps, note,
+                previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps, note, portLine,
             ),
         )
         if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt, history = history)) && (resultChanged || applied)) { // #180: the home line shows the time too
