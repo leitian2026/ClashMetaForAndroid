@@ -101,6 +101,17 @@ object ProxyIpPortPlanTests {
         ).result!!
         check(rotateBack.port == "2980" && nextRound.port == "443", "rotateBack/nextRound ports 2980/443")
 
+        // The previous port is gone: the port with the most candidates is chosen, not the one listed first.
+        val ports = mapOf("A" to setOf("8443"), "B" to setOf("443"), "C" to setOf("443"), "D" to setOf("8443"), "E" to setOf("443"))
+        val goneAuto = ProxyIpPortPlan.select(listOf("X"), listOf("A", "B", "C", "D", "E"), ports, 3, keepPrevious = true).result!!
+        check(goneAuto.port == "443" && goneAuto.selected == listOf("B", "C", "E") && goneAuto.shortage == 0, "auto run without a previous IP picks the port with most candidates")
+        val goneManual = ProxyIpPortPlan.select(emptyList(), listOf("A", "B", "C", "D", "E"), ports, 3).result!!
+        check(goneManual.port == "443" && goneManual.selected == listOf("B", "C", "E"), "manual run without a previous IP picks the port with most candidates")
+        val tie = ProxyIpPortPlan.select(emptyList(), listOf("A", "B", "C", "D"), mapOf("A" to setOf("8443"), "B" to setOf("443"), "C" to setOf("443"), "D" to setOf("8443")), 2, keepPrevious = true).result!!
+        check(tie.port == "8443" && tie.selected == listOf("A", "D"), "equal counts go to the port listed first")
+        val staysOnPort = ProxyIpPortPlan.select(listOf("D"), listOf("A", "B", "C", "D", "E"), ports, 2, keepPrevious = true).result!!
+        check(staysOnPort.port == "8443" && staysOnPort.selected == listOf("D", "A"), "a previous IP still usable keeps its port even if another port has more candidates")
+
         val stablePort = ProxyIpPortPlan.select(listOf("B", "A"), listOf("A", "B", "C"), mapOf("A" to setOf("443"), "B" to setOf("443"), "C" to setOf("443")), 2, keepPrevious = true).result!!
         check(stablePort.selected == listOf("B", "A"), "keepPrevious retains usable IPs")
         val vanishedPort = ProxyIpPortPlan.select(listOf("A", "B"), listOf("B", "C", "D"), mapOf("B" to setOf("443"), "C" to setOf("443"), "D" to setOf("443")), 2, keepPrevious = true).result!!
