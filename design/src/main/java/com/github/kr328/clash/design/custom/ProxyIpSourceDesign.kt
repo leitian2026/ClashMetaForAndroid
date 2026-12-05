@@ -15,7 +15,7 @@ import android.widget.TextView
 import android.widget.Switch
 import android.widget.Toast
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
-import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
+import com.github.kr328.clash.common.custom.ProxyIpHistory
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
@@ -25,6 +25,8 @@ import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.design.Design
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.service.model.Profile
+import android.content.res.ColorStateList
+import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
@@ -111,6 +113,9 @@ class ProxyIpSourceDesign(
         }
     }
     private val deleteButton = actionButton(R.string.proxy_ip_source_delete_rule).apply {
+        val red = ContextCompat.getColor(context, R.color.custom_notice_red) // CUSTOM #180: the dangerous one looks different
+        setTextColor(red)
+        strokeColor = ColorStateList.valueOf(red)
         setOnClickListener {
             val rule = currentRule
             if (rule == null) {
@@ -128,14 +133,15 @@ class ProxyIpSourceDesign(
             }
         }
     }
-    private val statusText = TextView(context).apply {
-        textSize = 13f
-        setTextColor(Color.GRAY)
-        setPadding(0, dp(8), 0, dp(8))
-        setOnClickListener { // CUSTOM #180: write history
-            ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) { requests.trySend(Request.ClearHistory(it)) }
-        }
+    // CUSTOM #180: the status card at the top (ProxyIpStatusCard) and the hosts-mode node rows (ProxyIpHostsNodeRows)
+    private val status = ProxyIpStatusCard(context) {
+        ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) { requests.trySend(Request.ClearHistory(it)) }
     }
+    private val hostsNodeRows = ProxyIpHostsNodeRows(context, nodeRows) { renderNodes() }
+    private val modeCaption = caption(R.string.proxy_ip_source_caption_mode)
+    private val keyCaption = caption(R.string.proxy_ip_source_caption_key)
+    private val groupCaption = caption(R.string.proxy_ip_source_caption_group)
+    private val countriesSection = section(R.string.proxy_ip_source_countries_section)
 
     private val writtenText = TextView(context).apply {
         textSize = 12f
@@ -225,28 +231,31 @@ class ProxyIpSourceDesign(
 
         body.addView(enabledSwitch, fullWidth())
         body.addView(note(R.string.proxy_ip_source_note))
+        body.addView(status.view, fullWidth().apply { topMargin = dp(8) })
         body.addView(section(R.string.proxy_ip_source_source_section))
         body.addView(sourceButton, fullWidth())
         body.addView(sourceUpdatedText, fullWidth())
         body.addView(section(R.string.proxy_ip_source_target_section))
         body.addView(targetButton, fullWidth())
         body.addView(section(R.string.proxy_ip_source_mode_section))
+        body.addView(modeCaption, fullWidth())
         body.addView(modeButton, fullWidth())
+        body.addView(keyCaption, fullWidth())
         body.addView(hostsKeyButton, fullWidth())
+        body.addView(groupCaption, fullWidth())
         body.addView(followGroupButton, fullWidth())
         body.addView(applyPortCheck, fullWidth())
         body.addView(reachCheckCheck, fullWidth())
         body.addView(domainInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_count_section))
         body.addView(countInput, fullWidth())
-        body.addView(section(R.string.proxy_ip_source_countries_section))
+        body.addView(countriesSection)
         body.addView(countryRows, fullWidth())
         body.addView(section(R.string.proxy_ip_source_nodes_section))
         body.addView(nodeRows, fullWidth())
         body.addView(runButton, fullWidth())
-        body.addView(restoreButton, fullWidth())
+        body.addView(restoreButton, fullWidth().apply { topMargin = dp(20) }) // apart from the harmless buttons above
         body.addView(deleteButton, fullWidth())
-        body.addView(statusText, fullWidth())
         body.addView(writtenText, fullWidth())
 
         content.addView(MaterialButton(context).apply {
@@ -276,15 +285,13 @@ class ProxyIpSourceDesign(
         sourceButton.text = profile.name
         if (currentRule?.sourceUuid != profile.uuid.toString()) selectedCountries.clear()
         renderCountries()
-        statusText.text = if (scan == null) {
-            context.getString(R.string.proxy_ip_source_scan_failed)
-        } else {
-            context.getString(
-                R.string.proxy_ip_source_scan_summary,
-                scan.nodes.size,
-                scan.unreadable.size,
-            )
-        }
+        status.message(
+            if (scan == null) {
+                context.getString(R.string.proxy_ip_source_scan_failed)
+            } else {
+                context.getString(R.string.proxy_ip_source_scan_summary, scan.nodes.size, scan.unreadable.size)
+            },
+        )
     }
 
     fun showSourceUpdatedAt(timestamp: Long) {
@@ -292,10 +299,8 @@ class ProxyIpSourceDesign(
             sourceUpdatedText.setText(R.string.proxy_ip_source_last_success_never)
             return
         }
-        val elapsedMinutes = ((System.currentTimeMillis() - timestamp).coerceAtLeast(0L) / 60_000L)
-        val hours = elapsedMinutes / 60L
-        val minutes = elapsedMinutes % 60L
-        val text = context.getString(R.string.proxy_ip_source_last_success_age, hours, minutes)
+        val now = System.currentTimeMillis()
+        val text = context.getString(R.string.proxy_ip_source_last_success_age, ProxyIpResultText.age((now - timestamp).coerceAtLeast(0L)), ProxyIpHistory.clock(timestamp, now)) // same words as the write time
         if (sourceUpdatedText.text.toString() != text) sourceUpdatedText.text = text // minute tick: no redraw when unchanged
     }
 
@@ -373,8 +378,12 @@ class ProxyIpSourceDesign(
     }
 
     /** CUSTOM #180: the IPs of the last write, one per line in monospace; the ones that write added carry a "+". */
-    fun showWrittenIps(rule: ProxyIpSourceRule?) =
+    fun showWrittenIps(rule: ProxyIpSourceRule?) {
+        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps) // what the file holds now
         showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull()))
+        status.refresh(currentRule) // its "newest change" line and the history row follow the history
+        if (target != null) renderNodes()
+    }
 
     /** CUSTOM #180: "清空" worked; the page's copy of the history is emptied too (the "+" marks go with it). */
     fun showHistoryCleared() {
@@ -395,17 +404,17 @@ class ProxyIpSourceDesign(
     fun showSaved(rule: ProxyIpSourceRule) {
         currentRule = rule
         savedKey = draftKey()
-        statusText.setText(R.string.proxy_ip_source_saved_pending)
+        status.message(R.string.proxy_ip_source_saved_pending)
         Toast.makeText(context, R.string.proxy_ip_source_saved_pending, Toast.LENGTH_SHORT).show()
     }
 
     fun showRunStarted() {
-        statusText.setText(R.string.proxy_ip_source_run_started)
+        status.message(R.string.proxy_ip_source_run_started)
         Toast.makeText(context, R.string.proxy_ip_source_run_started, Toast.LENGTH_SHORT).show()
     }
 
     fun showRestoreStarted() {
-        statusText.setText(R.string.proxy_ip_source_restore_started)
+        status.message(R.string.proxy_ip_source_restore_started)
         Toast.makeText(context, R.string.proxy_ip_source_restore_started, Toast.LENGTH_SHORT).show()
     }
     fun showPreview(summary: String) {
@@ -429,14 +438,14 @@ class ProxyIpSourceDesign(
     }
 
     private fun showResult(result: String, lastAppliedAt: Long) {
-        val time = ProxyIpResultText.writeTime(lastAppliedAt, System.currentTimeMillis()) // same text as the home card
-        val hint = if (time.isNotBlank()) context.getString(R.string.proxy_ip_history_hint) else "" // CUSTOM #180
-        statusText.text = listOf(ProxyIpResultText.shown(result), time, hint).filter { it.isNotBlank() }.joinToString("\n")
+        status.showResult(currentRule, result, lastAppliedAt) // CUSTOM #180: the same three lines as the home card
     }
 
     fun showRuleDeleted() {
         currentRule = null
-        statusText.setText(R.string.proxy_ip_source_deleted)
+        status.clearResult()
+        status.renderRow(null)
+        status.message(R.string.proxy_ip_source_deleted)
         Toast.makeText(context, R.string.proxy_ip_source_deleted, Toast.LENGTH_SHORT).show()
     }
 
@@ -546,7 +555,7 @@ class ProxyIpSourceDesign(
         renderMode()
         renderNodes()
         savedKey = draftKey()
-        statusText.setText(R.string.proxy_ip_source_target_deleted)
+        status.message(R.string.proxy_ip_source_target_deleted)
         showWritten("")
     }
 
@@ -596,9 +605,22 @@ class ProxyIpSourceDesign(
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         countryRows.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) View.GONE else View.VISIBLE
         nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server || (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget)) View.VISIBLE else View.GONE
+        keyCaption.visibility = hostsKeyButton.visibility
+        groupCaption.visibility = followGroupButton.visibility
+        syncCountriesHeader()
+    }
+
+    /** CUSTOM #180: "选择国家" is only there while it has something under it. */
+    private fun syncCountriesHeader() {
+        countriesSection.visibility = if (countryRows.visibility == View.VISIBLE && countryRows.childCount > 0) View.VISIBLE else View.GONE
     }
 
     private fun renderCountries() {
+        fillCountries()
+        syncCountriesHeader()
+    }
+
+    private fun fillCountries() {
         countryRows.removeAllViews()
         val scan = sourceScan ?: return
         val counts = LinkedHashMap<String, Int>()
@@ -631,19 +653,12 @@ class ProxyIpSourceDesign(
         nodeRows.removeAllViews()
         if (mode != ProxyIpSourceRule.Mode.Server && !(mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget)) return
         val scan = targetScan ?: return
+        if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
+            hostsNodeRows.render(scan, sourceScan?.nodes.orEmpty(), nodeCountrySelections, currentRule)
+            return
+        }
         val unknown = ArrayList<String>()
         scan.nodes.forEach { node ->
-            if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
-                val countries = sourceScan?.nodes.orEmpty().mapNotNull { ProxyCountryMatcher.match(it.name).countryCode }.distinct().sorted()
-                val chosen = nodeCountrySelections[node.name] ?: ruleCountriesForNode(node.name)
-                nodeRows.addView(TextView(context).apply {
-                    text = ProxyIpHistoryStyle.nodeRow(hostsKeyLine(node, ProxyIpNodeCountries.summary(chosen))) // CUSTOM #180: monospace IPs
-                    setPadding(0, dp(6), 0, dp(6))
-                    setLineSpacing(dp(3).toFloat(), 1f)
-                    setOnClickListener { ProxyIpSourcePickers.chooseCountries(context, countries, chosen) { nodeCountrySelections[node.name] = it; renderNodes() } }
-                })
-                return@forEach
-            }
             val country = ProxyCountryMatcher.match(node.name).countryCode
             val effectiveCountry = country ?: selectedNodeCountries[node.name]
             if (effectiveCountry == null) unknown += node.name
@@ -680,31 +695,6 @@ class ProxyIpSourceDesign(
             })
         }
     }
-
-    /** CUSTOM #180: "node · countries → hosts key"; an IP server is marked as not applicable (its run is skipped). */
-    private fun hostsKeyLine(node: ProxyServerScanner.Node, countries: String): String {
-        val summary = context.getString(R.string.proxy_ip_source_node_country_summary, node.name, countries)
-        val key = node.server.trim()
-        return keyLine(summary, key) + writtenLine(node)
-    }
-
-    /** CUSTOM #180: only the node the rule currently follows has its countries' IPs in hosts, so only its row shows them. */
-    private fun writtenLine(node: ProxyServerScanner.Node): String {
-        val rule = currentRule ?: return ""
-        if (node.name != rule.hostsDomain || ProxyIpSourceAutoTarget.isIpLiteral(node.server)) return ""
-        val text = ProxyIpResultText.nodeWritten(nodeCountrySelections[node.name] ?: ruleCountriesForNode(node.name), rule.lastWrittenIps)
-        return if (text.isEmpty()) "" else "\n" + text
-    }
-
-    private fun keyLine(summary: String, key: String): String {
-        return when {
-            key.isEmpty() -> context.getString(R.string.proxy_ip_source_node_key_none, summary)
-            ProxyIpSourceAutoTarget.isIpLiteral(key) -> context.getString(R.string.proxy_ip_source_node_key_ip, summary, key)
-            else -> context.getString(R.string.proxy_ip_source_node_key, summary, key)
-        }
-    }
-
-    private fun ruleCountriesForNode(name: String): Set<String> = currentRule?.nodeCountries?.get(name) ?: emptySet()
 
     private fun save() {
         val sourceProfile = source
@@ -764,6 +754,13 @@ class ProxyIpSourceDesign(
         setText(text)
         textSize = 16f
         setPadding(0, dp(16), 0, dp(6))
+    }
+
+    private fun caption(text: Int) = TextView(context).apply {
+        setText(text)
+        textSize = 12f
+        setTextColor(Color.GRAY)
+        setPadding(dp(4), dp(8), 0, dp(2))
     }
 
     private fun note(text: Int) = TextView(context).apply {

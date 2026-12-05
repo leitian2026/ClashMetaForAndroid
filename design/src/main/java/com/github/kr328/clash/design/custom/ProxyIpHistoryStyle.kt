@@ -44,10 +44,20 @@ internal object ProxyIpHistoryStyle {
     fun written(context: Context, ips: Map<String, List<String>>, last: ProxyIpHistoryEntry?): CharSequence {
         val entries = ips.entries.filter { it.value.isNotEmpty() }
         if (entries.isEmpty()) return ""
-        val palette = ProxyIpHistoryPalette(context)
-        val added = ProxyIpHistoryView.addedIps(last)
         val text = SpannableStringBuilder(context.getString(R.string.proxy_ip_written_title))
-        entries.take(MAX_KEYS).forEach { entry ->
+        appendIps(text, entries.take(MAX_KEYS), ProxyIpHistoryView.addedIps(last), ProxyIpHistoryPalette(context))
+        if (entries.size > MAX_KEYS) text.append('\n').append(context.getString(R.string.proxy_ip_written_more, entries.size - MAX_KEYS))
+        return text
+    }
+
+    /** One key per line (bold), then its IPs, one per line in monospace; a new IP (see [added]) starts with a green "+". */
+    private fun appendIps(
+        text: SpannableStringBuilder,
+        entries: List<Map.Entry<String, List<String>>>,
+        added: Map<String, Set<String>>,
+        palette: ProxyIpHistoryPalette,
+    ) {
+        entries.forEach { entry ->
             text.append('\n')
             val keyStart = text.length
             text.append(entry.key)
@@ -61,8 +71,6 @@ internal object ProxyIpHistoryStyle {
                 if (isNew) text.setSpan(ForegroundColorSpan(palette.added), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }
-        if (entries.size > MAX_KEYS) text.append('\n').append(context.getString(R.string.proxy_ip_written_more, entries.size - MAX_KEYS))
-        return text
     }
 
     /**
@@ -102,12 +110,14 @@ internal object ProxyIpHistoryStyle {
         return this
     }
 
-    /** A node row: its last line ("当前写入：…") in the monospace font, the IPs lined up like on the history page. */
-    fun nodeRow(text: String): CharSequence {
-        val cut = text.lastIndexOf("\n当前写入：")
-        if (cut < 0) return text
-        return SpannableStringBuilder(text).apply {
-            setSpan(TypefaceSpan("monospace"), cut + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    /** A node row: its line, then (when it has any) "当前写入" with the IPs of its countries, one per line like on the history page. */
+    fun nodeRow(context: Context, head: String, ips: Map<String, List<String>>, last: ProxyIpHistoryEntry?): CharSequence {
+        val text = SpannableStringBuilder(head)
+        val entries = ips.entries.filter { it.value.isNotEmpty() }
+        if (entries.isNotEmpty()) {
+            text.append('\n').append(context.getString(R.string.proxy_ip_written_title))
+            appendIps(text, entries, ProxyIpHistoryView.addedIps(last), ProxyIpHistoryPalette(context))
         }
+        return text
     }
 }

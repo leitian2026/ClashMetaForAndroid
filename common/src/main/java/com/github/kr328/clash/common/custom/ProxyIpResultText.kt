@@ -57,6 +57,9 @@ object ProxyIpResultText {
         return if (ago.isEmpty()) "上次写入 $clock" else "上次写入 $ago ($clock)"
     }
 
+    /** "7 小时 41 分前" style text for an age, the one every screen uses. */
+    fun age(millis: Long): String = ageText(millis)
+
     private fun ageText(millis: Long): String {
         if (millis < 0L) return ""
         val minutes = millis / 60_000L
