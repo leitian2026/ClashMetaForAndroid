@@ -122,5 +122,8 @@ object ProxyIpHistoryTests { // CUSTOM #180
         check(home.writtenIps == setOf("2.2.2.2", "3.3.3.3") && home.targetUuid == "u1" && home.time.startsWith("上次写入 1 小时前"), "home card: IPs to mark, target, time")
         check(home.withTime(at + 120_000L, zone).time.startsWith("上次写入 2 分钟前"), "home card: only the time part is redone")
         check(ProxyIpHomeState.of(rule.copy(lastResult = ProxyIpResultText.REACH_NOT_TESTED, history = emptyList()), at, zone).let { it.failed && it.changes.isEmpty() && it.trigger.isEmpty() }, "home card: a failed run, no history")
+        check(home.backups.isEmpty(), "home card: no backup line without a backup in use")
+        val backed = ProxyIpHomeState.of(rule.copy(lastBackups = mapOf("US" to "JP")), at, zone)
+        check(backed.backups.startsWith("备用中：US") && backed.backups.contains(" → JP") && backed.withTime(at + 60_000L, zone).backups == backed.backups, "home card: a backup line while a backup is in use, kept by the time refresh")
     }
 }

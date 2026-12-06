@@ -45,6 +45,11 @@ object ProxyIpBackupTests { // #180
         check(ProxyIpBackup.parseCounts("garbage\nUS x 0\nJP 3 1") == mapOf("JP" to IpCount(3, true)), "unreadable lines are skipped")
         check(ProxyIpBackup.parseCounts("").isEmpty(), "empty text gives no counts")
 
+        check(ProxyIpBackup.line(emptyMap()).isEmpty(), "no backup in use gives no home line")
+        check(ProxyIpBackup.line(mapOf("US" to "JP")) == "备用中：US → JP", "home line names the country and its backup")
+        check(ProxyIpBackup.line(mapOf("US" to "JP", "DE" to "SG")) == "备用中：US → JP；DE → SG", "home line lists every backup in use")
+        check(ProxyIpBackup.line(mapOf("US" to "JP")) { "<$it>" } == "备用中：<US> → <JP>", "home line uses the label function")
+
         check(ProxyIpBackup.countLabel(IpCount(12, false)) == "12 个 IP", "complete count")
         check(ProxyIpBackup.countLabel(IpCount(12, true)) == "12+ 个 IP", "partial count shows a plus")
         check(ProxyIpBackup.countLabel(IpCount(0, true)) == "未解析", "nothing resolved yet")

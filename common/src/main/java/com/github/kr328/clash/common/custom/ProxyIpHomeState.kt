@@ -15,6 +15,7 @@ data class ProxyIpHomeState(
     val appliedAt: Long,
     val time: String,
     val writtenIps: Set<String>, // every IP of the last write; the proxy card marks the ones it uses
+    val backups: String = "", // CUSTOM #180: "备用中：US 美国 → JP 日本" while a backup country is in use, else empty
 ) {
     fun withTime(now: Long, zone: TimeZone = TimeZone.getDefault()): ProxyIpHomeState = copy(time = ProxyIpResultText.writeTime(appliedAt, now, zone))
 
@@ -27,6 +28,7 @@ data class ProxyIpHomeState(
                 rule.targetUuid, if (compact) ProxyIpResultText.compact(shown) else shown, ProxyIpResultText.isFailure(rule.lastResult),
                 ProxyIpHistoryView.keyCounts(entry), entry?.trigger.orEmpty(), rule.lastAppliedAt,
                 ProxyIpResultText.writeTime(rule.lastAppliedAt, now, zone), rule.lastWrittenIps.values.flatten().toSet(),
+                ProxyIpBackup.line(rule.lastBackups, ProxyIpCountryText::label),
             )
         }
     }

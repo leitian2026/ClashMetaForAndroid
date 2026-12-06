@@ -88,6 +88,10 @@ internal object ProxyIpHistoryStyle {
             text.append(ProxyIpCountryText.decorate(state.result))
             if (state.failed) text.setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.custom_notice_red)), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
+        if (state.backups.isNotEmpty()) { // CUSTOM #180: shown while a backup country stands in, from the rule's lastBackups
+            newLine()
+            text.append(state.backups)
+        }
         if (state.changes.isNotEmpty()) {
             newLine()
             state.changes.take(MAX_HOME_KEYS).forEachIndexed { index, count ->

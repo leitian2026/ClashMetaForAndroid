@@ -45,6 +45,10 @@ object ProxyIpBackup {
     fun note(used: Map<String, String>): String =
         used.entries.joinToString("；") { it.key + " 暂无 IP，用备用 " + it.value }
 
+    /** Home card line while a backup is in use: "备用中：US 美国 → JP 日本" ([label] names a code); empty when none is. */
+    fun line(backups: Map<String, String>, label: (String) -> String = { it }): String =
+        if (backups.isEmpty()) "" else "备用中：" + backups.entries.joinToString("；") { label(it.key) + " → " + label(it.value) }
+
     /**
      * IP counts per country from what is known: [servers] are the node servers per country, [resolved] the cached IPs per
      * domain (lower case, no trailing dot). A literal IP counts itself; a domain without a cached answer makes the country partial.
