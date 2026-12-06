@@ -9,6 +9,7 @@ import com.github.kr328.clash.BaseActivity
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.util.withClash
+import com.github.kr328.clash.common.custom.ProxyIpBackup
 import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpResultText
@@ -219,15 +220,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                         }
                         is ProxyIpSourceDesign.Request.RunNow -> {
                             page.showRunStarted()
-                            launch {
-                                val result = ProxyIpSourceRemote.runNow(this@ProxyIpSourceActivity, request.rule.targetUuid)
-                                val updatedRule = withContext(Dispatchers.IO) {
-                                    ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(request.rule.targetUuid))
-                                }
-                                selectedTargetRule = updatedRule
-                                page.showRunFinished(result, updatedRule?.lastAppliedAt ?: 0L)
-                                page.showWrittenIps(updatedRule)
-                            }
+                            launch { runNowAndShow(page, request.rule.targetUuid) } // CUSTOM #180: body moved out of main() unchanged
                         }
                         is ProxyIpSourceDesign.Request.Restore -> {
                             page.showRestoreStarted()
@@ -244,6 +237,9 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             )
                             if (deleted) page.showRuleDeleted() else page.showDeleteFailed()
                         }
+                        is ProxyIpSourceDesign.Request.LoadIpCounts -> launch { // CUSTOM #180: one read of the caches, only when a country picker opens
+                            page.showIpCounts(ProxyIpBackup.parseCounts(ProxyIpSourceRemote.ipCounts(this@ProxyIpSourceActivity, request.sourceUuid)))
+                        }
                         is ProxyIpSourceDesign.Request.ClearHistory -> launch {
                             if (ProxyIpSourceRemote.clearHistory(this@ProxyIpSourceActivity, request.targetUuid)) {
                                 page.showHistoryCleared()
@@ -257,6 +253,17 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                 }
             }
         }
+    }
+
+    /** CUSTOM #180: moved out of main() unchanged (it made main() too long): runs the rule now and shows the result and the IPs written. */
+    private suspend fun runNowAndShow(page: ProxyIpSourceDesign, targetUuid: String) {
+        val result = ProxyIpSourceRemote.runNow(this@ProxyIpSourceActivity, targetUuid)
+        val updatedRule = withContext(Dispatchers.IO) {
+            ProxyIpSourceStore.read(this@ProxyIpSourceActivity, UUID.fromString(targetUuid))
+        }
+        selectedTargetRule = updatedRule
+        page.showRunFinished(result, updatedRule?.lastAppliedAt ?: 0L)
+        page.showWrittenIps(updatedRule)
     }
 
     private suspend fun activeProfileId(): String? = withProfile { queryActive() }?.uuid?.toString()

@@ -1,6 +1,7 @@
 package com.github.kr328.clash.service.custom
 
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
+import com.github.kr328.clash.common.custom.ProxyIpBackup
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
@@ -20,6 +21,8 @@ internal data class CandidateData(
     val failedDomains: Int,
     val ipv6Count: Int,
     val incompleteCountries: Set<String>,
+    /** CUSTOM #180: selected country -> the backup country whose IPs stand in for it (see ProxyIpBackupFill). */
+    val backupUsed: Map<String, String> = emptyMap(),
 )
 
 internal data class Plan(
@@ -186,6 +189,7 @@ internal object ProxyIpSourcePlanner {
             lastNodeCountries = candidates.nodeCountries,
             pendingPort = nextPendingPort,
             pendingPortSince = nextPendingSince,
+            lastBackups = rule.lastBackups.filterKeys { it in candidates.incompleteCountries && it in selectedCountries } + candidates.backupUsed, // CUSTOM #180: an incomplete country keeps what it was written with
         )
         val changed = nextWritten.count { (key, ips) -> rule.lastWrittenIps[key] != ips }
         val result = planResult(
@@ -209,6 +213,7 @@ internal object ProxyIpSourcePlanner {
     ): String {
         val notes = buildList {
             if (candidates.skippedDomains > 0) add("核心未载入配置或网络不可用，跳过 " + candidates.skippedDomains + " 个域名节点")
+            if (candidates.backupUsed.isNotEmpty()) add(ProxyIpBackup.note(candidates.backupUsed)) // CUSTOM #180
             if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
             if (candidates.ipv6Count > 0 && noCandidates > 0) add(candidates.ipv6Count.toString() + " 个 IPv6 节点未纳入 IPv4 应用")
             if (candidates.unknownCount > 0) add(unknownNote(candidates))

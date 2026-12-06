@@ -1,0 +1,98 @@
+package com.github.kr328.clash.common.custom
+
+/**
+ * CUSTOM #180: backup countries and per-country IP counts of the country IP page. Pure logic, no Android dependency.
+ * A selected country whose pool is empty takes the IPs of the first usable backup country; nothing else changes.
+ */
+object ProxyIpBackup {
+    /** At most this many backup countries are kept. */
+    const val MAX = 2
+
+    /** The pools after backups were applied, and which backup stands in for which selected country. */
+    data class Fill(val ips: Map<String, List<String>>, val used: Map<String, String>)
+
+    /** How many distinct IPs a country has; [partial] when some of its domain nodes have no known resolution (the real count may be higher). */
+    data class IpCount(val count: Int, val partial: Boolean)
+
+    /** Backups that can serve: not selected themselves, no blanks or repeats, in order, at most [MAX]. */
+    fun usable(backups: List<String>, selected: Collection<String>): List<String> =
+        backups.map { it.trim().uppercase() }.filter { it.isNotEmpty() }.distinct().filter { it !in selected }.take(MAX)
+
+    /** Selected countries that are really empty: no IPs and no unresolved domain (an incomplete pool is not a missing country). */
+    fun empty(selected: Collection<String>, ips: Map<String, List<String>>, incomplete: Set<String>): List<String> =
+        selected.distinct().filter { it !in incomplete && ips[it].isNullOrEmpty() }
+
+    /** Gives each empty country the pool of the first backup that has IPs and is not taken yet; a backup serves one country. */
+    fun fill(
+        empty: List<String>,
+        backups: List<String>,
+        backupIps: Map<String, List<String>>,
+        ips: Map<String, List<String>>,
+    ): Fill {
+        val result = LinkedHashMap(ips)
+        val used = LinkedHashMap<String, String>()
+        val taken = HashSet<String>()
+        for (country in empty) {
+            val backup = backups.firstOrNull { it !in taken && backupIps[it].orEmpty().isNotEmpty() } ?: continue
+            taken += backup
+            used[country] = backup
+            result[country] = backupIps[backup].orEmpty()
+        }
+        return Fill(result, used)
+    }
+
+    /** Result note: \"US 暂无 IP，用备用 JP；…\". */
+    fun note(used: Map<String, String>): String =
+        used.entries.joinToString("；") { it.key + " 暂无 IP，用备用 " + it.value }
+
+    /**
+     * IP counts per country from what is known: [servers] are the node servers per country, [resolved] the cached IPs per
+     * domain (lower case, no trailing dot). A literal IP counts itself; a domain without a cached answer makes the country partial.
+     */
+    fun count(
+        servers: Map<String, List<String>>,
+        resolved: Map<String, List<String>>,
+        isLiteral: (String) -> Boolean,
+        isDomain: (String) -> Boolean,
+    ): Map<String, IpCount> {
+        val result = LinkedHashMap<String, IpCount>()
+        servers.forEach { (country, list) ->
+            val ips = LinkedHashSet<String>()
+            var partial = false
+            list.forEach { server ->
+                if (isLiteral(server)) ips += server
+                else if (isDomain(server)) {
+                    val found = resolved[server.lowercase().trimEnd('.')]
+                    if (found.isNullOrEmpty()) partial = true else ips.addAll(found)
+                }
+            }
+            result[country] = IpCount(ips.size, partial)
+        }
+        return result
+    }
+
+    fun encodeCounts(counts: Map<String, IpCount>): String =
+        counts.entries.joinToString("\n") { it.key + " " + it.value.count + " " + (if (it.value.partial) 1 else 0) }
+
+    fun parseCounts(text: String): Map<String, IpCount> {
+        val result = LinkedHashMap<String, IpCount>()
+        text.lineSequence().forEach { line ->
+            val parts = line.trim().split(' ')
+            val count = parts.getOrNull(1)?.toIntOrNull() ?: return@forEach
+            if (parts.size == 3 && parts[0].isNotEmpty()) result[parts[0]] = IpCount(count, parts[2] == "1")
+        }
+        return result
+    }
+
+    /** \"12 个 IP\", \"12+ 个 IP\" (more may be unresolved), \"未解析\" (nothing known yet), \"未知\" (no figure). */
+    fun countLabel(count: IpCount?): String = when {
+        count == null -> "未知"
+        count.count == 0 && count.partial -> "未解析"
+        count.partial -> count.count.toString() + "+ 个 IP"
+        else -> count.count.toString() + " 个 IP"
+    }
+
+    /** [label] with its count; the label alone when no counts are known at all. */
+    fun withCount(label: String, code: String, counts: Map<String, IpCount>): String =
+        if (counts.isEmpty()) label else label + "（" + countLabel(counts[code]) + "）"
+}

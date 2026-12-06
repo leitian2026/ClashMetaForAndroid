@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.custom
 import android.content.Context
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.github.kr328.clash.common.custom.ProxyIpBackup
 import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
@@ -18,6 +19,7 @@ import com.github.kr328.clash.design.R
 internal class ProxyIpHostsNodeRows(
     private val context: Context,
     private val container: LinearLayout,
+    private val askCounts: ((Map<String, ProxyIpBackup.IpCount>) -> Unit) -> Unit, // CUSTOM #180: IP counts for the picker, asked when it is opened
     private val onChanged: () -> Unit,
 ) {
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
@@ -34,7 +36,7 @@ internal class ProxyIpHostsNodeRows(
             container.addView(TextView(context).apply {
                 text = keyLine(node, ProxyIpNodeCountries.summary(chosen, ProxyIpCountryText::label))
                 setPadding(0, dp(6), 0, dp(6))
-                setOnClickListener { ProxyIpSourcePickers.chooseCountries(context, countries, chosen) { selections[node.name] = it; onChanged() } }
+                setOnClickListener { askCounts { counts -> ProxyIpSourcePickers.chooseCountries(context, countries, chosen, counts) { selections[node.name] = it; onChanged() } } }
             })
         }
     }

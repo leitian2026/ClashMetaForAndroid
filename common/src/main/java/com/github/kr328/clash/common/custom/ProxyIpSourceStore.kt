@@ -169,6 +169,8 @@ object ProxyIpSourceStore {
         put("reachCheck", rule.reachCheck)
         put("pendingPort", rule.pendingPort)
         put("pendingPortSince", rule.pendingPortSince)
+        put("backupCountries", JSONArray(rule.backupCountries))
+        put("lastBackups", JSONObject(rule.lastBackups))
     }
 
     private fun encodeHistory(history: List<ProxyIpHistoryEntry>): JSONArray = JSONArray().apply {
@@ -257,6 +259,8 @@ object ProxyIpSourceStore {
             reachCheck = json.optBoolean("reachCheck", false),
             pendingPort = json.optString("pendingPort"),
             pendingPortSince = json.optLong("pendingPortSince"),
+            backupCountries = historyStrings(json.optJSONArray("backupCountries")).take(ProxyIpBackup.MAX),
+            lastBackups = stringMap(json.optJSONObject("lastBackups")),
         )
     }
 

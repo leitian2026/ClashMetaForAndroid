@@ -36,6 +36,10 @@ data class ProxyIpSourceRule(
     /** #180: the port an automatic run wants to move to, and since when; it moves there once the wish has lasted long enough (see ProxyIpPortPlan.settlePort). Kept by the writer. */
     val pendingPort: String = "",
     val pendingPortSince: Long = 0L,
+    /** #180: up to [ProxyIpBackup.MAX] backup countries, in order: a selected country with no IP at all takes the IPs of the first usable one. */
+    val backupCountries: List<String> = emptyList(),
+    /** #180: which backup currently stands in for which selected country (country -> backup); kept by the writer. */
+    val lastBackups: Map<String, String> = emptyMap(),
 ) {
     enum class Mode { Hosts, Server }
 

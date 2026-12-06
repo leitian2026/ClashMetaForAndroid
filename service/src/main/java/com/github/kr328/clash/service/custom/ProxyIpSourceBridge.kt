@@ -22,6 +22,7 @@ object ProxyIpSourceBridge {
     const val KEY_OK = "ok"
     const val KEY_TEXT = "text"
     const val KEY_ENABLED = "enabled"
+    const val KEY_SOURCE = "source"
 
     const val OP_SAVE = "save"
     const val OP_PREVIEW = "preview"
@@ -31,6 +32,7 @@ object ProxyIpSourceBridge {
     const val OP_CLEAR_HISTORY = "clearHistory"
     const val OP_GET_ENABLED = "getEnabled"
     const val OP_SET_ENABLED = "setEnabled"
+    const val OP_COUNTS = "ipCounts"
 
     fun answer(context: Context, extras: Bundle?): Bundle {
         val result = Bundle()
@@ -59,6 +61,11 @@ object ProxyIpSourceBridge {
                 OP_SET_ENABLED -> {
                     ProxyIpSourceEnabledStore.setEnabled(context, args.getBoolean(KEY_ENABLED, true))
                     result.putEnabled(ProxyIpSourceEnabledStore.isEnabled(context))
+                }
+                // CUSTOM #180: per-country IP counts from the caches (no core query, no network)
+                OP_COUNTS -> {
+                    result.putBoolean(KEY_OK, true)
+                    result.putString(KEY_TEXT, ProxyIpIpCounts.encoded(context, args.getString(KEY_SOURCE).orEmpty()))
                 }
                 else -> result.putBoolean(KEY_OK, false)
             }

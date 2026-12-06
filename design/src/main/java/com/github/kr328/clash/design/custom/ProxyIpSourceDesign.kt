@@ -51,6 +51,7 @@ class ProxyIpSourceDesign(
         data class Preview(val rule: ProxyIpSourceRule) : Request()
         data class DeleteRule(val rule: ProxyIpSourceRule, val restore: Boolean) : Request()
         data class ClearHistory(val targetUuid: String) : Request() // CUSTOM #180: empty the write history
+        data class LoadIpCounts(val sourceUuid: String) : Request() // CUSTOM #180: per-country IP counts for a country picker
         data object RefreshAutoNode : Request()
         data object ChooseFollowGroup : Request()
         data class FollowGroupChanged(val group: String) : Request()
@@ -138,7 +139,9 @@ class ProxyIpSourceDesign(
     private val status = ProxyIpStatusCard(context) {
         ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) { requests.trySend(Request.ClearHistory(it)) }
     }
-    private val hostsNodeRows = ProxyIpHostsNodeRows(context, nodeRows) { renderNodes() }
+    private val ipCounts = ProxyIpCountsGate({ requests.trySend(Request.LoadIpCounts(it)) }) { source?.uuid?.toString() } // CUSTOM #180
+    private val backupRows = ProxyIpBackupRows(context, ipCounts::ask, { sourceScan?.nodes.orEmpty() }) { } // CUSTOM #180
+    private val hostsNodeRows = ProxyIpHostsNodeRows(context, nodeRows, ipCounts::ask) { renderNodes() }
     private val modeCaption = caption(R.string.proxy_ip_source_caption_mode)
     private val keyCaption = caption(R.string.proxy_ip_source_caption_key)
     private val groupCaption = caption(R.string.proxy_ip_source_caption_group)
@@ -261,6 +264,7 @@ class ProxyIpSourceDesign(
         body.addView(domainInput, fullWidth())
         body.addView(section(R.string.proxy_ip_source_count_section))
         body.addView(countInput, fullWidth())
+        body.addView(backupRows.view, fullWidth()) // CUSTOM #180
         body.addView(countriesSection)
         body.addView(countryRows, fullWidth())
         body.addView(section(R.string.proxy_ip_source_nodes_section))
@@ -339,6 +343,7 @@ class ProxyIpSourceDesign(
             domainInput.setText("")
             suppressRuleInvalidation = false
             countInput.setText("1")
+            backupRows.set(emptyList())
             applyPortCheck.isChecked = false
             reachCheckCheck.isChecked = false
         } else {
@@ -355,6 +360,7 @@ class ProxyIpSourceDesign(
             domainInput.setText(rule.hostsDomain)
             suppressRuleInvalidation = false
             countInput.setText(rule.countPerCountry.toString())
+            backupRows.set(rule.backupCountries)
             applyPortCheck.isChecked = rule.applyPort
             reachCheckCheck.isChecked = rule.reachCheck
         }
@@ -391,12 +397,15 @@ class ProxyIpSourceDesign(
 
     /** CUSTOM #180: the IPs of the last write, one per line in monospace; the ones that write added carry a "+". */
     fun showWrittenIps(rule: ProxyIpSourceRule?) {
-        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps, pendingPort = rule.pendingPort, pendingPortSince = rule.pendingPortSince) // what the file holds now
-        showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull()))
+        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps, pendingPort = rule.pendingPort, pendingPortSince = rule.pendingPortSince, lastBackups = rule.lastBackups) // what the file holds now
+        showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull(), rule?.lastBackups.orEmpty()))
         status.refresh(currentRule) // its "newest change" line and the history row follow the history
     }
 
     /** CUSTOM #180: "清空" worked; the page's copy of the history is emptied too (the "+" marks go with it). */
+    /** CUSTOM #180: the answer to [Request.LoadIpCounts]; opens the picker that asked. */
+    fun showIpCounts(counts: Map<String, com.github.kr328.clash.common.custom.ProxyIpBackup.IpCount>) = ipCounts.deliver(counts)
+
     fun showHistoryCleared() {
         currentRule = currentRule?.copy(history = emptyList())
         showWrittenIps(currentRule)
@@ -521,7 +530,7 @@ class ProxyIpSourceDesign(
 
     /** CUSTOM #180: a fingerprint of the editable fields; compared only when an automatic switch is about to happen. */
     private fun draftKey(): String = ProxyIpSourceTargetFollow.draftKey(
-        source?.uuid?.toString(), mode.name + if (reachCheckCheck.isChecked) "+reach" else "", selectedCountries, countInput.text.toString().trim(),
+        source?.uuid?.toString(), mode.name + (if (reachCheckCheck.isChecked) "+reach" else "") + "|" + backupRows.key(), selectedCountries, countInput.text.toString().trim(),
         domainInput.text.toString().trim(), hostsAutoTarget, followGroup, applyPortCheck.isChecked,
         selectedNodes, selectedNodeCountries, nodeCountrySelections,
     )
@@ -631,34 +640,7 @@ class ProxyIpSourceDesign(
         syncCountriesHeader()
     }
 
-    private fun fillCountries() {
-        countryRows.removeAllViews()
-        val scan = sourceScan ?: return
-        val counts = LinkedHashMap<String, Int>()
-        val unknown = ArrayList<String>()
-        scan.nodes.forEach { node ->
-            val country = ProxyCountryMatcher.match(node.name).countryCode
-            if (country == null) unknown += node.name
-            else counts[country] = (counts[country] ?: 0) + 1
-        }
-        counts.forEach { (code, count) ->
-            countryRows.addView(CheckBox(context).apply {
-                text = context.getString(R.string.proxy_ip_source_country_count, ProxyIpCountryText.label(code), count)
-                isChecked = code in selectedCountries
-                setOnCheckedChangeListener { _, checked ->
-                    if (checked) selectedCountries.add(code) else selectedCountries.remove(code)
-                }
-            })
-        }
-        if (unknown.isNotEmpty()) {
-            countryRows.addView(TextView(context).apply {
-                text = context.getString(R.string.proxy_ip_source_unclassified, unknown.joinToString("、"))
-                textSize = 13f
-                setTextColor(Color.GRAY)
-                isEnabled = false
-            })
-        }
-    }
+    private fun fillCountries() = ProxyIpCountryRows.fill(context, countryRows, sourceScan, selectedCountries) // CUSTOM #180: moved to ProxyIpCountryRows.kt
 
     private fun renderNodes() {
         nodeRows.removeAllViews()
@@ -747,6 +729,7 @@ class ProxyIpSourceDesign(
             followGroup = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) followGroup else "",
             applyPort = mode == ProxyIpSourceRule.Mode.Hosts && applyPortCheck.isChecked,
             reachCheck = reachCheckCheck.isChecked,
+            backupCountries = backupRows.value,
             serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
             serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
             nodeCountries = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) nodeCountrySelections.toMap() else base.nodeCountries,

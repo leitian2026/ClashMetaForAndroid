@@ -42,11 +42,11 @@ internal object ProxyIpHistoryStyle {
     private const val MAX_HOME_KEYS = 3
 
     /** "当前写入" with one IP per line under each key; the IPs the last write added carry a green "+". */
-    fun written(context: Context, ips: Map<String, List<String>>, last: ProxyIpHistoryEntry?): CharSequence {
+    fun written(context: Context, ips: Map<String, List<String>>, last: ProxyIpHistoryEntry?, backups: Map<String, String> = emptyMap()): CharSequence {
         val entries = ips.entries.filter { it.value.isNotEmpty() }
         if (entries.isEmpty()) return ""
         val text = SpannableStringBuilder(context.getString(R.string.proxy_ip_written_title))
-        appendIps(text, entries.take(MAX_KEYS), ProxyIpHistoryView.addedIps(last), ProxyIpHistoryPalette(context))
+        appendIps(text, entries.take(MAX_KEYS), ProxyIpHistoryView.addedIps(last), ProxyIpHistoryPalette(context), backups)
         if (entries.size > MAX_KEYS) text.append('\n').append(context.getString(R.string.proxy_ip_written_more, entries.size - MAX_KEYS))
         return text
     }
@@ -57,11 +57,13 @@ internal object ProxyIpHistoryStyle {
         entries: List<Map.Entry<String, List<String>>>,
         added: Map<String, Set<String>>,
         palette: ProxyIpHistoryPalette,
+        backups: Map<String, String> = emptyMap(), // CUSTOM #180: country -> the backup country whose IPs are written for it
     ) {
         entries.forEach { entry ->
             text.append('\n')
             val keyStart = text.length
             text.append(ProxyIpCountryText.keyLabel(entry.key))
+            backups[entry.key]?.let { text.append("（暂用备用 ").append(ProxyIpCountryText.label(it)).append("）") }
             text.setSpan(StyleSpan(Typeface.BOLD), keyStart, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             ProxyIpHistoryView.sortIps(entry.value).forEach { ip ->
                 text.append('\n')

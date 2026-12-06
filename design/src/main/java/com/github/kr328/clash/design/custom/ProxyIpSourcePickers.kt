@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.custom
 import android.content.Context
 import android.text.InputType
 import android.widget.EditText
+import com.github.kr328.clash.common.custom.ProxyIpBackup
 import com.github.kr328.clash.common.custom.ProxyIpCountryText
 import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.design.R
@@ -65,12 +66,16 @@ internal object ProxyIpSourcePickers {
             .show()
     }
 
-    fun chooseCountries(context: Context, countries: List<String>, selected: Set<String>, onSelected: (Set<String>) -> Unit) {
+    fun chooseCountries(
+        context: Context, countries: List<String>, selected: Set<String>,
+        counts: Map<String, ProxyIpBackup.IpCount> = emptyMap(), // CUSTOM #180: IPs known per country; empty shows no figure
+        onSelected: (Set<String>) -> Unit,
+    ) {
         val choices = countries.distinct().sorted()
         val checked = BooleanArray(choices.size) { choices[it] in selected }
         MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_node_countries_section)
-            .setMultiChoiceItems(choices.map(ProxyIpCountryText::label).toTypedArray(), checked) { _, index, value -> checked[index] = value }
+            .setMultiChoiceItems(choices.map { ProxyIpBackup.withCount(ProxyIpCountryText.label(it), it, counts) }.toTypedArray(), checked) { _, index, value -> checked[index] = value }
             .setPositiveButton(android.R.string.ok) { _, _ -> onSelected(choices.filterIndexed { index, _ -> checked[index] }.toSet()) }
             .setNegativeButton(R.string.cancel, null)
             .show()

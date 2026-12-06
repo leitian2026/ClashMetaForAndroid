@@ -52,6 +52,12 @@ object ProxyIpSourceRemote {
         call(context, request(ProxyIpSourceBridge.OP_CLEAR_HISTORY, targetUuid))?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true
     }
 
+    /** CUSTOM #180: IP counts per country of a source, read from the caches in :background; empty text when unknown or unreachable. */
+    suspend fun ipCounts(context: Context, sourceUuid: String): String = withContext(Dispatchers.IO) {
+        val result = call(context, request(ProxyIpSourceBridge.OP_COUNTS) { putString(ProxyIpSourceBridge.KEY_SOURCE, sourceUuid) })
+        if (result?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true) result.getString(ProxyIpSourceBridge.KEY_TEXT).orEmpty() else ""
+    }
+
     /** The master switch as the :background process holds it; null when that process cannot be reached. */
     suspend fun getEnabled(context: Context): Boolean? = withContext(Dispatchers.IO) {
         enabledOf(call(context, request(ProxyIpSourceBridge.OP_GET_ENABLED)))

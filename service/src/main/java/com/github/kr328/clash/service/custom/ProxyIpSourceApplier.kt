@@ -312,7 +312,13 @@ object ProxyIpSourceApplier {
         val staged = if (ProxyIpStagedResolve.eligible(rule, manual)) {
             ProxyIpSourceDomains.needs(indexed.scan, countries, indexed.matches, rule.lastWrittenIps, rule.countPerCountry, ::isPublicIpv4)
         } else null
-        val candidates = collectCandidates(indexed.scan, countries, indexed.matches, stamp, pre, rule.targetUuid, staged).without(excluded)
+        val first = collectCandidates(indexed.scan, countries, indexed.matches, stamp, pre, rule.targetUuid, staged).without(excluded)
+        val candidates = ProxyIpBackupFill.apply(rule, countries, first) { backups -> // CUSTOM #180: backup countries are only asked for when a selected country is empty
+            collectCandidates(
+                indexed.scan, backups, indexed.matches, stamp, ProxyIpPreResolved.NONE, rule.targetUuid,
+                if (staged != null) ProxyIpSourceDomains.needs(indexed.scan, backups, indexed.matches, emptyMap(), rule.countPerCountry, ::isPublicIpv4) else null,
+            ).without(excluded)
+        }
         val planned = ProxyIpSourcePlanner.buildPlan(planningRule, targetText, candidates, manual, retry) { targetScan.value }
         val plan = if (reach != null && reach.tested > 0) { // CUSTOM #180: the result says what was tested
             planned.copy(result = planned.result + "；" + ProxyIpResultText.reachNote(reach.tested, reach.failed, reach.remembered))
