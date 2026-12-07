@@ -45,6 +45,11 @@ object ProxyIpBackupTests { // #180
         check(ProxyIpBackup.parseCounts("garbage\nUS x 0\nJP 3 1") == mapOf("JP" to IpCount(3, true)), "unreadable lines are skipped")
         check(ProxyIpBackup.parseCounts("").isEmpty(), "empty text gives no counts")
 
+        val prev = mapOf("US" to "JP", "DE" to "SG", "FR" to "KR", "XX" to "JP")
+        val kept = ProxyIpBackup.next(prev, listOf("US", "DE", "FR"), mapOf("US" to listOf("9.9.9.9"), "DE" to emptyList()), setOf("FR"), mapOf("DE" to "KR"))
+        check(kept == mapOf("FR" to "KR", "DE" to "KR"), "own IPs again drops the mark, an incomplete country keeps it, a new stand-in replaces it, unselected is dropped")
+        check(ProxyIpBackup.next(mapOf("US" to "JP"), listOf("US"), emptyMap(), emptySet(), emptyMap()) == mapOf("US" to "JP"), "still empty with no stand-in: the mark stays with the kept IPs")
+
         check(ProxyIpBackup.line(emptyMap()).isEmpty(), "no backup in use gives no home line")
         check(ProxyIpBackup.line(mapOf("US" to "JP")) == "备用中：US → JP", "home line names the country and its backup")
         check(ProxyIpBackup.line(mapOf("US" to "JP", "DE" to "SG")) == "备用中：US → JP；DE → SG", "home line lists every backup in use")

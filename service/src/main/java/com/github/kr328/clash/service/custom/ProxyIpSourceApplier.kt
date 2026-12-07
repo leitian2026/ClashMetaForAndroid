@@ -189,6 +189,7 @@ object ProxyIpSourceApplier {
             context,
             rule.copy(
                 lastWrittenIps = emptyMap(),
+                lastBackups = emptyMap(), // CUSTOM #180: nothing is written any more, so no stand-in either
                 pendingPort = "",
                 pendingPortSince = 0L,
                 hostsOriginalEntry = "",

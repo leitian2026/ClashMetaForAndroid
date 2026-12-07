@@ -189,7 +189,7 @@ internal object ProxyIpSourcePlanner {
             lastNodeCountries = candidates.nodeCountries,
             pendingPort = nextPendingPort,
             pendingPortSince = nextPendingSince,
-            lastBackups = rule.lastBackups.filterKeys { it in candidates.incompleteCountries && it in selectedCountries } + candidates.backupUsed, // CUSTOM #180: an incomplete country keeps what it was written with
+            lastBackups = ProxyIpBackup.next(rule.lastBackups, selectedCountries, candidates.ips, candidates.incompleteCountries, candidates.backupUsed), // CUSTOM #180
         )
         val changed = nextWritten.count { (key, ips) -> rule.lastWrittenIps[key] != ips }
         val result = planResult(

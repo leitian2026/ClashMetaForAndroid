@@ -45,6 +45,15 @@ object ProxyIpBackup {
     fun note(used: Map<String, String>): String =
         used.entries.joinToString("；") { it.key + " 暂无 IP，用备用 " + it.value }
 
+    /**
+     * lastBackups after a run: the stand-ins found now, plus earlier ones for selected countries that still have no pool
+     * (incomplete or empty: the planner keeps what was written for them, so the mark must stay with it).
+     */
+    fun next(
+        previous: Map<String, String>, selected: Collection<String>, ips: Map<String, List<String>>,
+        incomplete: Set<String>, used: Map<String, String>,
+    ): Map<String, String> = previous.filterKeys { it in selected && (it in incomplete || ips[it].isNullOrEmpty()) } + used
+
     /** Home card line while a backup is in use: "备用中：US 美国 → JP 日本" ([label] names a code); empty when none is. */
     fun line(backups: Map<String, String>, label: (String) -> String = { it }): String =
         if (backups.isEmpty()) "" else "备用中：" + backups.entries.joinToString("；") { label(it.key) + " → " + label(it.value) }
