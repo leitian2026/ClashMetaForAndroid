@@ -28,7 +28,9 @@ data class ProxyIpHomeState(
                 rule.targetUuid, if (compact) ProxyIpResultText.compact(shown) else shown, ProxyIpResultText.isFailure(rule.lastResult),
                 ProxyIpHistoryView.keyCounts(entry), entry?.trigger.orEmpty(), rule.lastAppliedAt,
                 ProxyIpResultText.writeTime(rule.lastAppliedAt, now, zone), rule.lastWrittenIps.values.flatten().toSet(),
-                ProxyIpBackup.line(rule.lastBackups, ProxyIpCountryText::label),
+                // CUSTOM #180: server mode names the target nodes (its written keys are node names), hosts mode the countries
+                if (rule.mode == ProxyIpSourceRule.Mode.Server) ProxyIpBackup.nodeLine(rule.lastBackupNodes, ProxyIpCountryText::label)
+                else ProxyIpBackup.line(rule.lastBackups, ProxyIpCountryText::label),
             )
         }
     }

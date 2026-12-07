@@ -40,6 +40,7 @@ object ProxyIpSourceRename {
             lastWrittenIps = if (rule.mode == ProxyIpSourceRule.Mode.Server) {
                 renameKeys(rule.lastWrittenIps)
             } else rule.lastWrittenIps,
+            lastBackupNodes = if (rule.mode == ProxyIpSourceRule.Mode.Server) renameKeys(rule.lastBackupNodes) else rule.lastBackupNodes, // CUSTOM #180
             hostsDomain = if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
                 renamed(rule.hostsDomain) ?: rule.hostsDomain
             } else rule.hostsDomain,

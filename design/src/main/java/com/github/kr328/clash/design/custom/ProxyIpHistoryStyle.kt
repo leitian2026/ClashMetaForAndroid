@@ -57,7 +57,7 @@ internal object ProxyIpHistoryStyle {
         entries: List<Map.Entry<String, List<String>>>,
         added: Map<String, Set<String>>,
         palette: ProxyIpHistoryPalette,
-        backups: Map<String, String> = emptyMap(), // CUSTOM #180: country -> the backup country whose IPs are written for it
+        backups: Map<String, String> = emptyMap(), // CUSTOM #180: key (country in hosts mode, target node in server mode) -> the backup country whose IPs are written for it
     ) {
         entries.forEach { entry ->
             text.append('\n')

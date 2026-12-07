@@ -20,6 +20,7 @@ internal class ProxyIpHostsNodeRows(
     private val context: Context,
     private val container: LinearLayout,
     private val askCounts: ((Map<String, ProxyIpBackup.IpCount>) -> Unit) -> Unit, // CUSTOM #180: IP counts for the picker, asked when it is opened
+    private val resolveCounts: (() -> Unit) -> Unit, // CUSTOM #180: the picker's 解析域名 button; the lambda reopens the picker
     private val onChanged: () -> Unit,
 ) {
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).toInt()
@@ -36,8 +37,18 @@ internal class ProxyIpHostsNodeRows(
             container.addView(TextView(context).apply {
                 text = keyLine(node, ProxyIpNodeCountries.summary(chosen, ProxyIpCountryText::label))
                 setPadding(0, dp(6), 0, dp(6))
-                setOnClickListener { askCounts { counts -> ProxyIpSourcePickers.chooseCountries(context, countries, chosen, counts) { selections[node.name] = it; onChanged() } } }
+                setOnClickListener { openPicker(node.name, countries, chosen, selections) }
             })
+        }
+    }
+
+    /** The country picker of a node row; its 解析域名 button resolves the domains, then reopens it with the countries ticked so far. */
+    private fun openPicker(name: String, countries: List<String>, chosen: Set<String>, selections: MutableMap<String, Set<String>>) {
+        askCounts { counts ->
+            ProxyIpSourcePickers.chooseCountries(
+                context, countries, chosen, counts,
+                onResolve = { now -> resolveCounts { openPicker(name, countries, now, selections) } },
+            ) { selections[name] = it; onChanged() }
         }
     }
 

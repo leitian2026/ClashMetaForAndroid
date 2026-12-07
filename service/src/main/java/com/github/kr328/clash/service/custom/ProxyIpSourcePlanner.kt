@@ -23,6 +23,9 @@ internal data class CandidateData(
     val incompleteCountries: Set<String>,
     /** CUSTOM #180: selected country -> the backup country whose IPs stand in for it (see ProxyIpBackupFill). */
     val backupUsed: Map<String, String> = emptyMap(),
+    /** CUSTOM #180: configured backups the source no longer has at all / has but without any usable IP (reported in the result). */
+    val backupMissing: List<String> = emptyList(),
+    val backupNoIp: List<String> = emptyList(),
 )
 
 internal data class Plan(
@@ -50,6 +53,7 @@ internal object ProxyIpSourcePlanner {
         val keptIncomplete: Int = 0,
         val changes: List<String> = emptyList(),
         val rotationNotes: List<String> = emptyList(),
+        val nodeCountries: Map<String, String> = emptyMap(), // CUSTOM #180: target node -> country, for the backup mark of a written node
     )
 
     fun buildPlan(
@@ -82,6 +86,7 @@ internal object ProxyIpSourcePlanner {
         var nextPendingPort = rule.pendingPort
         var nextPendingSince = rule.pendingPortSince
         var portSpread = ""
+        var serverNodeCountries: Map<String, String> = emptyMap() // CUSTOM #180: server mode: target node -> country
 
         val updatedText = when (rule.mode) {
             ProxyIpSourceRule.Mode.Hosts -> {
@@ -168,6 +173,7 @@ internal object ProxyIpSourcePlanner {
             }
             ProxyIpSourceRule.Mode.Server -> {
                 val serverPlan = serverPlan(rule, targetText, targetScan, selectedCountries, candidates, nextWritten, nextOriginal, manual)
+                serverNodeCountries = serverPlan.nodeCountries
                 unreadableTargets = serverPlan.unreadableTargets
                 missingTargets = serverPlan.missingTargets
                 shortage += serverPlan.shortage
@@ -181,6 +187,7 @@ internal object ProxyIpSourcePlanner {
             }
         }
 
+        val nextBackups = ProxyIpBackup.next(rule.lastBackups, selectedCountries, candidates.ips, candidates.incompleteCountries, candidates.backupUsed) // CUSTOM #180
         val nextRule = rule.copy(
             lastWrittenIps = nextWritten,
             pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, candidates.skippedDomains),
@@ -189,7 +196,9 @@ internal object ProxyIpSourcePlanner {
             lastNodeCountries = candidates.nodeCountries,
             pendingPort = nextPendingPort,
             pendingPortSince = nextPendingSince,
-            lastBackups = ProxyIpBackup.next(rule.lastBackups, selectedCountries, candidates.ips, candidates.incompleteCountries, candidates.backupUsed), // CUSTOM #180
+            lastBackups = nextBackups,
+            // CUSTOM #180: server mode writes per node, so the mark names the nodes that stand on a backup; hosts mode has none
+            lastBackupNodes = if (rule.mode == ProxyIpSourceRule.Mode.Server) ProxyIpBackup.nodeMarks(serverNodeCountries, nextBackups, nextWritten.keys) else emptyMap(),
         )
         val changed = nextWritten.count { (key, ips) -> rule.lastWrittenIps[key] != ips }
         val result = planResult(
@@ -214,6 +223,7 @@ internal object ProxyIpSourcePlanner {
         val notes = buildList {
             if (candidates.skippedDomains > 0) add("核心未载入配置或网络不可用，跳过 " + candidates.skippedDomains + " 个域名节点")
             if (candidates.backupUsed.isNotEmpty()) add(ProxyIpBackup.note(candidates.backupUsed)) // CUSTOM #180
+            ProxyIpBackup.unusableNote(candidates.backupMissing, candidates.backupNoIp).takeIf { it.isNotEmpty() }?.let(::add) // CUSTOM #180
             if (candidates.failedDomains > 0) add(candidates.failedDomains.toString() + " 个域名未解析出可用 IPv4")
             if (candidates.ipv6Count > 0 && noCandidates > 0) add(candidates.ipv6Count.toString() + " 个 IPv6 节点未纳入 IPv4 应用")
             if (candidates.unknownCount > 0) add(unknownNote(candidates))
@@ -301,7 +311,10 @@ internal object ProxyIpSourcePlanner {
                 written[node.name] = listOf(ip)
             }
         }
-        return ServerPlan(replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes, rotationNotes)
+        return ServerPlan(
+            replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes, rotationNotes,
+            targetCountries.associate { it.first.name to it.second }, // CUSTOM #180
+        )
     }
 
     /** Hosts mode: the IPs of every country in country order; a skipped country keeps what it wrote last time. */

@@ -240,6 +240,9 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                         is ProxyIpSourceDesign.Request.LoadIpCounts -> launch { // CUSTOM #180: one read of the caches, only when a country picker opens
                             page.showIpCounts(ProxyIpBackup.parseCounts(ProxyIpSourceRemote.ipCounts(this@ProxyIpSourceActivity, request.sourceUuid)))
                         }
+                        is ProxyIpSourceDesign.Request.ResolveIpCounts -> launch { // CUSTOM #180: the picker's 解析域名 button
+                            page.showIpCountsResolved(ProxyIpSourceRemote.resolveIpCounts(this@ProxyIpSourceActivity, request.sourceUuid))
+                        }
                         is ProxyIpSourceDesign.Request.ClearHistory -> launch {
                             if (ProxyIpSourceRemote.clearHistory(this@ProxyIpSourceActivity, request.targetUuid)) {
                                 page.showHistoryCleared()

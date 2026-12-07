@@ -69,16 +69,19 @@ internal object ProxyIpSourcePickers {
     fun chooseCountries(
         context: Context, countries: List<String>, selected: Set<String>,
         counts: Map<String, ProxyIpBackup.IpCount> = emptyMap(), // CUSTOM #180: IPs known per country; empty shows no figure
+        onResolve: ((Set<String>) -> Unit)? = null, // CUSTOM #180: "解析域名" pressed; gets the countries ticked so far
         onSelected: (Set<String>) -> Unit,
     ) {
         val choices = countries.distinct().sorted()
         val checked = BooleanArray(choices.size) { choices[it] in selected }
-        MaterialAlertDialogBuilder(context)
+        fun ticked() = choices.filterIndexed { index, _ -> checked[index] }.toSet()
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(R.string.proxy_ip_source_node_countries_section)
             .setMultiChoiceItems(choices.map { ProxyIpBackup.withCount(ProxyIpCountryText.label(it), it, counts) }.toTypedArray(), checked) { _, index, value -> checked[index] = value }
-            .setPositiveButton(android.R.string.ok) { _, _ -> onSelected(choices.filterIndexed { index, _ -> checked[index] }.toSet()) }
+            .setPositiveButton(android.R.string.ok) { _, _ -> onSelected(ticked()) }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+        if (onResolve != null && ProxyIpBackup.hasUnresolved(counts)) dialog.setNeutralButton("解析域名") { _, _ -> onResolve(ticked()) }
+        dialog.show()
     }
 
     fun chooseCountry(context: Context, current: String?, onSelected: (String) -> Unit) {

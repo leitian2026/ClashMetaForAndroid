@@ -52,6 +52,7 @@ class ProxyIpSourceDesign(
         data class DeleteRule(val rule: ProxyIpSourceRule, val restore: Boolean) : Request()
         data class ClearHistory(val targetUuid: String) : Request() // CUSTOM #180: empty the write history
         data class LoadIpCounts(val sourceUuid: String) : Request() // CUSTOM #180: per-country IP counts for a country picker
+        data class ResolveIpCounts(val sourceUuid: String) : Request() // CUSTOM #180: the picker's 解析域名 button
         data object RefreshAutoNode : Request()
         data object ChooseFollowGroup : Request()
         data class FollowGroupChanged(val group: String) : Request()
@@ -139,9 +140,9 @@ class ProxyIpSourceDesign(
     private val status = ProxyIpStatusCard(context) {
         ProxyIpHistoryDialog.show(context, currentRule?.targetUuid) { requests.trySend(Request.ClearHistory(it)) }
     }
-    private val ipCounts = ProxyIpCountsGate({ requests.trySend(Request.LoadIpCounts(it)) }) { source?.uuid?.toString() } // CUSTOM #180
-    private val backupRows = ProxyIpBackupRows(context, ipCounts::ask, { sourceScan?.nodes.orEmpty() }) { } // CUSTOM #180
-    private val hostsNodeRows = ProxyIpHostsNodeRows(context, nodeRows, ipCounts::ask) { renderNodes() }
+    private val ipCounts = ProxyIpCountsGate(context, { requests.trySend(Request.LoadIpCounts(it)) }, { requests.trySend(Request.ResolveIpCounts(it)) }) { source?.uuid?.toString() } // CUSTOM #180
+    private val backupRows = ProxyIpBackupRows(context, ipCounts::ask, ipCounts::resolve, { sourceScan?.nodes.orEmpty() }) { } // CUSTOM #180
+    private val hostsNodeRows = ProxyIpHostsNodeRows(context, nodeRows, ipCounts::ask, ipCounts::resolve) { renderNodes() }
     private val modeCaption = caption(R.string.proxy_ip_source_caption_mode)
     private val keyCaption = caption(R.string.proxy_ip_source_caption_key)
     private val groupCaption = caption(R.string.proxy_ip_source_caption_group)
@@ -298,6 +299,7 @@ class ProxyIpSourceDesign(
         }
         source = profile
         sourceScan = scan
+        backupRows.refresh() // CUSTOM #180: a backup country the new source no longer has is marked
         sourceButton.text = profile.name
         if (currentRule?.sourceUuid != profile.uuid.toString()) selectedCountries.clear()
         renderCountries()
@@ -397,14 +399,19 @@ class ProxyIpSourceDesign(
 
     /** CUSTOM #180: the IPs of the last write, one per line in monospace; the ones that write added carry a "+". */
     fun showWrittenIps(rule: ProxyIpSourceRule?) {
-        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps, pendingPort = rule.pendingPort, pendingPortSince = rule.pendingPortSince, lastBackups = rule.lastBackups) // what the file holds now
-        showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull(), rule?.lastBackups.orEmpty()))
+        if (rule != null) currentRule = currentRule?.copy(history = rule.history, lastWrittenIps = rule.lastWrittenIps, pendingPort = rule.pendingPort, pendingPortSince = rule.pendingPortSince, lastBackups = rule.lastBackups, lastBackupNodes = rule.lastBackupNodes) // what the file holds now
+        // CUSTOM #180: the written keys are countries in hosts mode and target node names in server mode; the backup marks follow them
+        val marks = rule?.let { if (it.mode == ProxyIpSourceRule.Mode.Server) it.lastBackupNodes else it.lastBackups }.orEmpty()
+        showWritten(ProxyIpHistoryStyle.written(context, rule?.lastWrittenIps.orEmpty(), rule?.history?.firstOrNull(), marks))
         status.refresh(currentRule) // its "newest change" line and the history row follow the history
     }
 
     /** CUSTOM #180: "清空" worked; the page's copy of the history is emptied too (the "+" marks go with it). */
     /** CUSTOM #180: the answer to [Request.LoadIpCounts]; opens the picker that asked. */
     fun showIpCounts(counts: Map<String, com.github.kr328.clash.common.custom.ProxyIpBackup.IpCount>) = ipCounts.deliver(counts)
+
+    /** CUSTOM #180: the answer to [Request.ResolveIpCounts]; tells the user what is left and reopens the picker. */
+    fun showIpCountsResolved(message: String) = ipCounts.deliverResolved(message)
 
     fun showHistoryCleared() {
         currentRule = currentRule?.copy(history = emptyList())

@@ -33,6 +33,7 @@ object ProxyIpSourceBridge {
     const val OP_GET_ENABLED = "getEnabled"
     const val OP_SET_ENABLED = "setEnabled"
     const val OP_COUNTS = "ipCounts"
+    const val OP_RESOLVE_COUNTS = "resolveCounts"
 
     fun answer(context: Context, extras: Bundle?): Bundle {
         val result = Bundle()
@@ -66,6 +67,11 @@ object ProxyIpSourceBridge {
                 OP_COUNTS -> {
                     result.putBoolean(KEY_OK, true)
                     result.putString(KEY_TEXT, ProxyIpIpCounts.encoded(context, args.getString(KEY_SOURCE).orEmpty()))
+                }
+                // CUSTOM #180: the picker's "解析域名" button (user action only); the text is what to tell the user, empty when all was resolved
+                OP_RESOLVE_COUNTS -> {
+                    result.putBoolean(KEY_OK, true)
+                    result.putString(KEY_TEXT, ProxyIpCountsResolver.run(context, args.getString(KEY_SOURCE).orEmpty()))
                 }
                 else -> result.putBoolean(KEY_OK, false)
             }

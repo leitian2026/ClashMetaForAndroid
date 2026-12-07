@@ -160,6 +160,15 @@ object ProxyIpSourcePlannerTests { // #180
         val noScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false)
         val withHostsScan = ProxyIpSourcePlanner.buildPlan(portRule, hostsText, pool, manual = false) { ProxyServerScanner.scan(hostsText) }
         check(withHostsScan.text == noScan.text && withHostsScan.result == noScan.result, "port-aware hosts plan is the same with the caller's scan")
+        val backedPool = candidates(mapOf("US" to listOf("8.8.8.8"))).copy(backupUsed = mapOf("US" to "JP"))
+        val backed = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, backedPool, manual = false)
+        check(backed.rule.lastBackups == mapOf("US" to "JP") && backed.rule.lastBackupNodes == mapOf("n1" to "JP"), "server plan marks the written node that stands on a backup")
+        val own = ProxyIpSourcePlanner.buildPlan(backed.rule, backed.text, candidates(mapOf("US" to listOf("8.8.8.8"))), manual = false)
+        check(own.rule.lastBackups.isEmpty() && own.rule.lastBackupNodes.isEmpty(), "own IPs again drops the country and the node mark")
+        val hostsBacked = ProxyIpSourcePlanner.buildPlan(hostsRule, hostsText, candidates(mapOf("US" to listOf("9.9.9.9"))).copy(backupUsed = mapOf("US" to "JP")), manual = false)
+        check(hostsBacked.rule.lastBackups == mapOf("US" to "JP") && hostsBacked.rule.lastBackupNodes.isEmpty(), "hosts mode keeps its country mark and has no node marks")
+        val unusable = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("8.8.8.8"))).copy(backupMissing = listOf("JP"), backupNoIp = listOf("SG")), manual = false)
+        check(unusable.result.contains("备用 JP 在订阅中已不存在；备用 SG 没有可用 IP"), "the result names a backup that cannot stand in")
         portTests()
         holdTests()
     }

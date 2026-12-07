@@ -190,6 +190,7 @@ object ProxyIpSourceApplier {
             rule.copy(
                 lastWrittenIps = emptyMap(),
                 lastBackups = emptyMap(), // CUSTOM #180: nothing is written any more, so no stand-in either
+                lastBackupNodes = emptyMap(),
                 pendingPort = "",
                 pendingPortSince = 0L,
                 hostsOriginalEntry = "",

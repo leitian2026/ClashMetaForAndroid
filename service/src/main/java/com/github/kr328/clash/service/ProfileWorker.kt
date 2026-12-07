@@ -58,8 +58,9 @@ class ProfileWorker : BaseService() {
         when (intent?.action) {
             Intents.ACTION_PROFILE_REQUEST_UPDATE -> {
                 intent.uuid?.also {
+                    val attempt = intent.getIntExtra(com.github.kr328.clash.service.custom.UpdateRetry.EXTRA_ATTEMPT, 0) // CUSTOM #53
                     val job = launch {
-                        run(it)
+                        run(it, attempt)
                     }
 
                     jobs.add(job)
@@ -79,7 +80,7 @@ class ProfileWorker : BaseService() {
         return START_NOT_STICKY
     }
 
-    private suspend fun run(uuid: UUID) {
+    private suspend fun run(uuid: UUID, attempt: Int = 0) {
         val imported = ImportedDao().queryByUUID(uuid) ?: return
 
         try {
@@ -91,7 +92,9 @@ class ProfileWorker : BaseService() {
 
             ProfileReceiver.scheduleNext(this, imported)
         } catch (e: Exception) {
-            failed(imported.uuid, imported.name, e.message ?: "Unknown")
+            // CUSTOM #53: a failed automatic update is retried a few times; the first failure and the last one are reported, the ones between stay silent
+            val retrying = com.github.kr328.clash.service.custom.UpdateRetry.afterFailure(this, imported, attempt)
+            if (attempt == 0 || !retrying) failed(imported.uuid, imported.name, e.message ?: "Unknown")
         }
     }
 

@@ -58,6 +58,12 @@ object ProxyIpSourceRemote {
         if (result?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true) result.getString(ProxyIpSourceBridge.KEY_TEXT).orEmpty() else ""
     }
 
+    /** CUSTOM #180: resolves the source's still unresolved domains in :background (one core query per batch); the text to show, empty when all was resolved. */
+    suspend fun resolveIpCounts(context: Context, sourceUuid: String): String = withContext(Dispatchers.IO) {
+        val result = call(context, request(ProxyIpSourceBridge.OP_RESOLVE_COUNTS) { putString(ProxyIpSourceBridge.KEY_SOURCE, sourceUuid) })
+        if (result?.getBoolean(ProxyIpSourceBridge.KEY_OK, false) == true) result.getString(ProxyIpSourceBridge.KEY_TEXT).orEmpty() else "无法连接后台进程"
+    }
+
     /** The master switch as the :background process holds it; null when that process cannot be reached. */
     suspend fun getEnabled(context: Context): Boolean? = withContext(Dispatchers.IO) {
         enabledOf(call(context, request(ProxyIpSourceBridge.OP_GET_ENABLED)))

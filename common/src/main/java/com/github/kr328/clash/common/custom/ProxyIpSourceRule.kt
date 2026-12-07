@@ -40,6 +40,8 @@ data class ProxyIpSourceRule(
     val backupCountries: List<String> = emptyList(),
     /** #180: which backup currently stands in for which selected country (country -> backup); kept by the writer. */
     val lastBackups: Map<String, String> = emptyMap(),
+    /** #180: server mode: which written target node stands on which backup country (node -> backup); kept by the writer. */
+    val lastBackupNodes: Map<String, String> = emptyMap(),
 ) {
     enum class Mode { Hosts, Server }
 

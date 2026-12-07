@@ -24,12 +24,18 @@ internal object ProxyIpBackupFill {
         if (backups.isEmpty()) return first
         val more = collectBackups(backups.toSet())
         val fill = ProxyIpBackup.fill(empty, backups, more.ips, first.ips)
+        // A configured backup the source has no node of (a subscription update dropped it), or one without any usable IP, is reported.
+        val present = more.nodeCountries.values.toSet()
+        val missing = backups.filter { it !in present }
+        val noIp = backups.filter { it in present && more.ips[it].isNullOrEmpty() && it !in more.incompleteCountries }
         return first.copy(
             ips = fill.ips,
             sourcePorts = first.sourcePorts + more.sourcePorts,
             skippedDomains = first.skippedDomains + more.skippedDomains, // a skipped backup domain is retried like any other
             failedDomains = first.failedDomains + more.failedDomains,
             backupUsed = fill.used,
+            backupMissing = missing,
+            backupNoIp = noIp,
         )
     }
 }
