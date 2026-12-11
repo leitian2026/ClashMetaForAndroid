@@ -39,6 +39,30 @@ object ProxyIpSourceApplier {
         startAsync(context, sourceUuid, sourceText)
     }
 
+    /** CUSTOM #180: keep failed subscription attempts in the same per-target history without changing the last IP-write result. */
+    fun recordSubscriptionFailure(context: Context, sourceUuid: UUID, profileName: String, reason: String) =
+        synchronized(applyLock) {
+            val app = context.applicationContext
+            ProxyIpSourceStore.list(app)
+                .filter { it.sourceUuid == sourceUuid.toString() }
+                .forEach { listed ->
+                    val targetUuid = runCatching { UUID.fromString(listed.targetUuid) }.getOrNull() ?: return@forEach
+                    val stored = ProxyIpSourceStore.read(app, targetUuid) ?: return@forEach
+                    val now = System.currentTimeMillis()
+                    val detail = listOf("订阅：$profileName", "失败原因：$reason")
+                    val entry = com.github.kr328.clash.common.custom.ProxyIpHistoryEntry(
+                        at = now,
+                        trigger = "订阅更新失败",
+                        node = "",
+                        lines = detail,
+                    )
+                    val history = ProxyIpHistory.add(stored.history, entry)
+                    if (ProxyIpSourceStore.write(app, stored.copy(history = history))) {
+                        app.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
+                    }
+                }
+        }
+
     // The functions below run in the :background process (see ProxyIpSourceBridge), serialised with automatic runs.
 
     fun saveBlocking(context: Context, rule: ProxyIpSourceRule): Boolean = synchronized(applyLock) {
