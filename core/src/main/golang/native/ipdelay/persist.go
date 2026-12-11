@@ -128,13 +128,13 @@ func loadStoredLocked() {
 }
 
 // savedCountries returns the remembered exit countries of the nodes in `names`.
-func savedCountries(names map[string]bool) map[string]string {
+func savedCountries(names map[string]bool) map[string]storedCountry {
 	persistLock.Lock()
 	defer persistLock.Unlock()
 
 	loadStoredLocked()
 
-	out := map[string]string{}
+	out := map[string]storedCountry{}
 
 	for key, e := range stored {
 		i := strings.LastIndex(key, "|")
@@ -143,7 +143,7 @@ func savedCountries(names map[string]bool) map[string]string {
 		}
 
 		if names[key[:i]] && freshCountry(e) {
-			out[key] = e.Country
+			out[key] = e
 		}
 	}
 
