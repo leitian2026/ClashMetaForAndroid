@@ -89,6 +89,7 @@ var (
 	ambiguous  = map[string]bool{}           // ips that other `hosts:` entries (e.g. DoH) also map to
 	lastByNode = map[string]string{}         // proxy name -> ip dialed most recently
 	countries  = map[string]string{}         // node + "|" + ip -> country code
+	countryAt  = map[string]time.Time{}       // when the country was last verified
 	probing    = map[string]bool{}           // node + "|" + ip -> lookup running
 	failedAt   = map[string]time.Time{}      // node + "|" + ip -> last failed lookup
 	lastUsed   used
@@ -372,6 +373,12 @@ func CaptureConfig(rawProxies any, rawHosts any) {
 	}
 
 	saved := savedCountries(names)
+	savedNames := make(map[string]string, len(saved))
+	savedAt := make(map[string]time.Time, len(saved))
+	for key, entry := range saved {
+		savedNames[key] = entry.Country
+		savedAt[key] = time.Unix(entry.At, 0)
+	}
 
 	lock.Lock()
 	proxies = newProxies
@@ -386,7 +393,8 @@ func CaptureConfig(rawProxies any, rawHosts any) {
 	lastByNode = map[string]string{}
 	recent = map[string][]useRec{} // CUSTOM (CUSTOM.md #7)
 	shown = map[string]string{}
-	countries = saved
+	countries = savedNames
+	countryAt = savedAt
 	pending = map[string]string{}
 	probing = map[string]bool{}
 	failedAt = map[string]time.Time{}
@@ -506,6 +514,7 @@ func probeCountry(key string, raw map[string]any, ip string) {
 
 	if country != "" {
 		countries[key] = country
+		countryAt[key] = time.Now()
 		delete(failedAt, key)
 	} else {
 		failedAt[key] = time.Now()
@@ -540,6 +549,9 @@ func Get(name string) []IPDelay {
 
 	for i := range out {
 		out[i].InUse = usedNow[out[i].IP]
+		if countryValueLocked(name + "|" + out[i].IP) == "" {
+			out[i].Country = ""
+		}
 	}
 
 	return out
@@ -575,6 +587,9 @@ func GetForDisplay(name string) []IPDelay {
 			copy(out, tested)
 			for i := range out {
 				out[i].InUse = usedNow[out[i].IP]
+				if countryValueLocked(name + "|" + out[i].IP) == "" {
+					out[i].Country = ""
+				}
 			}
 		} else {
 			var all []string
@@ -591,7 +606,7 @@ func GetForDisplay(name string) []IPDelay {
 
 			ips, _ := pickIPs(all, inUse, maxHostsIPs, false)
 			for _, ip := range ips {
-				out = append(out, IPDelay{IP: ip, Delay: -1, Country: countries[name+"|"+ip], InUse: usedNow[ip]})
+				out = append(out, IPDelay{IP: ip, Delay: -1, Country: countryValueLocked(name + "|" + ip), InUse: usedNow[ip]})
 			}
 		}
 	}
@@ -609,7 +624,7 @@ func GetForDisplay(name string) []IPDelay {
 		}
 
 		for _, ip := range pickDisplayIPv6(all, inUse) {
-			out = append(out, IPDelay{IP: ip, Delay: -1, Country: countries[name+"|"+ip], InUse: usedNow[ip]})
+			out = append(out, IPDelay{IP: ip, Delay: -1, Country: countryValueLocked(name + "|" + ip), InUse: usedNow[ip]})
 		}
 	}
 
@@ -851,7 +866,8 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		}()
 	}
 
-	now := time.Now().UnixMilli()
+	testedAt := time.Now()
+	now := testedAt.UnixMilli()
 
 	lock.Lock()
 
@@ -878,6 +894,7 @@ func testProxy(name string, raw map[string]any, testURL string) {
 			}
 
 			countries[key] = item.Country
+			countryAt[key] = testedAt
 		}
 	}
 	lock.Unlock()
