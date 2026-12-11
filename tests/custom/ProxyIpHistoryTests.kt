@@ -126,7 +126,7 @@ object ProxyIpHistoryTests { // CUSTOM #180
         val backed = ProxyIpHomeState.of(rule.copy(lastBackups = mapOf("US" to "JP")), at, zone)
         check(backed.backups.startsWith("备用中：US") && backed.backups.contains(" → JP") && backed.withTime(at + 60_000L, zone).backups == backed.backups, "home card: a backup line while a backup is in use, kept by the time refresh")
         val serverBacked = ProxyIpHomeState.of(rule.copy(mode = ProxyIpSourceRule.Mode.Server, lastBackups = mapOf("US" to "JP"), lastBackupNodes = mapOf("联通 US" to "JP")), at, zone)
-        check(serverBacked.backups == "备用中：联通 US → JP", "home card: server mode names the target node, not the country")
+        check(serverBacked.backups == "备用中：联通 US → JP 日本", "home card: server mode names the target node, not the country")
         check(ProxyIpHomeState.of(rule.copy(mode = ProxyIpSourceRule.Mode.Server, lastBackups = mapOf("US" to "JP")), at, zone).backups.isEmpty(), "home card: server mode without node marks has no backup line")
     }
 }
