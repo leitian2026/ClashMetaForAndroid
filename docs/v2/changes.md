@@ -16,7 +16,7 @@
 #13｜GeoSite 下载成功后一键重载
 #14｜构建前带重试地预下载 geo 文件（仅 build-debug）
 #15｜连接页：搜索、排序、全部关闭、少做无用功（r12；数据未变化时跳过解析）
-#16｜下载的 geo 文件更新应用后自动恢复；GeoIP、GeoSite、Country、ASN 的导入项及 GeoSite / GeoIP / ASN 下载项均提供独立说明弹窗
+#16｜下载的 geo 文件更新应用后自动恢复；Geo 数据库导入与下载项的说明按钮紧跟标题并留两个字间距，下载按钮旁显示已安装或新下载文件大小
 #17｜备份与恢复：持久化数据登记清单及 Check Custom 强制覆盖检查（测试：BackupExtrasRestoreTests.kt）；登记文件 docs/v2/backup-inventory.md。检查脚本、本地导出加密、恢复前副本、逐项恢复等细节见 docs/v2/details/17.md。
 #18｜构建时的下载：缓存和重试（仅 build-debug）
 #19｜自检脚本 scripts/check-custom.sh：检查 CUSTOM 登记、文档引用与大小限制；告警超大 Kotlin 文件（默认 2500 行，可用 BIG_FILE_LINES 调整）；检查测试源文件列表与 test-custom.yaml 触发路径双向一致。
