@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	countryTTL = 7 * 24 * time.Hour // how long a remembered exit country is trusted
+	countryTTL = 24 * time.Hour // how long a remembered exit country is trusted
 	maxStored  = 300                // remembered "node|ip" entries
 	maxHistory = 50                 // remembered IP switches
 )
