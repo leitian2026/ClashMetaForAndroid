@@ -281,7 +281,14 @@ object ProxyIpSourceApplier {
         }
         // Use the exact source snapshot committed by the subscription update, avoiding a detached
         // task re-reading a different file version. The scan is kept for the rules below and for later selection events.
-        val indexed = ProxyIpSourceCaches.scans.getForText(sourceFile, updatedSourceText, ::readText)
+        val indexed = try {
+            ProxyIpSourceCaches.scans.getForText(sourceFile, updatedSourceText, ::readText)
+        } catch (e: Exception) {
+            rules.forEach {
+                record(context, it, "读取订阅节点失败：" + (e.message ?: e.javaClass.simpleName), historyAttempt = true, trigger = "订阅更新")
+            }
+            return
+        }
         rules.forEach { rule ->
             val trigger = if (manual) "手动应用" else "订阅更新"
             if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
