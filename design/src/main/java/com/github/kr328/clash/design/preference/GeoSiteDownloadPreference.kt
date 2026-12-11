@@ -7,6 +7,8 @@ import androidx.core.widget.doOnTextChanged
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.custom.GeoFile
 import com.github.kr328.clash.design.custom.GeoSiteDownloader
+import com.github.kr328.clash.design.custom.geoFileHelpResources
+import com.github.kr328.clash.design.custom.showGeoFileHelp
 import com.github.kr328.clash.design.databinding.PreferenceGeositeDownloadBinding
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.service.util.sendOverrideChanged
@@ -39,6 +41,10 @@ private fun PreferenceScreen.geoFileDownload(geoFile: GeoFile, showNotice: Boole
     var job: Job? = null
 
     binding.titleView.text = context.getString(R.string.geofile_download_title, geoFile.displayName)
+    val (helpTitle, helpMessage) = geoFileHelpResources(geoFile)
+    binding.helpButton.setOnClickListener {
+        showGeoFileHelp(context, helpTitle, helpMessage)
+    }
     binding.urlLayout.hint = "https://…/${geoFile.fileName}"
     binding.noticeView.text = context.getString(R.string.geofile_download_notice)
     // the same sentence under every block would only repeat itself
