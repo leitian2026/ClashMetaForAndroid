@@ -73,7 +73,7 @@ object ProxyIpBackupTests { // #180
         val marks = ProxyIpBackup.nodeMarks(mapOf("联通 US" to "US", "电信 US" to "US", "移动 DE" to "DE", "x" to "FR"), mapOf("US" to "JP", "FR" to "KR"), setOf("联通 US", "移动 DE", "x"))
         check(marks == mapOf("联通 US" to "JP", "x" to "KR"), "only written nodes of a country on a backup carry the mark")
         check(ProxyIpBackup.nodeLine(emptyMap()).isEmpty(), "no marked node gives no home line")
-        check(ProxyIpBackup.nodeLine(mapOf("联通 US" to "JP")) { "<$it>" } == "备用中：联通 US → <JP>", "server mode home line names the node and the backup")
+        check(ProxyIpBackup.nodeLine(mapOf("联通 US" to "JP"), { "<$it>" }) == "备用中：联通 US → <JP>", "server mode home line names the node and the backup")
         check(ProxyIpBackup.nodeLine(mapOf("a" to "JP", "b" to "JP", "c" to "SG", "d" to "SG", "e" to "KR")) == "备用中：a → JP；b → JP；c → SG；等 5 个", "the home line shows three nodes and the rest as a number")
         check(ProxyIpBackup.countLabel(IpCount(0, false)) == "0 个 IP", "really none")
         check(ProxyIpBackup.countLabel(null) == "未知", "no figure for the country")
