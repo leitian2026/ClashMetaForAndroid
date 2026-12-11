@@ -273,15 +273,23 @@ object ProxyIpSourceApplier {
         if (rules.isEmpty()) return
         val sourceFile = context.importedDir.resolve(sourceUuid.toString() + "/config.yaml")
         if (!readableConfig(sourceFile)) {
-            rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节", historyAttempt = true, trigger = "自动应用") }
+            rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节", historyAttempt = true, trigger = "订阅更新") }
             return
         }
         // Use the exact source snapshot committed by the subscription update, avoiding a detached
         // task re-reading a different file version. The scan is kept for the rules below and for later selection events.
         val indexed = ProxyIpSourceCaches.scans.getForText(sourceFile, updatedSourceText, ::readText)
         rules.forEach { rule ->
-            if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
-            applyRule(context, rule, manual, indexed, pre = pre, trigger = if (manual) "" else "订阅更新")
+            val trigger = if (manual) "手动应用" else "订阅更新"
+            if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
+                record(context, rule, "自动应用已关闭，本次跳过", historyAttempt = true, trigger = trigger)
+                return@forEach
+            }
+            try {
+                applyRule(context, rule, manual, indexed, pre = pre, trigger = trigger)
+            } catch (e: Exception) {
+                record(context, rule, "执行失败：" + (e.message ?: e.javaClass.simpleName), historyAttempt = true, trigger = trigger)
+            }
         }
     }
 
