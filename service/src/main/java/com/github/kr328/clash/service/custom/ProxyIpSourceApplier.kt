@@ -268,9 +268,12 @@ object ProxyIpSourceApplier {
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String, pre: ProxyIpPreResolved,
     ) {
-        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
         if (rules.isEmpty()) return
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
+            rules.forEach { record(context, it, "自动应用已关闭，本次跳过", historyAttempt = true, trigger = "订阅更新") }
+            return
+        }
         val sourceFile = context.importedDir.resolve(sourceUuid.toString() + "/config.yaml")
         if (!readableConfig(sourceFile)) {
             rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节", historyAttempt = true, trigger = "订阅更新") }
@@ -442,7 +445,7 @@ object ProxyIpSourceApplier {
         }
         record(
             context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true,
-            trigger = trigger.ifEmpty { if (manual) "手动应用" else "" },
+            trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" },
             note = ProxyIpHistory.excludedLine(built.excluded),
             portLine = plan.portChange,
             historyAttempt = true,
