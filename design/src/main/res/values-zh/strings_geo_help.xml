@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="geofile_help_button">说明</string>
+    <string name="geofile_help_geoip_title">GeoIP 数据库</string>
+    <string name="geofile_help_geoip_message">根据 IP 地址查询其所属国家或地区，可供 GEOIP 规则及其他 IP 归属地功能使用。它按 IP 分类，不按域名分类，也不能直接代表实际接入运营商。</string>
+    <string name="geofile_help_geosite_title">GeoSite 数据库</string>
+    <string name="geofile_help_geosite_message">根据域名对网站或服务分类，供 GEOSITE 规则使用，例如 Google、YouTube 等。它分类的是域名，不是查询 IP 地址所属国家。</string>
+    <string name="geofile_help_country_title">Country 数据库</string>
+    <string name="geofile_help_country_message">为应用的国家识别功能提供 IP 地址对应的国家或地区信息。它与 GeoIP 都涉及 IP 归属，但属于独立数据库文件，不能只凭用途相近就认定两者可以互换。</string>
+    <string name="geofile_help_asn_title">ASN 数据库</string>
+    <string name="geofile_help_asn_message">根据 IP 地址查询自治系统编号（ASN）及所属组织，可辅助识别网络运营商或云服务商。但登记的组织不一定就是用户实际接入的运营商。</string>
+</resources>
