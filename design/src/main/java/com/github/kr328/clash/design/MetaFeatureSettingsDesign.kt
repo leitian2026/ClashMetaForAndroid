@@ -306,40 +306,40 @@ class MetaFeatureSettingsDesign(
 
             category(R.string.geox_files)
 
-            clickable (
+            geoFileImport(
                 title = R.string.import_geoip_file,
                 summary = R.string.press_to_import,
-            ){
-                clicked {
-                    requests.trySend(Request.ImportGeoIp)
-                }
+                helpTitle = R.string.geofile_help_geoip_title,
+                helpMessage = R.string.geofile_help_geoip_message,
+            ) {
+                requests.trySend(Request.ImportGeoIp)
             }
 
-            clickable (
+            geoFileImport(
                 title = R.string.import_geosite_file,
                 summary = R.string.press_to_import,
-            ){
-                clicked {
-                    requests.trySend(Request.ImportGeoSite)
-                }
+                helpTitle = R.string.geofile_help_geosite_title,
+                helpMessage = R.string.geofile_help_geosite_message,
+            ) {
+                requests.trySend(Request.ImportGeoSite)
             }
 
-            clickable (
+            geoFileImport(
                 title = R.string.import_country_file,
                 summary = R.string.press_to_import,
-            ){
-                clicked {
-                    requests.trySend(Request.ImportCountry)
-                }
+                helpTitle = R.string.geofile_help_country_title,
+                helpMessage = R.string.geofile_help_country_message,
+            ) {
+                requests.trySend(Request.ImportCountry)
             }
-            
-            clickable (
+
+            geoFileImport(
                 title = R.string.import_asn_file,
                 summary = R.string.press_to_import,
-            ){
-                clicked {
-                    requests.trySend(Request.ImportASN)
-                }
+                helpTitle = R.string.geofile_help_asn_title,
+                helpMessage = R.string.geofile_help_asn_message,
+            ) {
+                requests.trySend(Request.ImportASN)
             }
 
             geoSiteDownload() // CUSTOM: GeoSite download by URL (CUSTOM.md #6)
