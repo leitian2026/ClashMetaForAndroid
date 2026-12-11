@@ -19,9 +19,8 @@
 
             <TextView
                 android:id="@+id/title_view"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
 
             <com.google.android.material.button.MaterialButton
@@ -29,6 +28,7 @@
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
                 android:minWidth="0dp"
                 android:text="@string/geofile_help_button" />
         </LinearLayout>
@@ -64,9 +64,17 @@
                 android:text="@string/geosite_download_button" />
 
             <TextView
-                android:id="@+id/status_view"
-                android:layout_width="match_parent"
+                android:id="@+id/file_size_view"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="32dp"
+                android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
+
+            <TextView
+                android:id="@+id/status_view"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
                 android:layout_marginStart="@dimen/item_midden_margin"
                 android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
         </LinearLayout>
