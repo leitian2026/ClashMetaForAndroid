@@ -6,7 +6,7 @@
     <string name="geofile_help_geosite_title">GeoSite database</string>
     <string name="geofile_help_geosite_message">Classifies domain names into website or service categories for GEOSITE rules, such as Google or YouTube. It classifies domains rather than looking up the country of an IP address.</string>
     <string name="geofile_help_country_title">Country database</string>
-    <string name="geofile_help_country_message">Provides country or region information for IP-address lookups used by the app's country-identification features. It is a separate database file from GeoIP; do not assume the two files are interchangeable just because both concern IP locations.</string>
+    <string name="geofile_help_country_message">Provides country or region information for IP-address lookups used by country-identification features in the app. It is a separate database file from GeoIP; do not assume the two files are interchangeable just because both concern IP locations.</string>
     <string name="geofile_help_asn_title">ASN database</string>
-    <string name="geofile_help_asn_message">Looks up the Autonomous System Number and organization associated with an IP address. It can help identify network operators or cloud providers, but the registered organization is not always the same as the user's actual access carrier.</string>
+    <string name="geofile_help_asn_message">Looks up the Autonomous System Number and organization associated with an IP address. It can help identify network operators or cloud providers, but the registered organization is not always the same as the actual access carrier used by a person.</string>
 </resources>
