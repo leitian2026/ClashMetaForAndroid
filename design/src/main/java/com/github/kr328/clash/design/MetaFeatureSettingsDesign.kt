@@ -306,6 +306,7 @@ class MetaFeatureSettingsDesign(
 
             category(R.string.geox_files)
 
+            // CUSTOM #16: each imported Geo database has its own explanatory dialog.
             geoFileImport(
                 title = R.string.import_geoip_file,
                 summary = R.string.press_to_import,
