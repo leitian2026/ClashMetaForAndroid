@@ -820,11 +820,6 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		ips, total = pickIPs(all, inUse, maxResolvedIPs, true)
 	}
 
-	known := make(map[string]string, len(ips)) // exit countries already known: not asked again
-	for _, ip := range ips {
-		known[ip] = countries[name+"|"+ip]
-	}
-
 	// CUSTOM.md #1 (r44): a country is asked for every address that works when the user wrote them in `hosts:`; for
 	// a resolved domain only for the address in use
 	mainUse := ""
@@ -852,7 +847,7 @@ func testProxy(name string, raw map[string]any, testURL string) {
 				}
 			}()
 
-			list[i].Delay, list[i].Country = testIP(raw, ip, testURL, known[ip], fromHosts || ip == mainUse)
+			list[i].Delay, list[i].Country = testIP(raw, ip, testURL, fromHosts || ip == mainUse)
 		}()
 	}
 
@@ -1201,9 +1196,9 @@ func closeProxy(px C.Proxy) {
 	}
 }
 
-// testIP measures the delay through the node at `ip` and, when that works, the exit country (only when
-// wantCountry is set and the country of this address is not known yet, CUSTOM.md #1 r44).
-func testIP(raw map[string]any, ip, rawURL, known string, wantCountry bool) (int, string) {
+// testIP measures the delay through the node at `ip` and, when that works, refreshes the exit country
+// on every user-triggered group test (CUSTOM.md #11).
+func testIP(raw map[string]any, ip, rawURL string, wantCountry bool) (int, string) {
 	px := newVariant(raw, ip)
 	if px == nil {
 		return 0, ""
@@ -1218,10 +1213,6 @@ func testIP(raw map[string]any, ip, rawURL, known string, wantCountry bool) (int
 	delay := int(elapsed.Milliseconds())
 	if delay <= 0 {
 		delay = 1
-	}
-
-	if known != "" {
-		return delay, known // CUSTOM.md #1 (r41): the exit country of this address is already known
 	}
 
 	if !wantCountry {
