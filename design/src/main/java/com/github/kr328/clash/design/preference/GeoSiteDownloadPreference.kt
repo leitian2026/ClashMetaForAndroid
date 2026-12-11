@@ -41,6 +41,14 @@ private fun PreferenceScreen.geoFileDownload(geoFile: GeoFile, showNotice: Boole
     var job: Job? = null
 
     binding.titleView.text = context.getString(R.string.geofile_download_title, geoFile.displayName)
+    val installedFile = clashDir.resolve(geoFile.fileName)
+    val installedSize = installedFile.takeIf { it.isFile && it.length() > 0L }?.length()
+    if (installedSize != null) {
+        binding.fileSizeView.text = Formatter.formatShortFileSize(context, installedSize)
+        binding.fileSizeView.visibility = View.VISIBLE
+    } else {
+        binding.fileSizeView.visibility = View.GONE
+    }
     val (helpTitle, helpMessage) = geoFileHelpResources(geoFile)
     binding.helpButton.setOnClickListener {
         showGeoFileHelp(context, helpTitle, helpMessage)
@@ -119,6 +127,8 @@ private fun PreferenceScreen.geoFileDownload(geoFile: GeoFile, showNotice: Boole
                     )
                     .apply()
 
+                binding.fileSizeView.text = Formatter.formatShortFileSize(context, size)
+                binding.fileSizeView.visibility = View.VISIBLE
                 binding.statusView.text = context.getString(
                     R.string.geofile_download_done,
                     geoFile.fileName,
