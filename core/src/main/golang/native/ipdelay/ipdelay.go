@@ -1074,7 +1074,7 @@ func Lookup(node string) (ip, country string) {
 		return "", ""
 	}
 
-	return ip, countries[node+"|"+ip]
+	return ip, countryValueLocked(node+"|"+ip)
 }
 
 // CountryOf returns the exit country already known for that node and address, "" when it is not.
@@ -1083,7 +1083,7 @@ func CountryOf(node, ip string) string {
 	lock.RLock()
 	defer lock.RUnlock()
 
-	return countries[node+"|"+ip]
+	return countryValueLocked(node+"|"+ip)
 }
 
 // candidateIPs returns the IPv4 addresses behind the node's server, or nil when

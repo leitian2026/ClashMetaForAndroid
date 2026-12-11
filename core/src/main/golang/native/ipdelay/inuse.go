@@ -121,9 +121,21 @@ func noteUse(node, ip string) {
 
 // countryLocked returns the exit country known for node/ip; when unknown a single lookup is started in
 // the background (retried at most every retryAfter). The caller holds lock.
+// countryValueLocked returns a country only while its 24-hour verification window is valid.
+// The caller holds lock for reading.
+func countryValueLocked(key string) string {
+	country := countries[key]
+	at := countryAt[key]
+	age := time.Since(at)
+	if country == "" || at.IsZero() || age < 0 || age >= countryTTL {
+		return ""
+	}
+	return country
+}
+
 func countryLocked(node, ip string) string {
 	key := node + "|" + ip
-	country := countries[key]
+	country := countryValueLocked(key)
 
 	if country == "" && !probing[key] && time.Since(failedAt[key]) > retryAfter {
 		if raw := proxies[node]; raw != nil {
