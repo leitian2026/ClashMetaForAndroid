@@ -47,7 +47,7 @@
 |`design/src/main/java/com/github/kr328/clash/design/OverrideSettingsDesign.kt`|#31|低|删掉"日志级别"那一个 selectableList（换成一行 CUSTOM 注释）；入口搬到日志页|
 |`build.gradle.kts`|#44|低|详见下方“细节”。|
 |`design/src/main/res/layout/design_about.xml`|#44|低|内层竖向 LinearLayout（App 名字和版本号那一层）的 layout_width 由 match_parent 改成 0dp，加 layout_weight=1，版本号太长详见旧文档对应编号|
-|`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53|低|completed() 和 failed() 末尾各加一行 IssueNotifier.subscription(this, name, null / reason)；#53 重试：onStartCommand 读重试次数、run 加参数 attempt、catch 里调 UpdateRetry.afterFailure 决定报不报失败（恢复时删这三处，其余不动）|
+|`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53 #180|低|completed() 和 failed() 末尾各加一行 IssueNotifier.subscription(this, name, null / reason)；#53 重试：onStartCommand 读重试次数、run 加参数 attempt、catch 里调 UpdateRetry.afterFailure 决定报不报失败；#180 catch 每次订阅更新失败都调用 ProxyIpSourceApplier.recordSubscriptionFailure（包括静默重试失败）。|
 |`design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`|#57|低|详见下方“细节”。|
 |`design/build.gradle.kts`|#87|低|增加 libs.kotlin.serialization.json 依赖，供配置检查页将最近一轮 IpTestReport 编码 / 解码为本地 JSON；不改插件、构建任务或其他依赖|
 
