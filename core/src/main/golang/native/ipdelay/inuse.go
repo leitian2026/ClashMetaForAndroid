@@ -119,8 +119,6 @@ func noteUse(node, ip string) {
 	}
 }
 
-// countryLocked returns the exit country known for node/ip; when unknown a single lookup is started in
-// the background (retried at most every retryAfter). The caller holds lock.
 // countryValueLocked returns a country only while its 24-hour verification window is valid.
 // The caller holds lock for reading.
 func countryValueLocked(key string) string {
@@ -133,6 +131,8 @@ func countryValueLocked(key string) string {
 	return country
 }
 
+// countryLocked returns the exit country known for node/ip; when unknown a single lookup is started in
+// the background (retried at most every retryAfter). The caller holds lock.
 func countryLocked(node, ip string) string {
 	key := node + "|" + ip
 	country := countryValueLocked(key)
