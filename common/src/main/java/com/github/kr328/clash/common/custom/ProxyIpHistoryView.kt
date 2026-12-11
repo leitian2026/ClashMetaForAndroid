@@ -7,7 +7,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-/** CUSTOM #180: how one IP of a write changed: unchanged, new, or gone. */
+/** #180: how one IP of a write changed: unchanged, new, or gone. */
 enum class ProxyIpMark { Kept, Added, Removed }
 
 data class ProxyIpRow(val ip: String, val mark: ProxyIpMark)
@@ -27,13 +27,13 @@ data class ProxyIpEntryView(
     val repeat: Int,
 )
 
-/** CUSTOM #180: how many IPs of one key the newest write added and removed. */
+/** #180: how many IPs of one key the newest write added and removed. */
 data class ProxyIpKeyCount(val key: String, val added: Int, val removed: Int)
 
 /** [daysAgo] 0 = today, 1 = yesterday; [dateText] is the date for older (or future) days. */
 data class ProxyIpDayGroup(val daysAgo: Int, val dateText: String, val items: List<ProxyIpEntryView>)
 
-/** CUSTOM #180: pure view model of the write history page (rows with +/− marks, day groups, merged no-change writes, plain text). */
+/** #180: pure view model of the write history page (rows with +/− marks, day groups, merged no-change writes, plain text). */
 object ProxyIpHistoryView {
     private const val ARROW = " → "
     private const val SEPARATOR = "："
