@@ -92,9 +92,16 @@ class ProfileWorker : BaseService() {
 
             ProfileReceiver.scheduleNext(this, imported)
         } catch (e: Exception) {
+            val reason = e.message ?: "Unknown"
+            // CUSTOM #180: record every failed subscription attempt, including silent intermediate retries.
+            runCatching {
+                com.github.kr328.clash.service.custom.ProxyIpSourceApplier.recordSubscriptionFailure(
+                    this, imported.uuid, imported.name, reason,
+                )
+            }
             // CUSTOM #53: a failed automatic update is retried a few times; the first failure and the last one are reported, the ones between stay silent
             val retrying = com.github.kr328.clash.service.custom.UpdateRetry.afterFailure(this, imported, attempt)
-            if (attempt == 0 || !retrying) failed(imported.uuid, imported.name, e.message ?: "Unknown")
+            if (attempt == 0 || !retrying) failed(imported.uuid, imported.name, reason)
         }
     }
 
