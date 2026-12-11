@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="geofile_help_button">说明</string>
+    <string name="geofile_help_button">Help</string>
     <string name="geofile_help_geoip_title">GeoIP database</string>
     <string name="geofile_help_geoip_message">Looks up the country or region associated with an IP address. It can be used by GEOIP rules and other IP-location features. It classifies IP addresses, not domain names, and does not directly identify the access carrier.</string>
     <string name="geofile_help_geosite_title">GeoSite database</string>
