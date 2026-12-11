@@ -100,12 +100,15 @@ object ProxyIpHistoryTests { // CUSTOM #180
 
         val day = 86_400_000L
         val unchanged = ProxyIpHistoryEntry(at, "订阅更新", "", listOf(ProxyIpHistory.NO_IP_CHANGE))
+        val failed = ProxyIpHistoryEntry(at - 500L, "手动应用", "", listOf("结果：目标配置正在编辑或已变化，本次跳过"))
+        val failedView = ProxyIpHistoryView.groups(listOf(failed), at, zone).single().items.single()
+        check(!failedView.noChange && failedView.notes == failed.lines, "a skipped attempt is shown as a result, not as an unchanged IP")
         val groups = ProxyIpHistoryView.groups(
             listOf(unchanged, unchanged.copy(at = at - 1_000L), written.copy(at = at - 2_000L), unchanged.copy(at = at - 3_000L), written.copy(at = at - day), written.copy(at = at - 3 * day)),
             at, zone,
         )
         check(groups.map { it.daysAgo } == listOf(0, 1, 3) && groups[2].dateText == "11-30", "grouped by day: today, yesterday, then the date")
-        check(groups[0].items.map { it.repeat } == listOf(2, 1, 1) && groups[0].items[0].noChange, "consecutive no-change writes are merged")
+        check(groups[0].items.size == 4 && groups[0].items.map { it.repeat } == listOf(1, 1, 1, 1) && groups[0].items.take(2).all { it.noChange }, "every no-change attempt remains a separate row")
         check(ProxyIpHistoryView.groups(listOf(written.copy(at = at + 2 * day)), at, zone).single().daysAgo == -2, "a record from the future is neither today nor yesterday")
 
         check(
