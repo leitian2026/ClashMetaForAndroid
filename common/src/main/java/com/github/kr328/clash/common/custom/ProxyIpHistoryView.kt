@@ -145,15 +145,8 @@ object ProxyIpHistoryView {
         return SimpleDateFormat(if (sameYear) "MM-dd" else "yyyy-MM-dd", Locale.ROOT).apply { timeZone = zone }.format(Date(at))
     }
 
-    /** Consecutive writes that changed no IP become one row with a count (the newest one stands for them). */
-    private fun collapse(views: List<ProxyIpEntryView>): List<ProxyIpEntryView> {
-        val result = ArrayList<ProxyIpEntryView>()
-        views.forEach { view ->
-            val last = result.lastOrNull()
-            if (view.noChange && last != null && last.noChange) result[result.size - 1] = last.copy(repeat = last.repeat + 1) else result += view
-        }
-        return result
-    }
+    /** Keep every application attempt as its own row, including consecutive no-change results. */
+    private fun collapse(views: List<ProxyIpEntryView>): List<ProxyIpEntryView> = views
 
     /** [history] (newest first) grouped by local calendar day, in the same order. Built once when the page opens. */
     fun groups(history: List<ProxyIpHistoryEntry>, now: Long, zone: TimeZone = TimeZone.getDefault()): List<ProxyIpDayGroup> {
