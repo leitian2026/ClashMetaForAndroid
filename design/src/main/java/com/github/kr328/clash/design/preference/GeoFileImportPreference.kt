@@ -16,7 +16,7 @@ fun PreferenceScreen.geoFileImport(
     val rootView = context.layoutInflater.inflate(R.layout.preference_geofile_info, root, false)
 
     rootView.findViewById<TextView>(R.id.title_view).text = context.getText(title)
-    view.findViewById<TextView>(R.id.summary_view).text = context.getText(summary)
+    rootView.findViewById<TextView>(R.id.summary_view).text = context.getText(summary)
     rootView.findViewById<View>(R.id.help_button).setOnClickListener {
         showGeoFileHelp(context, helpTitle, helpMessage)
     }
