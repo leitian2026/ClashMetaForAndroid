@@ -95,7 +95,17 @@ object ProxyIpSourceApplier {
 
     fun runNowBlocking(context: Context, targetUuid: UUID): String {
         val app = context.applicationContext
-        val pre = handoff.take(targetUuid.toString()) ?: manualPreResolve(app, targetUuid)
+        val pre = try {
+            handoff.take(targetUuid.toString()) ?: manualPreResolve(app, targetUuid)
+        } catch (e: Exception) {
+            return synchronized(applyLock) {
+                val rule = ProxyIpSourceStore.read(app, targetUuid)
+                if (rule != null) {
+                    record(app, rule, "预处理失败：" + (e.message ?: e.javaClass.simpleName), historyAttempt = true, trigger = "手动应用")
+                }
+                ProxyIpSourceStore.read(app, targetUuid)?.lastResult.orEmpty()
+            }
+        }
         return synchronized(applyLock) {
             val rule = ProxyIpSourceStore.read(app, targetUuid)
             if (rule == null) "尚未保存规则" else {
