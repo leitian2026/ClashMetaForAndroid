@@ -13,18 +13,18 @@ fun PreferenceScreen.geoFileImport(
     helpMessage: Int,
     clicked: () -> Unit,
 ): Preference {
-    val view = context.layoutInflater.inflate(R.layout.preference_geofile_info, root, false)
+    val rootView = context.layoutInflater.inflate(R.layout.preference_geofile_info, root, false)
 
-    view.findViewById<TextView>(R.id.title_view).text = context.getText(title)
+    rootView.findViewById<TextView>(R.id.title_view).text = context.getText(title)
     view.findViewById<TextView>(R.id.summary_view).text = context.getText(summary)
-    view.findViewById<View>(R.id.help_button).setOnClickListener {
+    rootView.findViewById<View>(R.id.help_button).setOnClickListener {
         showGeoFileHelp(context, helpTitle, helpMessage)
     }
-    view.setOnClickListener { clicked() }
+    rootView.setOnClickListener { clicked() }
 
     val preference = object : Preference {
         override val view: View
-            get() = view
+            get() = rootView
     }
 
     addElement(preference)
