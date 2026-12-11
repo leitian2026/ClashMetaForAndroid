@@ -102,7 +102,7 @@ object ProxyIpSourceApplier {
                 try {
                     runBlocking { applyRule(app, rule, true, pre = pre) }
                 } catch (e: Exception) {
-                    record(app, rule, "执行失败：" + (e.message ?: e.javaClass.simpleName))
+                    record(app, rule, "执行失败：" + (e.message ?: e.javaClass.simpleName), historyAttempt = true, trigger = "手动应用")
                 }
                 ProxyIpSourceStore.read(app, targetUuid)?.lastResult.orEmpty()
             }
@@ -268,12 +268,15 @@ object ProxyIpSourceApplier {
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String, pre: ProxyIpPreResolved,
     ) {
-        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
+            record(context, rule, "自动应用已关闭，本次跳过", historyAttempt = true, trigger = trigger.ifEmpty { "自动应用" })
+            return
+        }
         val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
         if (rules.isEmpty()) return
         val sourceFile = context.importedDir.resolve(sourceUuid.toString() + "/config.yaml")
         if (!readableConfig(sourceFile)) {
-            rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节") }
+            rules.forEach { record(context, it, "来源配置不存在或超过 " + ConfigUpdateSnapshot.MAX_BYTES + " 字节", historyAttempt = true, trigger = "自动应用") }
             return
         }
         // Use the exact source snapshot committed by the subscription update, avoiding a detached
@@ -384,7 +387,7 @@ object ProxyIpSourceApplier {
                     result.sticky && !manual -> rule.copy(pendingRerun = ProxyIpRerunMark.CORE) // the screen-on event brings the next run
                     else -> rule.copy(pendingRerun = ProxyIpRerunMark.afterPlan(manual, retry, 1))
                 }
-                record(context, marked, result.message)
+                record(context, marked, result.message, historyAttempt = true, successful = false, trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" })
                 return
             }
             is Built.Ok -> result
@@ -395,7 +398,7 @@ object ProxyIpSourceApplier {
         val targetFile = built.targetFile
         val targetUuid = built.targetUuid
         if (plan.text == targetText) {
-            record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result)
+            record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, historyAttempt = true, successful = true, trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" })
             return
         }
 
@@ -421,12 +424,12 @@ object ProxyIpSourceApplier {
             }
         } catch (e: Exception) {
             if (preparedByUs) runCatching { releaseWithoutRetry(context, targetUuid) }
-            record(context, rule, "核心校验失败，保留原配置：" + (e.message ?: e.javaClass.simpleName))
+            record(context, rule, "核心校验失败，保留原配置：" + (e.message ?: e.javaClass.simpleName), historyAttempt = true, trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" })
             return
         }
         if (!applied) {
             if (preparedByUs) runCatching { releaseWithoutRetry(context, targetUuid) }
-            record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry)), "目标配置正在编辑或已变化，本次跳过")
+            record(context, rule.copy(pendingRerun = ProxyIpRerunMark.afterBlocked(manual, retry)), "目标配置正在编辑或已变化，本次跳过", historyAttempt = true, trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" })
             return
         }
         record(
@@ -434,6 +437,8 @@ object ProxyIpSourceApplier {
             trigger = trigger.ifEmpty { if (manual) "手动应用" else "" },
             note = ProxyIpHistory.excludedLine(built.excluded),
             portLine = plan.portChange,
+            historyAttempt = true,
+            successful = true,
         )
     }
 
@@ -545,25 +550,33 @@ object ProxyIpSourceApplier {
         context: Context, rule: ProxyIpSourceRule, result: String, applied: Boolean = false, trigger: String = "",
         note: String = "", // CUSTOM #180: one more history line, e.g. the IPs the reachability check dropped
         portLine: String = "", // CUSTOM #180: history line "端口 A→B" when the write changed the port
+        historyAttempt: Boolean = false, // CUSTOM #180: every automatic/manual application outcome gets one history row
+        successful: Boolean = false, // CUSTOM #180: a successful no-change plan is distinct from a skipped/failed attempt
     ) {
         val targetUuid = runCatching { UUID.fromString(rule.targetUuid) }.getOrNull() ?: return
         val previous = runCatching { ProxyIpSourceStore.read(context, targetUuid) }.getOrNull()
         val base = previous?.history ?: rule.history // the stored history wins: the rule passed in may have been read earlier
         val next = rule.copy(lastResult = result, history = base)
-        val stateChanged = previous != null &&
-            rule.copy(lastAppliedAt = previous.lastAppliedAt, lastResult = previous.lastResult, history = previous.history) != previous
-        if (previous != null && !ProxyIpSourceRecordPolicy.shouldWrite(previous.lastAppliedAt, previous.lastResult, result, stateChanged, applied)) return
         val resultChanged = previous?.lastResult != result
         val now = System.currentTimeMillis()
         val lastAppliedAt = if (applied) now else previous?.lastAppliedAt ?: rule.lastAppliedAt
-        val history = if (!applied) base else ProxyIpHistory.add( // #180: one entry per successful write, nothing for skips and failures
+        val history = if (!historyAttempt) base else ProxyIpHistory.add(
             base,
-            ProxyIpHistory.newEntry(
-                now, trigger, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
-                previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps, note, portLine,
-            ),
+            if (successful) {
+                ProxyIpHistory.newEntry(
+                    now, trigger, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
+                    previous?.lastWrittenIps.orEmpty(), rule.lastWrittenIps, note, portLine,
+                )
+            } else {
+                com.github.kr328.clash.common.custom.ProxyIpHistoryEntry(
+                    at = now,
+                    trigger = trigger,
+                    node = if (rule.mode == ProxyIpSourceRule.Mode.Hosts) rule.hostsDomain else "",
+                    lines = listOf("结果：$result"),
+                )
+            },
         )
-        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt, history = history)) && (resultChanged || applied)) { // #180: the home line shows the time too
+        if (ProxyIpSourceStore.write(context, next.copy(lastAppliedAt = lastAppliedAt, history = history)) && (resultChanged || applied || historyAttempt)) { // CUSTOM #180: refresh the result and every new history row
             context.sendBroadcastSelf(Intent(CustomIntents.ACTION_ISSUES_CHANGED))
         }
     }
