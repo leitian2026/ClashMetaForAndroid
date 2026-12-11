@@ -268,10 +268,7 @@ object ProxyIpSourceApplier {
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String, pre: ProxyIpPreResolved,
     ) {
-        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
-            record(context, rule, "自动应用已关闭，本次跳过", historyAttempt = true, trigger = trigger.ifEmpty { "自动应用" })
-            return
-        }
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
         val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
         if (rules.isEmpty()) return
         val sourceFile = context.importedDir.resolve(sourceUuid.toString() + "/config.yaml")
@@ -407,7 +404,10 @@ object ProxyIpSourceApplier {
         val targetTime = targetFile.lastModified()
         val targetLength = targetFile.length()
         var preparedByUs = false
-        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return
+        if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
+            record(context, rule, "自动应用已关闭，本次跳过", historyAttempt = true, trigger = trigger.ifEmpty { "自动应用" })
+            return
+        }
         val applied = try {
             ProxyIpSourceCommit.applyCustom(context, targetUuid) {
                 if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) return@applyCustom false
