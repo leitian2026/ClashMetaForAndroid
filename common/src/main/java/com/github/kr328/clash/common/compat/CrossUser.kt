@@ -79,7 +79,7 @@ object CrossUser {
         val self = selfUserId
 
         fun load(userId: Int): List<PackageInfo>? = runCatching {
-            @Suppress("UNCHECKED_CAST")
+            @Suppress("UNCHECKED_CAST", "NewApi")
             method.invoke(pm, PackageManager.GET_PERMISSIONS, userId) as? List<PackageInfo>
         }.getOrNull()
 
@@ -88,7 +88,7 @@ object CrossUser {
 
         val candidates = LinkedHashSet<Int>()
         runCatching {
-            context.getSystemService(LauncherApps::class.java)?.profiles?.forEach { candidates += it.id }
+            (context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps)?.profiles?.forEach { candidates += it.id }
         }
         candidates += PROBE_USER_IDS
         candidates.remove(self)
@@ -118,7 +118,7 @@ object CrossUser {
     }
 
     private fun queryLauncher(context: Context): List<Entry> {
-        val launcherApps = context.getSystemService(LauncherApps::class.java) ?: return emptyList()
+        val launcherApps = (context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps) ?: return emptyList()
         val self = selfUserId
 
         val profiles = runCatching { launcherApps.profiles }.getOrNull() ?: return emptyList()
@@ -150,8 +150,15 @@ object CrossUser {
     }
 
     private fun userHandleOf(userId: Int): UserHandle? {
-        if (Build.VERSION.SDK_INT >= 24) {
-            return runCatching { UserHandle.of(userId) }.getOrNull()
+        // UserHandle.of(int) / UserHandle(int) are not visible at compile time, use reflection
+        runCatching {
+            return UserHandle::class.java.getMethod("of", Int::class.javaPrimitiveType)
+                .invoke(null, userId) as? UserHandle
+        }
+
+        runCatching {
+            return UserHandle::class.java.getConstructor(Int::class.javaPrimitiveType)
+                .newInstance(userId) as? UserHandle
         }
 
         return null
