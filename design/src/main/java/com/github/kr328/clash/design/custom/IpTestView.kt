@@ -76,8 +76,8 @@ class IpTestView(
         listOf(Key.COLO, Key.ASN, Key.GEO, Key.LAND, Key.PORTS, Key.LOSS, Key.MIN, Key.MAX, Key.AVG, Key.JITTER, Key.PHASE, Key.TEST, Key.SPEED)
     } else if (target) {
         // CUSTOM.md #66: with a target address the tries go to that site: 目标站反应 and 出口机房 (its Cf-Ray) are added
-        // r248: keep the node path in order: ingress endpoint and metadata, link metrics, then egress and target.
-        listOf(Key.PORT, Key.COLO, Key.ASN, Key.GEO, Key.LOSS, Key.MIN, Key.MAX, Key.AVG, Key.JITTER, Key.EXIT, Key.EXIT_IP, Key.TCOLO, Key.TARGET, Key.PHASE, Key.TEST, Key.SPEED)
+        // r248: show exit country and target colo immediately after the registered country, before link metrics.
+        listOf(Key.PORT, Key.COLO, Key.ASN, Key.GEO, Key.EXIT, Key.TCOLO, Key.LOSS, Key.MIN, Key.MAX, Key.AVG, Key.JITTER, Key.EXIT_IP, Key.TARGET, Key.PHASE, Key.TEST, Key.SPEED)
     } else {
         // CUSTOM.md #63: through a node too: 机房 | 归属运营商 | 归属地 | 落地 | 端口 | 丢包率 | ...
         // The no-target variant has no target-response / target-colo fields. (CUSTOM.md #43: the 比对照快 column was removed in r309.)
