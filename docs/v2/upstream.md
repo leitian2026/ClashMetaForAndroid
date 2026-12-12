@@ -26,11 +26,13 @@
 |`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #174|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/DynamicNotificationModule.kt`|#7 #35 #176|低|恢复上游 `queryTrafficNow()`：收起态正文将实时上传 / 下载速度与 IP / 节点合并显示，展开态分行显示，副标题累计流量；保留 `NodeIpText`、`NodeIpNotifier`、`nodeIpChanged`，仅在显示 IP 时订阅事件；流量刷新仅在开关开启且亮屏时每 5 秒执行，内容不变跳过通知。|
 |`service/src/main/java/com/github/kr328/clash/service/store/ServiceStore.kt`|#176|低|新增 `showIp` 布尔设置，默认开启；与原 `dynamicNotification`（显示流量）互相独立。|
-|`service/src/main/java/com/github/kr328/clash/service/TunService.kt`|#176|低|动态通知模块的选择条件改为 `dynamicNotification || showIp`；两项都关闭时仍使用静态通知。|
+|`service/src/main/java/com/github/kr328/clash/service/TunService.kt`|#176 #181|低|#176 动态通知选择条件改为 `dynamicNotification || showIp`，都关时用静态通知；#181 两处 `accessControlPackages` 外包 `CloneAppKey.packages()`。|
 |`service/src/main/java/com/github/kr328/clash/service/ClashService.kt`|#176|低|动态通知模块的选择条件改为 `dynamicNotification || showIp`；两项都关闭时仍使用静态通知。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`|#53|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #169 #180|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #169|低|详见下方“细节”。|
+|`app/src/main/java/com/github/kr328/clash/AccessControlActivity.kt`|#181|低|`.sortedWith` 前加 `.plus(CloneApps.load(...))`，加 import。|
+|`service/src/main/java/com/github/kr328/clash/service/clash/module/AppListCacheModule.kt`|#181|低|`notifyInstalledAppsChanged` 前并入 `CrossUser.query()` 的分身 uid，加 import。|
 |`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169 #180|中|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/FilesActivity.kt`|#46 #50|低|OpenFile 分支：EditorActivity.canOpen(...) 为真就 startActivity(EditorActivity.intent(..., uuid, "详见旧文档对应编号|
 |`design/src/main/res/layout/adapter_profile.xml`|#47 #53 #55 #179|中|保留 edit、configSize；类型与大小分开，间距 14dp。|
