@@ -20,8 +20,9 @@ fun CrossUser.Entry.toAppInfo(pm: PackageManager, cloneSuffix: String): AppInfo 
     var icon = info.loadIcon(pm)
     val label = info.loadLabel(pm).toString()
 
-    if (user != null) {
-        icon = runCatching { pm.getUserBadgedIcon(icon, user) }.getOrDefault(icon)
+    val userHandle = user
+    if (userHandle != null) {
+        icon = runCatching { pm.getUserBadgedIcon(icon, userHandle) }.getOrDefault(icon)
     }
 
     return AppInfo(
