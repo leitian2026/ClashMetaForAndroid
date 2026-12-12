@@ -3,6 +3,7 @@ package com.github.kr328.clash.service.clash.module
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageInfo
+import com.github.kr328.clash.common.compat.CrossUser
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import kotlinx.coroutines.channels.Channel
@@ -30,9 +31,18 @@ class AppListCacheModule(service: Service) : Module<Unit>(service) {
                 }
             }
 
-        Clash.notifyInstalledAppsChanged(packages)
+        // Apps in other users (app clones) have their own uid but the same package name
+        val clones = runCatching {
+            CrossUser.query(service)
+                .groupBy { it.uid }
+                .map { (uid, v) -> uid to v[0].packageName }
+        }.getOrDefault(emptyList())
 
-        Log.d("Installed ${packages.size} packages cached")
+        val all = (packages + clones).distinctBy { it.first }
+
+        Clash.notifyInstalledAppsChanged(all)
+
+        Log.d("Installed ${all.size} packages cached (${clones.size} in other users)")
     }
 
     override suspend fun run() {

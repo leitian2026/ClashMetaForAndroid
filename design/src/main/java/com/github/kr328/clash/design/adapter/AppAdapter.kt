@@ -31,13 +31,13 @@ class AppAdapter(
         val current = apps[position]
 
         holder.binding.app = current
-        holder.binding.selected = current.packageName in selected
+        holder.binding.selected = current.key in selected
         holder.binding.root.setOnClickListener {
             if (holder.binding.selected) {
-                selected.remove(current.packageName)
+                selected.remove(current.key)
                 holder.binding.selected = false
             } else {
-                selected.add(current.packageName)
+                selected.add(current.key)
                 holder.binding.selected = true
             }
         }

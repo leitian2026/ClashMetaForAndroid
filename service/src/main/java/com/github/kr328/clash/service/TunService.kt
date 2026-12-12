@@ -1,5 +1,6 @@
 package com.github.kr328.clash.service
 
+import com.github.kr328.clash.common.compat.CrossUser
 import android.annotation.TargetApi
 import android.app.PendingIntent
 import android.content.Intent
@@ -159,12 +160,12 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
             when (store.accessControlMode) {
                 AccessControlMode.AcceptAll -> Unit
                 AccessControlMode.AcceptSelected -> {
-                    (store.accessControlPackages + packageName).forEach {
+                    (store.accessControlPackages.map(CrossUser::packageOf) + packageName).distinct().forEach {
                         runCatching { addAllowedApplication(it) }
                     }
                 }
                 AccessControlMode.DenySelected -> {
-                    (store.accessControlPackages - packageName).forEach {
+                    (store.accessControlPackages.map(CrossUser::packageOf) - packageName).distinct().forEach {
                         runCatching { addDisallowedApplication(it) }
                     }
                 }
