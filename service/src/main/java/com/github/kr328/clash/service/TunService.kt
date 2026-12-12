@@ -1,6 +1,6 @@
 package com.github.kr328.clash.service
 
-import com.github.kr328.clash.common.compat.CrossUser
+import com.github.kr328.clash.common.custom.CloneAppKey // CUSTOM: 分身键
 import android.annotation.TargetApi
 import android.app.PendingIntent
 import android.content.Intent
@@ -160,12 +160,12 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
             when (store.accessControlMode) {
                 AccessControlMode.AcceptAll -> Unit
                 AccessControlMode.AcceptSelected -> {
-                    (store.accessControlPackages.map(CrossUser::packageOf) + packageName).distinct().forEach {
+                    (CloneAppKey.packages(store.accessControlPackages) + packageName).forEach { // CUSTOM: 分身键还原成包名
                         runCatching { addAllowedApplication(it) }
                     }
                 }
                 AccessControlMode.DenySelected -> {
-                    (store.accessControlPackages.map(CrossUser::packageOf) - packageName).distinct().forEach {
+                    (CloneAppKey.packages(store.accessControlPackages) - packageName).forEach { // CUSTOM: 分身键还原成包名
                         runCatching { addDisallowedApplication(it) }
                     }
                 }

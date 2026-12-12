@@ -7,8 +7,8 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import androidx.core.content.getSystemService
-import com.github.kr328.clash.common.compat.CrossUser
 import com.github.kr328.clash.design.AccessControlDesign
+import com.github.kr328.clash.design.custom.CloneApps // CUSTOM: 分身应用
 import com.github.kr328.clash.design.model.AppInfo
 import com.github.kr328.clash.design.util.toAppInfo
 import com.github.kr328.clash.service.store.ServiceStore
@@ -61,7 +61,7 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
 
                         AccessControlDesign.Request.SelectAll -> {
                             val all = withContext(Dispatchers.Default) {
-                                design.apps.map(AppInfo::key)
+                                design.apps.map(AppInfo::packageName)
                             }
 
                             selected.clear()
@@ -78,7 +78,7 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
 
                         AccessControlDesign.Request.SelectInvert -> {
                             val all = withContext(Dispatchers.Default) {
-                                design.apps.map(AppInfo::key).toSet() - selected
+                                design.apps.map(AppInfo::packageName).toSet() - selected
                             }
 
                             selected.clear()
@@ -93,7 +93,7 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
 
                             if (data != null && data.itemCount > 0) {
                                 val packages = data.getItemAt(0).text.split("\n").toSet()
-                                val all = design.apps.map(AppInfo::key).intersect(packages)
+                                val all = design.apps.map(AppInfo::packageName).intersect(packages)
 
                                 selected.clear()
                                 selected.addAll(all)
@@ -124,13 +124,13 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
             val sort = uiStore.accessControlSort
             val systemApp = uiStore.accessControlSystemApp
 
-            val base = compareByDescending<AppInfo> { it.key in selected }
+            val base = compareByDescending<AppInfo> { it.packageName in selected }
             val comparator = if (reverse) base.thenDescending(sort) else base.then(sort)
 
             val pm = packageManager
             val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
 
-            val main = packages.asSequence()
+            packages.asSequence()
                 .filter {
                     it.packageName != packageName
                 }
@@ -146,20 +146,9 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
                 .map {
                     it.toAppInfo(pm)
                 }
+                .plus(CloneApps.load(this@AccessControlActivity, systemApp)) // CUSTOM: 分身应用
+                .sortedWith(comparator)
                 .toList()
-
-            // Apps living in other users / profiles (app clones, dual apps, work profile)
-            val cloneSuffix = getString(R.string.access_control_clone_suffix)
-            val clones = runCatching {
-                CrossUser.query(this@AccessControlActivity).asSequence()
-                    .filter { it.requestInternet != false }
-                    .filter { systemApp || it.info.flags.and(ApplicationInfo.FLAG_SYSTEM) == 0 }
-                    .filter { it.packageName != packageName }
-                    .map { it.toAppInfo(pm, cloneSuffix) }
-                    .toList()
-            }.getOrDefault(emptyList())
-
-            (main + clones).sortedWith(comparator.thenBy { it.userId })
         }
 
     private val PackageInfo.isSystemApp: Boolean
