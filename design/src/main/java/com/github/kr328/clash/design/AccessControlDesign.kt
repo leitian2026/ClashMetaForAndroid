@@ -125,7 +125,7 @@ class AccessControlDesign(
                     }
                 }
 
-                adapter.patchDataSet(adapter::apps, apps, false, AppInfo::key)
+                adapter.patchDataSet(adapter::apps, apps, false, AppInfo::packageName)
 
                 delay(200)
             }
