@@ -43,6 +43,8 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         setContentDesign(design)
 
+        // CUSTOM: changes.md #180 — read the persisted master switch once before showing the card.
+        design.setProxyIpEnabled(ProxyIpSourceRemote.getEnabled(this@MainActivity) ?: true)
         design.fetch()
 
         val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
@@ -88,9 +90,12 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(ErrorsActivity::class.intent)
                         MainDesign.Request.OpenConfigCheck -> // CUSTOM: CUSTOM.md #22
                             startActivity(ConfigCheckActivity::class.intent)
-                        is MainDesign.Request.SetProxyIpEnabled -> { // CUSTOM: changes.md #180
-                            val confirmed = ProxyIpSourceRemote.setEnabled(this@MainActivity, it.enabled)
-                            design.setProxyIpEnabled(confirmed ?: !it.enabled)
+                        MainDesign.Request.SetProxyIpEnabled -> { // CUSTOM: changes.md #180
+                            val enabled = design.consumeRequestedProxyIpEnabled()
+                            if (enabled != null) {
+                                val confirmed = ProxyIpSourceRemote.setEnabled(this@MainActivity, enabled)
+                                design.setProxyIpEnabled(confirmed ?: !enabled)
+                            }
                         }
                         MainDesign.Request.OpenSettings ->
                             startActivity(SettingsActivity::class.intent)
@@ -131,7 +136,6 @@ class MainActivity : BaseActivity<MainDesign>() {
         setHasProviders(providers.isNotEmpty())
         setCustomCards(clashRunning, state) // CUSTOM: CUSTOM.md #6, #7
         refreshIssues(clashRunning) // CUSTOM: CUSTOM.md #53
-        design.setProxyIpEnabled(ProxyIpSourceRemote.getEnabled(this@MainActivity) ?: true) // CUSTOM: changes.md #180
 
         withProfile {
             setProfileName(queryActive()?.name)
