@@ -16,15 +16,24 @@ enum class DiagKind {
     MissingPolicy,
     MissingProvider,
     MissingRuleSet,
+    /** A name that is defined but unused while a similar name is used but not defined (a rename done halfway). */
+    NameUnlinked,
 }
 
-/** [line] is 0-based; [severity] 0 is an error (the file is not valid YAML), 1 is a warning; [other] is the 1-based line of the first one for duplicates. */
+/**
+ * [line] is 0-based; [severity] 0 is an error (the file is not valid YAML), 1 is a warning; [other] is the 1-based line of
+ * the first one for duplicates. For a half-done rename [arg2] is the name on the other end (the defined name for a missing
+ * reference, the missing name for the definition), [related] the other 0-based lines involved and, on a missing reference,
+ * [other] the 1-based line of the definition.
+ */
 class Diagnostic(
     val line: Int,
     val severity: Int,
     val kind: DiagKind,
     val arg: String = "",
     val other: Int = 0,
+    val arg2: String = "",
+    val related: List<Int> = emptyList(),
 )
 
 object YamlLint {
@@ -704,6 +713,8 @@ object YamlLint {
                     "ruleset" -> if (r.name !in ruleProviders) add(r.line, 1, DiagKind.MissingRuleSet, r.name)
                 }
             }
+
+            YamlLintLink.enrich(diags, refs, names, providers, ruleProviders) // CUSTOM (changes.md #177)
 
             diags.sortBy { it.line }
         }

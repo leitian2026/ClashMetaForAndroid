@@ -33,6 +33,8 @@ class EditorFixController(private val host: EditorProblemsHost) {
             plan,
             onApply = { candidate -> host.launchProblemTask { apply(snapshot, diagnostic, candidate) } },
             onJump = { host.jumpToProblemLine(diagnostic.line) },
+            jumpLines = if (diagnostic.arg2.isEmpty()) emptyList() else (listOf(diagnostic.line) + diagnostic.related).distinct().sorted(),
+            onJumpLine = { host.jumpToProblemLine(it) },
         ).show()
     }
 

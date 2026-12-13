@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CUSTOM (CUSTOM.md #177): a rename that was done halfway (a name is used but not defined, a similar one is defined but unused) -->
+<resources>
+    <string name="editor_problem_linked_ref">“%1$s” is not defined. Line %2$d defines “%3$s” and nothing uses it, so a rename was probably done halfway. Lines involved: %4$s</string>
+    <string name="editor_problem_linked_def">“%1$s” is defined here but nothing uses it, while lines %3$s use “%2$s”, which is not defined. A rename was probably done halfway.</string>
+    <string name="editor_problem_linked_group">“%1$s” is not defined; line %2$d defines “%3$s” (a rename probably done halfway)</string>
+    <string name="editor_problem_item_lines">Lines %1$s: %2$s</string>
+    <string name="editor_fix_link_refs">Change the %1$d places that use “%2$s” to “%3$s” (the name defined on line %4$d)</string>
+    <string name="editor_fix_link_def">Rename the definition on line %4$d from “%2$s” to “%3$s”, matching the %1$d places that already use it</string>
+    <string name="editor_fix_next_line">Go to line %1$d</string>
+</resources>

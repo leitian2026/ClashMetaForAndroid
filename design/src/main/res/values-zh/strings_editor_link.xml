@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CUSTOM (CUSTOM.md #177): 改名只改了一半（有名字被用到却没定义，同时有相近的名字被定义却没人用） -->
+<resources>
+    <string name="editor_problem_linked_ref">「%1$s」没有定义。第 %2$d 行定义的是「%3$s」，而且没有任何地方在用它，很可能改名只改了一半。涉及的行：%4$s</string>
+    <string name="editor_problem_linked_def">这里定义了「%1$s」，但没有任何地方在用它；第 %3$s 行用的是没有定义的「%2$s」，很可能改名只改了一半。</string>
+    <string name="editor_problem_linked_group">「%1$s」没有定义；第 %2$d 行定义的是「%3$s」（疑似改名只改了一半）</string>
+    <string name="editor_problem_item_lines">第 %1$s 行：%2$s</string>
+    <string name="editor_fix_link_refs">把用到「%2$s」的 %1$d 处全部改成「%3$s」（第 %4$d 行定义的名字）</string>
+    <string name="editor_fix_link_def">把第 %4$d 行的定义从「%2$s」改成「%3$s」，与已经在用新名字的 %1$d 处一致</string>
+    <string name="editor_fix_next_line">跳到第 %1$d 行</string>
+</resources>

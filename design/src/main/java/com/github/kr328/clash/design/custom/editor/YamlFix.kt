@@ -1,7 +1,7 @@
 package com.github.kr328.clash.design.custom.editor
 
 // CUSTOM: #177 (not upstream): shared, Android-free repair plan types and Tab repair.
-enum class FixDescriptionKind { Tabs, Indent, Rename, DeleteLine }
+enum class FixDescriptionKind { Tabs, Indent, Rename, DeleteLine, LinkedRename }
 
 data class FixDescription(
     val kind: FixDescriptionKind,
@@ -14,6 +14,9 @@ data class FixDescription(
     val definitionLine: Int = 0,
     val builtIn: Boolean = false,
     val deletedLine: Int = 0,
+    val oldName: String = "",
+    val count: Int = 0,
+    val renameDefinition: Boolean = false,
 )
 
 data class FixCandidate(val changes: List<YamlRename.Change>, val description: FixDescription)
@@ -24,7 +27,8 @@ object YamlFix {
         DiagKind.Tab -> planTabs(text)
         DiagKind.IndentDeeper, DiagKind.IndentMisaligned -> YamlFixIndent.plan(text, diagnostic)
         DiagKind.MissingProxy, DiagKind.MissingPolicy, DiagKind.MissingProvider, DiagKind.MissingRuleSet ->
-            YamlFixName.plan(text, diagnostic)
+            YamlFixLinked.merge(text, diagnostic, YamlFixName.plan(text, diagnostic)) // CUSTOM: half-done rename
+        DiagKind.NameUnlinked -> YamlFixLinked.merge(text, diagnostic, null)
         else -> null
     }
 

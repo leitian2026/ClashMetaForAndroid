@@ -715,7 +715,8 @@ class CodeEditText(context: Context) : AppCompatEditText(context) {
                         if (severity != null) {
                             dotPaint.color = if (severity == 0) colorDiagError else colorDiagWarn
 
-                            canvas.drawCircle(scrollX + 7 * density, baseline - numberPaint.textSize * 0.35f, 3 * density, dotPaint)
+                            // CUSTOM: bigger and bolder than before (it was a 3dp radius, hard to see on a small screen)
+                            canvas.drawCircle(scrollX + 8 * density, baseline - numberPaint.textSize * 0.35f, 6 * density, dotPaint)
                         }
                     }
                 }

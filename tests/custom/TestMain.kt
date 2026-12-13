@@ -59,6 +59,7 @@ fun main() {
     SavedIpSortVisibilityTests.run()
     CloneAppKeyTests.run()
     CountryFlagTests.run()
+    YamlLinkTests.run()
     UptimeFormatTests.run()
     StampedCacheTests.run()
     NotificationDisplayPolicyTests.run()

@@ -28,6 +28,10 @@ fi
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlFix.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlFixIndent.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlFixName.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlNameMatch.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlLintLink.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlFixLinked.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlProblemGroups.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/YamlPairs.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/TextSearch.kt" \
   "$ROOT/app/src/main/java/com/github/kr328/clash/custom/RestoreCarrierSwitchPolicy.kt" \
@@ -139,6 +143,7 @@ fi
   "$ROOT/tests/custom/YamlLintTests.kt" \
   "$ROOT/tests/custom/YamlRenameTests.kt" \
   "$ROOT/tests/custom/YamlFixTests.kt" \
+  "$ROOT/tests/custom/YamlLinkTests.kt" \
   "$ROOT/tests/custom/YamlPairsTests.kt" \
   -include-runtime -d "$OUT_DIR/custom-logic-tests.jar"
 

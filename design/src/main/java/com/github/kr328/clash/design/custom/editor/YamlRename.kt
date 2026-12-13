@@ -164,7 +164,7 @@ object YamlRename {
     }
 
     /** Finds the scalar value belonging to a YAML key named exactly "name". */
-    private fun definitionValue(line: String, expected: String): ValueRange? {
+    internal fun definitionValue(line: String, expected: String): ValueRange? {
         var found: ValueRange? = null
         var i = 0
         var quote = '\u0000'
@@ -288,7 +288,7 @@ object YamlRename {
         return result
     }
 
-    private fun quoteAt(line: String, start: Int, end: Int): Char? {
+    internal fun quoteAt(line: String, start: Int, end: Int): Char? {
         if (start > 0 && line[start - 1] == '"' && end < line.length && line[end] == '"') return '"'
         if (start > 0 && line[start - 1] == '\'' && end < line.length && line[end] == '\'') return '\''
         return null

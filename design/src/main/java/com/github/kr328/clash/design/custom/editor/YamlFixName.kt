@@ -1,8 +1,5 @@
 package com.github.kr328.clash.design.custom.editor
 
-import java.text.Normalizer
-import java.util.Locale
-
 // CUSTOM: #177 (not upstream): suggest only uniquely located, syntax-checked reference repairs.
 object YamlFixName {
     private data class NameChoice(val name: String, val line: Int, val builtIn: Boolean = false)
@@ -39,8 +36,8 @@ object YamlFixName {
             "use" -> links.providers.map { NameChoice(it.key, it.value) }
             else -> links.ruleProviders.map { NameChoice(it.key, it.value) }
         }.distinctBy { it.name }
-        val targetKey = normalize(diagnostic.arg)
-        val exact = pool.filter { normalize(it.name) == targetKey }
+        val targetKey = YamlNameMatch.normalize(diagnostic.arg)
+        val exact = pool.filter { YamlNameMatch.normalize(it.name) == targetKey }
         val choices = if (exact.isNotEmpty()) {
             exact.map { Ranked(it, 0, false) }
         } else {
@@ -80,9 +77,9 @@ object YamlFixName {
         val edits = ArrayList<Ranked>()
         val prefixes = ArrayList<Ranked>()
         for (choice in pool) {
-            val key = normalize(choice.name)
+            val key = YamlNameMatch.normalize(choice.name)
             if (key.length < 3 || kotlin.math.abs(key.length - target.length) > 2) continue
-            val distance = editDistance(target, key, if (target.length <= 5) 1 else 2)
+            val distance = YamlNameMatch.editDistance(target, key, if (target.length <= 5) 1 else 2)
             if (distance >= 0) edits += Ranked(choice, distance, false)
             else if (target.startsWith(key) || key.startsWith(target)) {
                 prefixes += Ranked(choice, kotlin.math.abs(target.length - key.length), true)
@@ -91,34 +88,6 @@ object YamlFixName {
         val sortedEdits = edits.sortedWith(compareBy<Ranked> { it.distance }.thenBy { it.choice.line }.thenBy { it.choice.name })
         val sortedPrefixes = prefixes.sortedWith(compareBy<Ranked> { it.distance }.thenBy { it.choice.line }.thenBy { it.choice.name })
         return (sortedEdits + sortedPrefixes).take(3)
-    }
-
-    private fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFKC)
-        .lowercase(Locale.ROOT)
-        .filterNot { Character.isWhitespace(it) || it == '\u00A0' || it == '\u3000' ||
-            it == '\u200B' || it == '\u200C' || it == '\u200D' || it == '\uFEFF' }
-
-    /** Returns -1 when the bounded edit distance exceeds the limit. */
-    private fun editDistance(a: String, b: String, limit: Int): Int {
-        if (kotlin.math.abs(a.length - b.length) > limit) return -1
-        var previous = IntArray(b.length + 1) { it }
-        for (i in 1..a.length) {
-            val current = IntArray(b.length + 1)
-            current[0] = i
-            var rowMin = current[0]
-            val from = maxOf(1, i - limit)
-            val to = minOf(b.length, i + limit)
-            for (j in 1 until from) current[j] = limit + 1
-            for (j in from..to) {
-                val cost = if (a[i - 1] == b[j - 1]) 0 else 1
-                current[j] = minOf(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
-                rowMin = minOf(rowMin, current[j])
-            }
-            for (j in to + 1..b.length) current[j] = limit + 1
-            if (rowMin > limit) return -1
-            previous = current
-        }
-        return previous[b.length].takeIf { it <= limit } ?: -1
     }
 
     private fun deleteCandidate(

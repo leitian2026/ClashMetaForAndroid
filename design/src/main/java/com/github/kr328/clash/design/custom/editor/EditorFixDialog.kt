@@ -12,6 +12,9 @@ class EditorFixDialog(
     private val plan: FixPlan,
     private val onApply: (FixCandidate) -> Unit,
     private val onJump: () -> Unit,
+    // CUSTOM: the lines of a half-done rename; "go to line" then steps through them without closing the dialog
+    private val jumpLines: List<Int> = emptyList(),
+    private val onJumpLine: (Int) -> Unit = {},
 ) {
     fun show() {
         if (plan.candidates.isEmpty()) return
@@ -43,9 +46,26 @@ class EditorFixDialog(
         alert = dialog
         dialog.setOnShowListener {
             dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).isEnabled = selected != null
+            if (jumpLines.size > 1) stepThroughLines(dialog)
         }
         dialog.show()
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).isEnabled = selected != null
+    }
+
+    private fun stepThroughLines(dialog: androidx.appcompat.app.AlertDialog) {
+        val button = dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_NEUTRAL)
+        var next = 0
+
+        fun label() {
+            button.text = context.getString(R.string.editor_fix_next_line, jumpLines[next] + 1)
+        }
+
+        label()
+        button.setOnClickListener {
+            onJumpLine(jumpLines[next])
+            next = (next + 1) % jumpLines.size
+            label()
+        }
     }
 
     private fun describe(candidate: FixCandidate): String {
@@ -64,6 +84,13 @@ class EditorFixDialog(
                 value.definitionLine,
             )
             FixDescriptionKind.DeleteLine -> context.getString(R.string.editor_fix_delete, value.deletedLine)
+            FixDescriptionKind.LinkedRename -> context.getString(
+                if (value.renameDefinition) R.string.editor_fix_link_def else R.string.editor_fix_link_refs,
+                value.count,
+                value.oldName,
+                value.newName,
+                value.definitionLine,
+            )
         }
     }
 }

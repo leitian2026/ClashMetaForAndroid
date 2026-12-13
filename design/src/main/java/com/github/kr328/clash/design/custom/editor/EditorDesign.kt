@@ -948,7 +948,7 @@ class EditorDesign(
 
     // CUSTOM.md #50: the number of problems on the button; the button is only there for YAML files
     private fun refreshProblems() {
-        val count = editor.allProblems().size
+        val count = YamlProblemGroups.count(editor.allProblems()) // CUSTOM: a half-done rename counts once
 
         // CUSTOM.md #53: only when there is something to show (no "✓" that takes room when all is well)
         problemButton.visibility = if (lint && count > 0) View.VISIBLE else View.GONE
