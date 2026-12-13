@@ -889,9 +889,9 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		if item.Country != "" {
 			key := name + "|" + item.IP
 
-			if countries[key] != item.Country {
-				pending[key] = item.Country // only what is new is written to disk
-			}
+			// the same answer verified again must refresh its time on disk too; rememberCountries
+			// skips the write when it was learned within the last hour
+			pending[key] = item.Country
 
 			countries[key] = item.Country
 			countryAt[key] = testedAt

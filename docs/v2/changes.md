@@ -11,7 +11,7 @@
 #8｜连接列表页（首页"连接"
 #9｜（已删除）首页配置卡片剩余流量和到期时间
 #10｜节点 IP 使用记录；息屏时使用记录照常记，界面通知推迟到亮屏补一次（测试：screen_test.go）
-#11｜国家缓存持久化：所有国家缓存统一 24 小时有效，内存及磁盘读取均校验期限；节点/IP 键变化时不复用旧值。用户主动测速重新查询出口国家，成功后更新缓存；本轮查询失败不沿用旧国家显示国旗。无定时器、无轮询。测试：country_cache_test.go；网络请求不纳入测试。
+#11｜国家缓存持久化：所有国家缓存统一 24 小时有效，内存及磁盘读取均校验期限；节点/IP 键变化时不复用旧值。用户主动测速重新查询出口国家，成功后更新缓存；本轮查询失败不沿用旧国家显示国旗。无定时器、无轮询。重测同一国家也刷新磁盘时间；国旗 emoji 缓存一次（无时效）。测试：country_cache_test.go、CountryFlagTests.kt；网络请求不纳入测试。
 #12｜测速结果标注时间
 #13｜GeoSite 下载成功后一键重载
 #14｜构建前带重试地预下载 geo 文件（仅 build-debug）
@@ -182,4 +182,4 @@
 #178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选地址族，IPv6 独立最多显示 4 个且不测速；域名并发查 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数，按 1024 进位；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
 #180｜国家 IP 自动应用：按 Hosts/Server 解析候选并写入目标配置；目标选择、预览、轮换、备用国家、历史和节点自愈见 `docs/v2/details/180.md`。缓存：节点指纹变化或满 12 小时作废；失败域名退避 5/15/60 分钟，成功、事件及网络变化清除；无网络不请求核心，恢复后补应用；自动分批解析，切节点 2 秒合并。reachCheck 默认关闭，失败缓存 5 分钟，网络变化或手动应用清除。lastAppliedAt 仅成功写入时更新；每次自动/手动应用及订阅更新失败（含静默重试）均记录结果。首页状态、国家中文名、hosts 键见详情。测试：ProxyIpBackupTests、ProxyIpSelectionTests、ProxyIpPortPlanTests、ProxyIpSourceRecordPolicyTests、ProxyIpRerunMarkTests、ProxyIpResultTextTests、ProxyIpResolveGuardTests、ProxyIpSourcePlanTests、ProxyIpTextRewriteTests、ProxyServerScannerTests、ProxyHostsKeyScannerTests、ProxyIpSourceAutoTargetTests、ProxyIpSourceRenameTests、ProxyIpResolveCacheTests、ProxyIpScanCacheTests、ProxyIpSelectionGateTests、ProxyIpPreResolveTests、ProxyIpSourcePlannerTests、ProxyIpStagedResolveTests、ProxyIpManualHandoffTests、ProxyIpSourceTargetFollowTests、ProxyIpHistoryTests.kt、ProxyIpResolveKeepTests.kt、ProxyIpSelectionWorkerTests.kt、ProxyIpReachLoopTests、ProxyIpCountryTextTests、ProxyIpSelectionHealTests。
-#181｜访问控制应用列表加入分身（双开、工作资料）应用：显示“(分身)”后缀，选择键为“包名:使用者ID”（本空间仍是原包名），交给 VpnService 前还原成包名；应用列表缓存补进分身 uid，PROCESS-NAME 规则对分身生效。枚举优先隐藏接口 getInstalledPackagesAsUser（需 adb 授予 INTERACT_ACROSS_USERS），不可用时回退 LauncherApps；只在打开列表和包变化时查询，不轮询、不缓存。实现文件：CloneApps.kt、CloneAppKey.kt、CrossUser.kt。测试：CloneAppKeyTests.kt。
+#181｜访问控制应用列表加入分身（双开、工作资料）应用：显示“(分身)”后缀，选择键为“包名:使用者ID”（本空间仍是原包名），交给 VpnService 前还原成包名；应用列表缓存补进分身 uid，PROCESS-NAME 规则对分身生效。枚举优先隐藏接口 getInstalledPackagesAsUser（需 adb 授予 INTERACT_ACROSS_USERS），不可用时回退 LauncherApps；只在打开列表和包变化时查询，不轮询、不缓存；无 INTERACT_ACROSS_USERS 跳过隐藏接口，服务查询不取权限，已覆盖用户不再查启动器；分身空间装卸由 CloneAppWatcher（LauncherApps 回调）触发。实现文件：CloneApps.kt、CloneAppKey.kt、CrossUser.kt、CloneAppWatcher.kt。测试：CloneAppKeyTests.kt。

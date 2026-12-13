@@ -58,6 +58,7 @@ fun main() {
     ConfigProxyCountTests.run()
     SavedIpSortVisibilityTests.run()
     CloneAppKeyTests.run()
+    CountryFlagTests.run()
     UptimeFormatTests.run()
     StampedCacheTests.run()
     NotificationDisplayPolicyTests.run()

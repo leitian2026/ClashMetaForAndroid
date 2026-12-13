@@ -8,6 +8,7 @@ import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.selects.select // CUSTOM: 分身空间包变化
 import java.util.concurrent.TimeUnit
 
 class AppListCacheModule(service: Service) : Module<Unit>(service) {
@@ -33,7 +34,7 @@ class AppListCacheModule(service: Service) : Module<Unit>(service) {
 
         // CUSTOM: 分身应用 uid 不同、包名相同，补进去让 PROCESS-NAME 规则对分身生效
         val clones = runCatching {
-            CrossUser.query(service).groupBy { it.uid }.map { (uid, v) -> uid to v[0].packageName }
+            CrossUser.query(service, withPermissions = false).groupBy { it.uid }.map { (uid, v) -> uid to v[0].packageName }
         }.getOrDefault(emptyList())
 
         Clash.notifyInstalledAppsChanged((packages + clones).distinctBy { it.first })
@@ -48,12 +49,22 @@ class AppListCacheModule(service: Service) : Module<Unit>(service) {
             addDataScheme("package")
         }
 
-        while (true) {
-            reload()
+        val clones = CloneAppWatcher(service) // CUSTOM: 分身空间包变化
+        clones.start()
 
-            packageChanged.receive()
+        try {
+            while (true) {
+                reload()
 
-            delay(TimeUnit.SECONDS.toMillis(10))
+                select<Unit> { // CUSTOM: 本空间包广播 或 分身空间回调
+                    packageChanged.onReceive { }
+                    clones.changed.onReceive { }
+                }
+
+                delay(TimeUnit.SECONDS.toMillis(10))
+            }
+        } finally {
+            clones.stop() // CUSTOM
         }
     }
 }

@@ -32,7 +32,7 @@
 |`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #169 #180|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #169|低|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/AccessControlActivity.kt`|#181|低|`.sortedWith` 前加 `.plus(CloneApps.load(...))`，加 import。|
-|`service/src/main/java/com/github/kr328/clash/service/clash/module/AppListCacheModule.kt`|#181|低|`notifyInstalledAppsChanged` 前并入 `CrossUser.query()` 的分身 uid，加 import。|
+|`service/src/main/java/com/github/kr328/clash/service/clash/module/AppListCacheModule.kt`|#181|低|`notifyInstalledAppsChanged` 前并入 `CrossUser.query()` 的分身 uid，加 import；`run()` 循环改成 `select`（包广播或 `CloneAppWatcher.changed`）并 try/finally 注销回调。冲突时以上游为底，重加这几处 CUSTOM 行。|
 |`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169 #180|中|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/FilesActivity.kt`|#46 #50|低|OpenFile 分支：EditorActivity.canOpen(...) 为真就 startActivity(EditorActivity.intent(..., uuid, "详见旧文档对应编号|
 |`design/src/main/res/layout/adapter_profile.xml`|#47 #53 #55 #179|中|保留 edit、configSize；类型与大小分开，间距 14dp。|

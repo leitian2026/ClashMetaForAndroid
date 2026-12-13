@@ -126,7 +126,9 @@ fi
   "$ROOT/tests/custom/BackupExtrasRestoreTests.kt" \
   "$ROOT/tests/custom/TestMain.kt" \
   "$ROOT/tests/custom/UptimeFormatTests.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/CountryFlag.kt" \
   "$ROOT/tests/custom/CloneAppKeyTests.kt" \
+  "$ROOT/tests/custom/CountryFlagTests.kt" \
   "$ROOT/tests/custom/StampedCacheTests.kt" \
   "$ROOT/tests/custom/NotificationDisplayPolicyTests.kt" \
   "$ROOT/tests/custom/IpTextFitTests.kt" \

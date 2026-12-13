@@ -34,20 +34,29 @@ object CrossUser {
     private val UserHandle.id: Int
         get() = hashCode() // UserHandle#hashCode() 即使用者 ID
 
-    /** 事件触发时调用（打开列表、包变化广播）；不轮询、不缓存。 */
-    fun query(context: Context): List<Entry> {
+    /**
+     * 事件触发时调用（打开列表、包变化）；不轮询、不缓存。
+     * withPermissions=false 时不取权限列表（服务只要 uid 和包名），requestInternet 为 null。
+     * 隐藏接口已查到的使用者不再用启动器重复查询。
+     */
+    fun query(context: Context, withPermissions: Boolean = true): List<Entry> {
         val result = LinkedHashMap<String, Entry>()
+        val covered = HashSet<Int>()
 
-        queryHidden(context).forEach { result["${it.userId}/${it.packageName}"] = it }
-        queryLauncher(context).forEach { result.putIfAbsent("${it.userId}/${it.packageName}", it) }
+        queryHidden(context, withPermissions, covered).forEach { result["${it.userId}/${it.packageName}"] = it }
+        queryLauncher(context, covered).forEach { result.putIfAbsent("${it.userId}/${it.packageName}", it) }
 
         return result.values.toList()
     }
 
+    private fun canCrossUser(context: Context): Boolean =
+        listOf("android.permission.INTERACT_ACROSS_USERS", "android.permission.INTERACT_ACROSS_USERS_FULL")
+            .any { context.checkCallingOrSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
     private fun launcherApps(context: Context): LauncherApps? =
         context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
 
-    private fun queryHidden(context: Context): List<Entry> {
+    private fun queryHidden(context: Context, withPermissions: Boolean, covered: MutableSet<Int>): List<Entry> {
         val method = runCatching {
             PackageManager::class.java.getMethod(
                 "getInstalledPackagesAsUser",
@@ -56,16 +65,17 @@ object CrossUser {
             )
         }.getOrNull() ?: return emptyList()
 
+        // 没授予 INTERACT_ACROSS_USERS 就不探测（本空间查询不需要权限，所以不能再用它来试）
+        if (!canCrossUser(context)) return emptyList()
+
         val pm = context.packageManager
         val self = selfUserId
+        val flags = if (withPermissions) PackageManager.GET_PERMISSIONS else 0
 
         fun load(userId: Int): List<PackageInfo>? = runCatching {
             @Suppress("UNCHECKED_CAST")
-            method.invoke(pm, PackageManager.GET_PERMISSIONS, userId) as? List<PackageInfo>
+            method.invoke(pm, flags, userId) as? List<PackageInfo>
         }.getOrNull()
-
-        // 先确认隐藏接口可用（INTERACT_ACROSS_USERS 已授予），否则不探测
-        if (load(self) == null) return emptyList()
 
         val candidates = LinkedHashSet<Int>()
         runCatching { launcherApps(context)?.profiles?.forEach { candidates += it.id } }
@@ -76,6 +86,7 @@ object CrossUser {
 
         for (userId in candidates) {
             val packages = load(userId) ?: continue
+            if (packages.isNotEmpty()) covered += userId
             val handle = userHandleOf(userId)
 
             for (p in packages) {
@@ -87,8 +98,11 @@ object CrossUser {
                     info = app,
                     installTime = p.firstInstallTime,
                     updateTime = p.lastUpdateTime,
-                    requestInternet = p.requestedPermissions
-                        ?.contains(android.Manifest.permission.INTERNET) == true,
+                    requestInternet = if (withPermissions) {
+                        p.requestedPermissions?.contains(android.Manifest.permission.INTERNET) == true
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -96,14 +110,14 @@ object CrossUser {
         return entries
     }
 
-    private fun queryLauncher(context: Context): List<Entry> {
+    private fun queryLauncher(context: Context, skipUsers: Set<Int>): List<Entry> {
         val apps = launcherApps(context) ?: return emptyList()
         val self = selfUserId
         val profiles = runCatching { apps.profiles }.getOrNull() ?: return emptyList()
         val entries = ArrayList<Entry>()
 
         for (profile in profiles) {
-            if (profile.id == self) continue
+            if (profile.id == self || profile.id in skipUsers) continue
 
             val activities = runCatching { apps.getActivityList(null, profile) }
                 .getOrNull() ?: continue
