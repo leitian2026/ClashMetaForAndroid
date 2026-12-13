@@ -43,6 +43,7 @@
     <string name="proxy_ip_written_title">当前写入：</string>
     <string name="proxy_ip_written_more">…等 %1$d 项</string>
     <string name="proxy_ip_source_home_title">国家 IP 更新</string>
+    <string name="proxy_ip_source_home_empty">还没有应用记录，点按进入规则页</string>
     <string name="proxy_ip_history_row">历史记录（%1$d 条）›</string>
     <string name="proxy_ip_history_row_empty">历史记录 ›</string>
     <string name="proxy_ip_source_caption_mode">写入方式</string>

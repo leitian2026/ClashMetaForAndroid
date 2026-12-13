@@ -143,8 +143,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginVertical="@dimen/main_card_margin_vertical"
-                    android:visibility="gone"
                     app:icon="@drawable/ic_baseline_sync"
+                    app:subtext="@string/proxy_ip_source_home_empty"
                     app:text="@string/proxy_ip_source_home_title" />
 
                 <com.github.kr328.clash.design.view.LargeActionCard

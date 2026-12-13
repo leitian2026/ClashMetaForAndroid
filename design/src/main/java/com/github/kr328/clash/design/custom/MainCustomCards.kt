@@ -159,19 +159,29 @@ class MainCustomCards(
     private fun setProxyIp(state: ProxyIpHomeState?) {
         writtenIps = state?.writtenIps.orEmpty()
         val card = proxyIpCard ?: return
-        if (state == null) {
-            card.visibility = View.GONE
-            return
-        }
         card.text = context.getString(R.string.proxy_ip_source_home_title)
-        card.subtext = ProxyIpHistoryStyle.homeLines(context, state)
-        card.setOnClickListener { ProxyIpHistoryDialog.show(context, state.targetUuid, null) } // clearing is on the rule page
-        card.setOnLongClickListener {
-            context.startActivity(Intent().setClassName(context, "com.github.kr328.clash.custom.ProxyIpSourceActivity"))
-            true
+        if (state == null) {
+            // nothing to show yet (no rule has run): the card stays, a tap opens the rule page
+            card.subtext = context.getString(R.string.proxy_ip_source_home_empty)
+            card.setOnClickListener { openProxyIpRules() }
+            card.setOnLongClickListener {
+                openProxyIpRules()
+                true
+            }
+        } else {
+            card.subtext = ProxyIpHistoryStyle.homeLines(context, state)
+            card.setOnClickListener { ProxyIpHistoryDialog.show(context, state.targetUuid, null) } // clearing is on the rule page
+            card.setOnLongClickListener {
+                openProxyIpRules()
+                true
+            }
         }
         card.visibility = View.VISIBLE
         card.setEndSwitch(true, proxyIpEnabled, onProxyIpEnabledChanged)
+    }
+
+    private fun openProxyIpRules() {
+        context.startActivity(Intent().setClassName(context, "com.github.kr328.clash.custom.ProxyIpSourceActivity"))
     }
 
     // The IPs the last country-IP write put into the config; update() marks the ones the proxy card shows.
