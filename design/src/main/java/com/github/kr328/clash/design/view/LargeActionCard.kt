@@ -3,6 +3,7 @@ package com.github.kr328.clash.design.view
 import android.content.Context
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
+import android.view.View
 import androidx.annotation.AttrRes
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.databinding.ComponentLargeActionLabelBinding
@@ -34,6 +35,18 @@ class LargeActionCard @JvmOverloads constructor(
         set(value) {
             binding.iconView.background = value
         }
+
+    /** CUSTOM #180: optional trailing switch, used only by the home country-IP card. */
+    fun setEndSwitch(visible: Boolean, checked: Boolean, onChanged: ((Boolean) -> Unit)? = null) {
+        binding.endSwitch.setOnCheckedChangeListener(null)
+        binding.endSwitch.visibility = if (visible) View.VISIBLE else View.GONE
+        binding.endSwitch.isChecked = checked
+        binding.endSwitch.setOnCheckedChangeListener(
+            if (visible && onChanged != null) android.widget.CompoundButton.OnCheckedChangeListener { _, value ->
+                onChanged(value)
+            } else null,
+        )
+    }
 
     init {
         context.resolveClickableAttrs(attributeSet, defStyleAttr) {
