@@ -34,8 +34,8 @@ func copyNodeForDomain(raw map[string]any, name string) map[string]any {
 // address): the caller asks once with ExitCountry. `server` is an IP address, or a domain (isDomain) that the core resolves itself when it
 // dials, `hosts:` included.
 //
-// A domain is tested with a copy that has another name: the core dials a node's preferred address (0003) by the
-// node's name, and a domain whose addresses include it would then be dialed at that one address only.
+// A domain is tested with a copy that has another name. (It was added for the preferred address of CUSTOM.md #42,
+// which is deleted; the copy is harmless and was left as it is.)
 func TryIP(name, server string, isDomain bool) TryResult {
 	lock.RLock()
 	raw := proxies[name]

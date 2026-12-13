@@ -402,8 +402,6 @@ func CaptureConfig(rawProxies any, rawHosts any) {
 	lock.Unlock()
 
 	resetReach() // CUSTOM.md #37
-
-	dialer.ClearPreferredIPs() // CUSTOM.md #42: a new profile starts without a preferred address
 }
 
 // InstallSocketHook wraps the core's socket hook (set in delegate.Init) so that the node IP
@@ -803,8 +801,6 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		delete(results, name)
 		lock.Unlock()
 
-		dialer.ClearPreferredIP(name) // CUSTOM.md #42
-
 		return
 	}
 
@@ -898,37 +894,6 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		}
 	}
 	lock.Unlock()
-
-	// CUSTOM.md #42: of the `hosts:` addresses that answered, the fastest becomes the one the core dials
-	if fromHosts {
-		setFastest(name, all, list)
-	}
-}
-
-// setFastest makes the quickest of the tested `hosts:` addresses the preferred address of the node: the core then
-// dials only that one for a new connection, instead of racing all of them. When none of them answered, the
-// preference is removed. Addresses that were tested but are not in `all` (the one in use) are not considered.
-func setFastest(name string, all []string, list []IPDelay) {
-	inAll := make(map[string]bool, len(all))
-	for _, ip := range all {
-		inAll[ip] = true
-	}
-
-	best, bestDelay := "", 0
-
-	for _, item := range list {
-		if item.Delay > 0 && inAll[item.IP] && (best == "" || item.Delay < bestDelay) {
-			best, bestDelay = item.IP, item.Delay
-		}
-	}
-
-	if addr, err := netip.ParseAddr(best); err == nil {
-		dialer.SetPreferredIP(name, addr)
-
-		return
-	}
-
-	dialer.ClearPreferredIP(name)
 }
 
 // inUseLocked returns the addresses requests of the node went through lately (CUSTOM.md #7), or the one the core
