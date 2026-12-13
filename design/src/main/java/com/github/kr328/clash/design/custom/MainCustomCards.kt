@@ -37,6 +37,7 @@ sealed class IssuesDisplayState {
 class MainCustomCards(
     private val context: Context,
     root: View,
+    private val onProxyIpEnabledChanged: (Boolean) -> Unit,
 ) {
     private val geoSiteNotice: TextView? = root.findViewById<TextView>(R.id.custom_geosite_notice)?.apply {
         setOnClickListener { openGeoSiteSettings() }
@@ -47,6 +48,12 @@ class MainCustomCards(
 
     private val proxyIpCard: com.github.kr328.clash.design.view.LargeActionCard? =
         root.findViewById(R.id.custom_proxy_ip_card)
+    private var proxyIpEnabled = true
+
+    fun setProxyIpEnabled(enabled: Boolean) {
+        proxyIpEnabled = enabled
+        proxyIpCard?.setEndSwitch(proxyIpCard.visibility == View.VISIBLE, enabled, onProxyIpEnabledChanged)
+    }
 
     // CUSTOM #168: this card stays visible even when Clash is stopped or there are no problems.
     fun setIssues(state: IssuesDisplayState) {
@@ -164,6 +171,7 @@ class MainCustomCards(
             true
         }
         card.visibility = View.VISIBLE
+        card.setEndSwitch(true, proxyIpEnabled, onProxyIpEnabledChanged)
     }
 
     // The IPs the last country-IP write put into the config; update() marks the ones the proxy card shows.
