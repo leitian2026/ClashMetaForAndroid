@@ -485,7 +485,7 @@ class EditorDesign(
         }
 
         editor.readOnly = readOnly
-        editor.lintEnabled = lint
+        editor.lintEnabled = lint.also { if (it) EditorUuidSync(editor, ::showProblemToast) } // CUSTOM #182
         editor.showWhitespace = prefs.getBoolean("show_whitespace", true)
         editor.onProblems = {
             refreshProblems()

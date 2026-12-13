@@ -8,4 +8,5 @@
     <string name="editor_fix_link_refs">把用到「%2$s」的 %1$d 处全部改成「%3$s」（第 %4$d 行定义的名字）</string>
     <string name="editor_fix_link_def">把第 %4$d 行的定义从「%2$s」改成「%3$s」，与已经在用新名字的 %1$d 处一致</string>
     <string name="editor_fix_next_line">跳到第 %1$d 行</string>
+    <string name="editor_uuid_synced">已按 uuid 同步：%1$s</string>
 </resources>

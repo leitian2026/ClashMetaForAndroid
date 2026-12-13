@@ -60,6 +60,7 @@ fun main() {
     CloneAppKeyTests.run()
     CountryFlagTests.run()
     YamlLinkTests.run()
+    YamlUuidSyncTests.run()
     UptimeFormatTests.run()
     StampedCacheTests.run()
     NotificationDisplayPolicyTests.run()

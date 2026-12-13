@@ -354,6 +354,7 @@ class CodeEditText(context: Context) : AppCompatEditText(context) {
 
     /** True while only a part of the text is in the text box. */
     val isWindowed: Boolean get() = before.isNotEmpty() || after.isNotEmpty()
+    val isProgrammaticEdit: Boolean get() = loading || replaying || quiet // CUSTOM #182: not typed by the user
 
     /** The first and last line (1-based, of the whole text) that are in the text box. */
     val windowFirstLine: Int get() = lineOffset + 1
@@ -715,7 +716,6 @@ class CodeEditText(context: Context) : AppCompatEditText(context) {
                         if (severity != null) {
                             dotPaint.color = if (severity == 0) colorDiagError else colorDiagWarn
 
-                            // CUSTOM: bigger and bolder than before (it was a 3dp radius, hard to see on a small screen)
                             canvas.drawCircle(scrollX + 8 * density, baseline - numberPaint.textSize * 0.35f, 6 * density, dotPaint)
                         }
                     }
