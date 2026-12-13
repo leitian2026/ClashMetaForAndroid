@@ -27,7 +27,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenMux, // CUSTOM: CUSTOM.md #20
         OpenErrors, // CUSTOM: CUSTOM.md #21
         OpenConfigCheck, // CUSTOM: CUSTOM.md #22
-        SetProxyIpEnabled(val enabled: Boolean), // CUSTOM: changes.md #180
+        SetProxyIpEnabled, // CUSTOM: changes.md #180
         OpenSettings,
         OpenHelp,
         OpenAbout,
@@ -40,8 +40,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         get() = binding.root
 
     // CUSTOM: GeoSite reminder + current node IP on the proxy card, CUSTOM.md #6, #7
+    private var requestedProxyIpEnabled: Boolean? = null
     private val customCards = MainCustomCards(context, binding.root) {
-        requests.trySend(Request.SetProxyIpEnabled(it))
+        requestedProxyIpEnabled = it
+        requests.trySend(Request.SetProxyIpEnabled)
     }
 
     // CUSTOM: changes.md #35: reads the issues card's small files off the main thread and redraws it only when an input changed
@@ -78,6 +80,12 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         withContext(Dispatchers.Main) {
             customCards.setProxyIpEnabled(enabled)
         }
+    }
+
+    fun consumeRequestedProxyIpEnabled(): Boolean? { // CUSTOM: changes.md #180
+        val requested = requestedProxyIpEnabled
+        requestedProxyIpEnabled = null
+        return requested
     }
 
     // CUSTOM (CUSTOM.md #53, changes.md #35): the card for problems of the running config
