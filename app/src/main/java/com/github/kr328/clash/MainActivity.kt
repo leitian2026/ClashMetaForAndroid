@@ -19,6 +19,7 @@ import com.github.kr328.clash.custom.ConnectionsActivity
 import com.github.kr328.clash.custom.ConfigCheckActivity // CUSTOM: CUSTOM.md #22
 import com.github.kr328.clash.custom.ErrorsActivity // CUSTOM: CUSTOM.md #21
 import com.github.kr328.clash.custom.MuxActivity
+import com.github.kr328.clash.custom.ProxyIpSourceRemote // CUSTOM: changes.md #180
 import com.github.kr328.clash.custom.customNodeIpEvents
 import com.github.kr328.clash.custom.refreshCustom
 import com.github.kr328.clash.custom.refreshIssues
@@ -87,6 +88,10 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(ErrorsActivity::class.intent)
                         MainDesign.Request.OpenConfigCheck -> // CUSTOM: CUSTOM.md #22
                             startActivity(ConfigCheckActivity::class.intent)
+                        is MainDesign.Request.SetProxyIpEnabled -> { // CUSTOM: changes.md #180
+                            val confirmed = ProxyIpSourceRemote.setEnabled(this@MainActivity, it.enabled)
+                            design.setProxyIpEnabled(confirmed ?: !it.enabled)
+                        }
                         MainDesign.Request.OpenSettings ->
                             startActivity(SettingsActivity::class.intent)
                         MainDesign.Request.OpenHelp ->
@@ -126,6 +131,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         setHasProviders(providers.isNotEmpty())
         setCustomCards(clashRunning, state) // CUSTOM: CUSTOM.md #6, #7
         refreshIssues(clashRunning) // CUSTOM: CUSTOM.md #53
+        design.setProxyIpEnabled(ProxyIpSourceRemote.getEnabled(this@MainActivity) ?: true) // CUSTOM: changes.md #180
 
         withProfile {
             setProfileName(queryActive()?.name)
