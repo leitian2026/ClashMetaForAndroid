@@ -116,7 +116,6 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         allTargets = targets
         val page = ProxyIpSourceDesign(this, sources, targets)
         setContentDesign(page)
-        page.showEnabled(ProxyIpSourceRemote.getEnabled(this) ?: true) // CUSTOM #180: the switch is owned by :background
 
         val recentRule = withContext(Dispatchers.IO) {
             ProxyIpSourceStore.mostRecentlySaved(this@ProxyIpSourceActivity)
@@ -165,12 +164,6 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                 }
                 page.requests.onReceive { request ->
                     when (request) {
-                        is ProxyIpSourceDesign.Request.SetEnabled -> {
-                            // The :background process stores it; show what it confirmed, or undo the tap when it did not answer.
-                            page.showEnabled(
-                                ProxyIpSourceRemote.setEnabled(this@ProxyIpSourceActivity, request.enabled) ?: !request.enabled,
-                            )
-                        }
                         is ProxyIpSourceDesign.Request.SelectSource -> {
                             selectedSource = request.profile
                             page.showSource(request.profile, scan(request.profile))
