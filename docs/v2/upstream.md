@@ -23,7 +23,7 @@
 |`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #35 #53 #146 #174 #180|低|详见下方“细节”。|
 |`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#169 #180|低|carrier_switch_view 和 proxy_ip_source_view 点击分别打开对应配置页；保留既有长按提示。|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块）；四种导入项的说明入口也在此恢复|
-|`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #174|低|详见下方“细节”。|
+|`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #174 #180|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/DynamicNotificationModule.kt`|#7 #35 #176|低|恢复上游 `queryTrafficNow()`：收起态正文将实时上传 / 下载速度与 IP / 节点合并显示，展开态分行显示，副标题累计流量；保留 `NodeIpText`、`NodeIpNotifier`、`nodeIpChanged`，仅在显示 IP 时订阅事件；流量刷新仅在开关开启且亮屏时每 5 秒执行，内容不变跳过通知。|
 |`service/src/main/java/com/github/kr328/clash/service/store/ServiceStore.kt`|#176|低|新增 `showIp` 布尔设置，默认开启；与原 `dynamicNotification`（显示流量）互相独立。|
 |`service/src/main/java/com/github/kr328/clash/service/TunService.kt`|#176 #181|低|#176 动态通知选择条件改为 `dynamicNotification || showIp`，都关时用静态通知；#181 两处 `accessControlPackages` 外包 `CloneAppKey.packages()`。|
@@ -50,7 +50,8 @@
 |`build.gradle.kts`|#44|低|详见下方“细节”。|
 |`design/src/main/res/layout/design_about.xml`|#44|低|内层竖向 LinearLayout（App 名字和版本号那一层）的 layout_width 由 match_parent 改成 0dp，加 layout_weight=1，版本号太长详见旧文档对应编号|
 |`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53 #180|低|completed() 和 failed() 末尾各加一行 IssueNotifier.subscription(this, name, null / reason)；#53 重试：onStartCommand 读重试次数、run 加参数 attempt、catch 里调 UpdateRetry.afterFailure 决定报不报失败；#180 catch 每次订阅更新失败都调用 ProxyIpSourceApplier.recordSubscriptionFailure（包括静默重试失败）。|
-|`design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`|#57|低|详见下方“细节”。|
+|`design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`|#57 #180|低|详见下方“细节”。|
+|`design/src/main/res/layout/component_large_action_label.xml`|#180|低|尾部增加默认隐藏的开关控件；文本区使用权重宽度，避免开关显示时溢出。|
 |`design/build.gradle.kts`|#87|低|增加 libs.kotlin.serialization.json 依赖，供配置检查页将最近一轮 IpTestReport 编码 / 解码为本地 JSON；不改插件、构建任务或其他依赖|
 
 
@@ -65,9 +66,9 @@
 ### `design/src/main/res/layout/design_main.xml`
 以上游新版为底，按 #7 重做：新增变量 customIp、包住 App 名字并加红字 custom_geosite_notice、代理卡片 subtext 改成带 customIp、删掉代理卡片的 visibility；#8 在"日志"标签前加"连接"标签，#20 在它后面再加"底层连接"标签（Request.OpenMux），#21 在"日志"标签前再加"错误与诊断"标签（Request.OpenErrors），#22 在"错误与诊断"标签前再加"配置检查"标签（Request.OpenConfigCheck）；#32 在顶部（logo + App 名字）那一行末尾加右上角的 ImageView（@+id/custom_more，三点图标，48dp）；同时把包住 App 名字的 LinearLayout（#7 加的那层）改成 layout_width=0dp + layout_weight=1（原来是 wrap_content）；#180 在问题卡片后加国家 IP 更新卡片（@+id/custom_proxy_ip_card，默认 gone，图标 ic_baseline_sync）
 ### `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`
-重加 customCards、setCustomCards()；#146 refreshCustomIssues(running, raw, readFailed)（#35，转给 customIssuesFeed = MainIssuesFeed(context, customCards)，在 customCards 后声明）；Request 枚举加 OpenConnections（#8）、OpenMux（#20）、OpenErrors（#21）、OpenConfigCheck（#22）；#32 重加 customMenu = MainCustomMenu(context, binding.root) 和它的 import；#180 tickUptime 首行调 customIssuesFeed.tickAge()
+重加 customCards、setCustomCards()；#146 refreshCustomIssues(running, raw, readFailed)（#35，转给 customIssuesFeed = MainIssuesFeed(context, customCards)，在 customCards 后声明）；Request 枚举加 OpenConnections（#8）、OpenMux（#20）、OpenErrors（#21）、OpenConfigCheck（#22）；#32 重加 customMenu = MainCustomMenu(context, binding.root) 和它的 import；#180 tickUptime 首行调 customIssuesFeed.tickAge()，首页卡片尾部开关通过 Request.SetProxyIpEnabled 转发状态变更
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`
-重加 fetch() 里的 setCustomCards(...)、customNodeIpEvents() 和 select 里的 customNodeIp.onReceive 分支；OpenConnections 分支（#8）、OpenMux 分支和 import（#20）、OpenErrors 分支和 import（#21）、OpenConfigCheck 分支和 import（#22）；#35 流量定时器那一支的条件由 clashRunning 改成 clashRunning && activityStarted
+重加 fetch() 里的 setCustomCards(...)、customNodeIpEvents() 和 select 里的 customNodeIp.onReceive 分支；OpenConnections 分支（#8）、OpenMux 分支和 import（#20）、OpenErrors 分支和 import（#21）、OpenConfigCheck 分支和 import（#22）；#35 流量定时器那一支的条件由 clashRunning 改成 clashRunning && activityStarted；#180 在首页 fetch() 通过 ProxyIpSourceRemote 读取后台开关状态，处理 SetProxyIpEnabled 时经同一 IPC 写入并回显结果
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`
 标记 CoreLoadedState，触发 #180 core 补跑及恢复选择跟随；release/apply 清 pending 后补跑 target。
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`
@@ -88,7 +89,7 @@ apply()：异常包装（#27）、File 历史（#28/#56）；#180 用 keepHistor
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
 ### `design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`
-subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtextView.text = com.github.kr328.clash.design.custom.CheckMark.paint(context, value)（首页代理卡片的 ✓ 绿 / ✗ 红）
+subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtextView.text = com.github.kr328.clash.design.custom.CheckMark.paint(context, value)（首页代理卡片的 ✓ 绿 / ✗ 红）；#180 增加默认隐藏的尾部开关设置方法，仅首页国家 IP 卡片启用
 
 ## Mihomo 补丁
 
