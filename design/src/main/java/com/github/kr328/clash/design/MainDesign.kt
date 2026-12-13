@@ -27,6 +27,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenMux, // CUSTOM: CUSTOM.md #20
         OpenErrors, // CUSTOM: CUSTOM.md #21
         OpenConfigCheck, // CUSTOM: CUSTOM.md #22
+        ToggleProxyIpEnabled, // CUSTOM: changes.md #180
         OpenSettings,
         OpenHelp,
         OpenAbout,
@@ -39,7 +40,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         get() = binding.root
 
     // CUSTOM: GeoSite reminder + current node IP on the proxy card, CUSTOM.md #6, #7
-    private val customCards = MainCustomCards(context, binding.root)
+    private val customCards = MainCustomCards(context, binding.root) {
+        requests.trySend(Request.ToggleProxyIpEnabled)
+    }
 
     // CUSTOM: changes.md #35: reads the issues card's small files off the main thread and redraws it only when an input changed
     private val customIssuesFeed = com.github.kr328.clash.design.custom.MainIssuesFeed(context, customCards)
@@ -68,6 +71,12 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setCustomCards(running: Boolean, state: TunnelState) {
         withContext(Dispatchers.Main) {
             binding.customIp = customCards.update(running, state)
+        }
+    }
+
+    suspend fun setProxyIpEnabled(enabled: Boolean) { // CUSTOM: changes.md #180
+        withContext(Dispatchers.Main) {
+            customCards.setProxyIpEnabled(enabled)
         }
     }
 
