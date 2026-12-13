@@ -66,9 +66,9 @@
 ### `design/src/main/res/layout/design_main.xml`
 以上游新版为底，按 #7 重做：新增变量 customIp、包住 App 名字并加红字 custom_geosite_notice、代理卡片 subtext 改成带 customIp、删掉代理卡片的 visibility；#8 在"日志"标签前加"连接"标签，#20 在它后面再加"底层连接"标签（Request.OpenMux），#21 在"日志"标签前再加"错误与诊断"标签（Request.OpenErrors），#22 在"错误与诊断"标签前再加"配置检查"标签（Request.OpenConfigCheck）；#32 在顶部（logo + App 名字）那一行末尾加右上角的 ImageView（@+id/custom_more，三点图标，48dp）；同时把包住 App 名字的 LinearLayout（#7 加的那层）改成 layout_width=0dp + layout_weight=1（原来是 wrap_content）；#180 在问题卡片后加国家 IP 更新卡片（@+id/custom_proxy_ip_card，默认 gone，图标 ic_baseline_sync）
 ### `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`
-重加 customCards、setCustomCards()；#146 refreshCustomIssues(running, raw, readFailed)（#35，转给 customIssuesFeed = MainIssuesFeed(context, customCards)，在 customCards 后声明）；Request 枚举加 OpenConnections（#8）、OpenMux（#20）、OpenErrors（#21）、OpenConfigCheck（#22）；#32 重加 customMenu = MainCustomMenu(context, binding.root) 和它的 import；#180 tickUptime 首行调 customIssuesFeed.tickAge()；首页卡片尾部开关通过无参数 Request.SetProxyIpEnabled 转发，目标布尔值暂存并由 Activity 消费
+重加 customCards/setCustomCards、customIssuesFeed 和 customMenu 挂钩；Request 保留 #8/#20/#21/#22 页面入口；#180 tickUptime 更新卡片年龄，尾部开关经 Request.SetProxyIpEnabled 转发状态
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`
-重加 fetch() 里的 setCustomCards(...)、customNodeIpEvents() 和 select 里的 customNodeIp.onReceive 分支；OpenConnections 分支（#8）、OpenMux 分支和 import（#20）、OpenErrors 分支和 import（#21）、OpenConfigCheck 分支和 import（#22）；#35 流量定时器那一支的条件由 clashRunning 改成 clashRunning && activityStarted；#180 首次进入首页、首次 fetch 前经 ProxyIpSourceRemote 读取后台开关；切换时经同一 IPC 写入并回显确认值，读取失败则恢复原状态
+重加 fetch() 的 setCustomCards(...)、customNodeIpEvents() 与 select 订阅；恢复 #8/#20/#21/#22 页面入口；#35 ticker 仅在前台运行；#180 首次 fetch 前经 ProxyIpSourceRemote 读取开关，切换时 IPC 写入并回显
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`
 标记 CoreLoadedState，触发 #180 core 补跑及恢复选择跟随；release/apply 清 pending 后补跑 target。
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`
