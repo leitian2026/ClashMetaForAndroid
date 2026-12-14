@@ -78,6 +78,19 @@ object ProxyIpSourcePlanTests {
         check(!noMarkers.badMarkers && noMarkers.text != null, "zero marker pairs are accepted")
         val onePair = ProxyIpSourcePlan.hosts("hosts:\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  chosen.example: 1.1.1.1\n# END CUSTOM_IP_SOURCE:$targetUuid\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
         check(!onePair.badMarkers && onePair.text != null, "one valid marker pair is accepted")
+
+        // #180: an old config put back leaves the block on b.example while the saved original entry is a.example's
+        val staleBlock = "hosts:\n  a.example: 1.1.1.1\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  b.example:\n    - 2.2.2.2\n# END CUSTOM_IP_SOURCE:$targetUuid\n"
+        val staleRule = rule(targetUuid, "a.example", "  a.example: 1.1.1.1\n")
+        val moved = ProxyIpSourcePlan.hosts(staleBlock, staleRule, linkedMapOf("a.example" to listOf("3.3.3.3")))
+        val movedKeys = moved.text?.let { ProxyHostsKeyScanner.scan(it) }
+        check(!moved.duplicate && moved.text != null && movedKeys != null, "a saved entry of another key does not make a duplicate key")
+        check(movedKeys?.keys?.map { it.name to it.managed }?.sortedBy { it.first } == listOf("a.example" to true, "b.example" to false), "the block moves to the chosen key and the old block key stays as a plain entry")
+        check(moved.text?.contains("  b.example:\n    - 2.2.2.2\n") == true && moved.originalEntry.contains("1.1.1.1"), "the old block key keeps its IPs and the chosen key's own entry is captured")
+        val stalePlain = ProxyIpSourcePlan.restore(staleBlock, staleRule)
+        check(stalePlain.text == "hosts:\n  a.example: 1.1.1.1\n  b.example:\n    - 2.2.2.2\n", "restore with a saved entry of another key keeps the block keys instead of inserting it twice")
+        val sameKey = ProxyIpSourcePlan.restore(staleBlock, rule(targetUuid, "b.example", "  b.example: 9.9.9.9\n"))
+        check(sameKey.text == "hosts:\n  a.example: 1.1.1.1\n  b.example: 9.9.9.9\n", "restore with the block's own saved entry still puts it back")
     }
 
     private fun rule(targetUuid: String, domain: String, original: String) =

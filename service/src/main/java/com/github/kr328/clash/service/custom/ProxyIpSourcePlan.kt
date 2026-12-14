@@ -47,7 +47,7 @@ internal object ProxyIpSourcePlan {
         val managedKeys = scan.keys.filter { it.managed }
         if (managedKeys.any { it.name != rule.hostsDomain }) {
             workingText = ProxyIpTextRewrite.restoreHostsBlock(
-                workingText, marker, originalEntry,
+                workingText, marker, entryToPutBack(originalEntry, managedKeys),
             ) ?: return HostsResult(null, unsupported = true)
             originalEntry = ""
             scan = ProxyHostsKeyScanner.scan(workingText)
@@ -87,6 +87,18 @@ internal object ProxyIpSourcePlan {
         return HostsResult(updatedText, originalEntry)
     }
 
+    /**
+     * CUSTOM #180: what takes the place of the managed block. The saved original entry is put back only when it is the entry
+     * of the key the block holds. After an old config was put back it can belong to another key, and inserting it would
+     * make that key twice (the run then failed on "duplicate hosts key" for good); the block's own keys and IPs stay as
+     * ordinary entries instead. Nothing saved (the key was inserted by the rule) removes the block as before.
+     */
+    private fun entryToPutBack(original: String, blockKeys: List<ProxyHostsKeyScanner.Key>): String {
+        if (original.isBlank()) return original
+        val key = ProxyHostsKeyScanner.scan("hosts:\n$original").keys.firstOrNull()?.name
+        return if (key != null && blockKeys.any { it.name == key }) original else blockKeys.joinToString("") { it.originalEntry }
+    }
+
     data class RestoreResult(val text: String?, val error: String? = null)
 
     /** Restores only values previously managed by this rule; hosts port edits are intentionally retained. */
@@ -96,6 +108,7 @@ internal object ProxyIpSourcePlan {
                 val begin = "# BEGIN CUSTOM_IP_SOURCE:${rule.targetUuid}"
                 val end = "# END CUSTOM_IP_SOURCE:${rule.targetUuid}"
                 val lines = targetText.lineSequence().map { it.trim() }.toList()
+                val blockKeys = ProxyHostsKeyScanner.scan(targetText).keys.filter { it.managed }
                 val begins = lines.count { it == begin }
                 val ends = lines.count { it == end }
                 if (begins == 0 && ends == 0) RestoreResult(targetText)
@@ -103,7 +116,7 @@ internal object ProxyIpSourcePlan {
                     RestoreResult(null, "hosts 来源标记异常，无法安全还原")
                 } else {
                     ProxyIpTextRewrite.restoreHostsBlock(
-                        targetText, rule.targetUuid, rule.hostsOriginalEntry,
+                        targetText, rule.targetUuid, entryToPutBack(rule.hostsOriginalEntry, blockKeys),
                     )?.let(::RestoreResult) ?: RestoreResult(null, "hosts 来源块无法还原")
                 }
             }
