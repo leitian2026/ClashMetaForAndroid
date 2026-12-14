@@ -20,10 +20,24 @@ internal object ProxyIpSourcePlan {
         rule: ProxyIpSourceRule,
         entries: Map<String, List<String>>,
     ): HostsResult {
+        val first = hostsOnce(targetText, rule, entries, dropMarkers = false)
+        // CUSTOM #180: an intact marker pair can split a key's lines in two (an old config put back with another indent), which reads as
+        // a duplicate key. Only then the two marker lines are deleted (the entries between them stay) and the plan is made once more.
+        if (!first.duplicate || !markersIntact(targetText, rule.targetUuid)) return first
+        val second = hostsOnce(targetText, rule, entries, dropMarkers = true)
+        return if (second.text != null) second else first
+    }
+
+    private fun hostsOnce(
+        targetText: String,
+        rule: ProxyIpSourceRule,
+        entries: Map<String, List<String>>,
+        dropMarkers: Boolean,
+    ): HostsResult {
         val marker = rule.targetUuid
         val beginMarker = "# BEGIN CUSTOM_IP_SOURCE:$marker"
         // CUSTOM #180: left-over or half markers (an old config put back, a pair cut in two) are deleted here instead of asking for a manual clean-up
-        val repaired = markersBroken(targetText, marker)
+        val repaired = dropMarkers || markersBroken(targetText, marker)
         var workingText = if (repaired) ProxyIpTextRewrite.removeMarkerLines(targetText, marker) else targetText
         var originalEntry = if (workingText.contains(beginMarker)) rule.hostsOriginalEntry else ""
         var scan = ProxyHostsKeyScanner.scan(workingText)
@@ -69,6 +83,10 @@ internal object ProxyIpSourcePlan {
         }
         return HostsResult(updatedText, originalEntry, repaired = repaired)
     }
+
+    /** CUSTOM #180: true when [text] holds exactly one BEGIN followed by one END of this rule. */
+    private fun markersIntact(text: String, marker: String): Boolean =
+        text.contains("# BEGIN CUSTOM_IP_SOURCE:$marker") && !markersBroken(text, marker)
 
     /** True when this rule's markers in [text] are not exactly one BEGIN followed by one END (none at all is fine). */
     private fun markersBroken(text: String, marker: String): Boolean {

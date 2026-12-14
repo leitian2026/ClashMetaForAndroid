@@ -105,6 +105,24 @@ object ProxyIpSourcePlanTests {
         check(stalePlain.text == "hosts:\n  a.example: 1.1.1.1\n  b.example:\n    - 2.2.2.2\n", "restore with a saved entry of another key keeps the block keys instead of inserting it twice")
         val sameKey = ProxyIpSourcePlan.restore(staleBlock, rule(targetUuid, "b.example", "  b.example: 9.9.9.9\n"))
         check(sameKey.text == "hosts:\n  a.example: 1.1.1.1\n  b.example: 9.9.9.9\n", "restore with the block's own saved entry still puts it back")
+
+        // #180: an intact pair splits a key's lines (the second copy has another indent), which read as a duplicate; deleting only the two marker lines fixes it
+        val begin = "# BEGIN CUSTOM_IP_SOURCE:$targetUuid"
+        val end = "# END CUSTOM_IP_SOURCE:$targetUuid"
+        val chosen = linkedMapOf("x.example" to listOf("9.9.9.9"))
+        val splitText = "hosts:\n$begin\n  x.example: 1.1.1.1\n$end\n    x.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
+        val split = ProxyIpSourcePlan.hosts(splitText, rule(targetUuid, "x.example", ""), chosen)
+        val splitKeys = split.text?.let { ProxyHostsKeyScanner.scan(it).keys }
+        check(split.text != null && !split.duplicate && split.repaired, "a duplicate caused by an intact pair is retried once without the markers")
+        check(splitKeys?.singleOrNull()?.let { it.name == "x.example" && it.managed } == true && split.text?.contains("9.9.9.9") == true, "the retry leaves one key inside one fresh marker pair with the new IPs")
+        check(split.text?.lineSequence()?.count { it.contains("CUSTOM_IP_SOURCE:$targetUuid") } == 2 && split.text?.contains("rules:\n  - MATCH,DIRECT\n") == true, "the retry leaves exactly one marker pair and the rest of the file")
+        // two real copies of one key stay an error: nothing is written
+        val realDuplicate = "hosts:\n  x.example: 1.1.1.1\n$begin\n  x.example:\n    - 2.2.2.2\n$end\n"
+        val stillDuplicate = ProxyIpSourcePlan.hosts(realDuplicate, rule(targetUuid, "x.example", ""), chosen)
+        check(stillDuplicate.duplicate && stillDuplicate.text == null && !stillDuplicate.repaired, "a real duplicate key is still refused after the retry")
+        // no duplicate: the first plan is used as it is
+        val plain = ProxyIpSourcePlan.hosts("hosts:\n$begin\n  x.example:\n    - 2.2.2.2\n$end\n", rule(targetUuid, "x.example", ""), chosen)
+        check(plain.text != null && !plain.duplicate && !plain.repaired, "a plan without a duplicate does not take the retry")
     }
 
     private fun rule(targetUuid: String, domain: String, original: String) =
