@@ -39,6 +39,26 @@ object ProxyIpTextRewrite {
         return HostsTakeover(updated, current.originalEntry)
     }
 
+    /**
+     * #180: deletes every BEGIN / END line of [marker]. What stood between them stays as ordinary entries, line endings
+     * and all other text are untouched. Used when the markers are not one proper pair, so the next write starts clean.
+     */
+    fun removeMarkerLines(text: String, marker: String): String {
+        if (marker.isBlank() || marker.any { it == '\n' || it == '\r' }) return text
+        val begin = "# BEGIN CUSTOM_IP_SOURCE:$marker"
+        val end = "# END CUSTOM_IP_SOURCE:$marker"
+        val out = StringBuilder(text.length)
+        var copied = 0
+        for (line in lines(text)) {
+            val content = line.content.trim()
+            if (content != begin && content != end) continue
+            out.append(text, copied, line.start)
+            copied = line.next
+        }
+        out.append(text, copied, text.length)
+        return out.toString()
+    }
+
     /** Restores the original hosts entry at the managed block position, or removes an inserted block. */
     fun restoreHostsBlock(text: String, marker: String, originalEntry: String): String? {
         if (marker.isBlank() || marker.any { it == '\n' || it == '\r' }) return null

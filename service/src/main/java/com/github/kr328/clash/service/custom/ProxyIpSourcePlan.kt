@@ -12,7 +12,7 @@ internal object ProxyIpSourcePlan {
         val originalEntry: String = "",
         val unsupported: Boolean = false,
         val duplicate: Boolean = false,
-        val badMarkers: Boolean = false,
+        val repaired: Boolean = false,
     )
 
     fun hosts(
@@ -22,27 +22,10 @@ internal object ProxyIpSourcePlan {
     ): HostsResult {
         val marker = rule.targetUuid
         val beginMarker = "# BEGIN CUSTOM_IP_SOURCE:$marker"
-        val endMarker = "# END CUSTOM_IP_SOURCE:$marker"
-        if (targetText.contains(beginMarker) || targetText.contains(endMarker)) {
-            var begins = 0
-            var ends = 0
-            var beginLine = -1
-            var endLine = -1
-            targetText.lineSequence().forEachIndexed { index, line ->
-                if (line.trim() == beginMarker) {
-                    begins++
-                    if (beginLine < 0) beginLine = index
-                } else if (line.trim() == endMarker) {
-                    ends++
-                    if (endLine < 0) endLine = index
-                }
-            }
-            if (!(begins == 0 && ends == 0) &&
-                !(begins == 1 && ends == 1 && beginLine < endLine)
-            ) return HostsResult(null, rule.hostsOriginalEntry, badMarkers = true)
-        }
-        var workingText = targetText
-        var originalEntry = if (targetText.contains("# BEGIN CUSTOM_IP_SOURCE:$marker")) rule.hostsOriginalEntry else ""
+        // CUSTOM #180: left-over or half markers (an old config put back, a pair cut in two) are deleted here instead of asking for a manual clean-up
+        val repaired = markersBroken(targetText, marker)
+        var workingText = if (repaired) ProxyIpTextRewrite.removeMarkerLines(targetText, marker) else targetText
+        var originalEntry = if (workingText.contains(beginMarker)) rule.hostsOriginalEntry else ""
         var scan = ProxyHostsKeyScanner.scan(workingText)
         val managedKeys = scan.keys.filter { it.managed }
         if (managedKeys.any { it.name != rule.hostsDomain }) {
@@ -84,7 +67,28 @@ internal object ProxyIpSourcePlan {
         if (ProxyHostsKeyScanner.duplicateKeyNames(finalScan).isNotEmpty()) {
             return HostsResult(null, rule.hostsOriginalEntry, duplicate = true)
         }
-        return HostsResult(updatedText, originalEntry)
+        return HostsResult(updatedText, originalEntry, repaired = repaired)
+    }
+
+    /** True when this rule's markers in [text] are not exactly one BEGIN followed by one END (none at all is fine). */
+    private fun markersBroken(text: String, marker: String): Boolean {
+        val begin = "# BEGIN CUSTOM_IP_SOURCE:$marker"
+        val end = "# END CUSTOM_IP_SOURCE:$marker"
+        if (!text.contains(begin) && !text.contains(end)) return false
+        var begins = 0
+        var ends = 0
+        var beginLine = -1
+        var endLine = -1
+        text.lineSequence().forEachIndexed { index, line ->
+            if (line.trim() == begin) {
+                begins++
+                if (beginLine < 0) beginLine = index
+            } else if (line.trim() == end) {
+                ends++
+                if (endLine < 0) endLine = index
+            }
+        }
+        return !(begins == 0 && ends == 0) && !(begins == 1 && ends == 1 && beginLine < endLine)
     }
 
     /**
@@ -113,7 +117,7 @@ internal object ProxyIpSourcePlan {
                 val ends = lines.count { it == end }
                 if (begins == 0 && ends == 0) RestoreResult(targetText)
                 else if (begins != 1 || ends != 1 || lines.indexOf(begin) >= lines.indexOf(end)) {
-                    RestoreResult(null, "hosts 来源标记异常，无法安全还原")
+                    RestoreResult(ProxyIpTextRewrite.removeMarkerLines(targetText, rule.targetUuid)) // CUSTOM #180: broken markers are only deleted
                 } else {
                     ProxyIpTextRewrite.restoreHostsBlock(
                         targetText, rule.targetUuid, entryToPutBack(rule.hostsOriginalEntry, blockKeys),

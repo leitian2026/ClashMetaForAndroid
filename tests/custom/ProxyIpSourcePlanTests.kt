@@ -56,7 +56,9 @@ object ProxyIpSourcePlanTests {
         )
         markerCases.forEach { (markers, label) ->
             val result = ProxyIpSourcePlan.hosts("hosts:\n$markers  chosen.example: 1.1.1.1\n", rule(targetUuid, "chosen.example", "saved"), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
-            check(result.badMarkers && result.text == null && result.originalEntry == "saved", "$label markers reject without altering backup")
+            val keys = result.text?.let { ProxyHostsKeyScanner.scan(it).keys }
+            check(result.repaired && !result.duplicate && !result.unsupported && keys?.singleOrNull()?.let { it.name == "chosen.example" && it.managed } == true, "$label markers are deleted and the run goes on with one fresh block")
+            check(result.text?.lineSequence()?.count { it.contains("CUSTOM_IP_SOURCE:$targetUuid") } == 2 && result.originalEntry != "saved", "$label leaves exactly one marker pair and drops the stale saved entry")
         }
         val restoreHosts = ProxyIpSourcePlan.restore(takeover.text, rule(targetUuid, "old.example", takeover.originalEntry))
         check(restoreHosts.text == oldHosts, "hosts restore puts the original entry back")
@@ -75,9 +77,21 @@ object ProxyIpSourcePlanTests {
         check(missingServer.text == null && missingServer.error != null, "server restore rejects missing targets without partial edits")
 
         val noMarkers = ProxyIpSourcePlan.hosts("hosts:\n  chosen.example: 1.1.1.1\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
-        check(!noMarkers.badMarkers && noMarkers.text != null, "zero marker pairs are accepted")
+        check(!noMarkers.repaired && noMarkers.text != null, "zero marker pairs are accepted")
         val onePair = ProxyIpSourcePlan.hosts("hosts:\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  chosen.example: 1.1.1.1\n# END CUSTOM_IP_SOURCE:$targetUuid\n", rule(targetUuid, "chosen.example", ""), linkedMapOf("chosen.example" to listOf("2.2.2.2")))
-        check(!onePair.badMarkers && onePair.text != null, "one valid marker pair is accepted")
+        check(!onePair.repaired && onePair.text != null, "one valid marker pair is accepted")
+
+        // #180: two stale pairs one after the other (END, BEGIN side by side) used to stop every run until they were deleted by hand
+        val twoPairs = "hosts:\n  a.example: 1.1.1.1\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  b.example:\n    - 2.2.2.2\n# END CUSTOM_IP_SOURCE:$targetUuid\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  c.example:\n    - 3.3.3.3\n# END CUSTOM_IP_SOURCE:$targetUuid\n"
+        val cleaned = ProxyIpSourcePlan.hosts(twoPairs, rule(targetUuid, "c.example", "saved"), linkedMapOf("c.example" to listOf("4.4.4.4")))
+        val cleanedKeys = cleaned.text?.let { ProxyHostsKeyScanner.scan(it) }
+        check(cleaned.repaired && !cleaned.duplicate && cleanedKeys != null, "two stale marker pairs are cleaned and the run goes on")
+        check(cleanedKeys?.keys?.map { it.name to it.managed }?.sortedBy { it.first } == listOf("a.example" to false, "b.example" to false, "c.example" to true), "the old block keys become plain entries and the chosen key gets the one block")
+        check(cleaned.text?.contains("  b.example:\n    - 2.2.2.2\n") == true && cleaned.text?.contains("4.4.4.4") == true, "cleaning keeps the old entries and writes the new IPs")
+        val restoredPairs = ProxyIpSourcePlan.restore(twoPairs, rule(targetUuid, "c.example", "saved"))
+        check(restoredPairs.text == "hosts:\n  a.example: 1.1.1.1\n  b.example:\n    - 2.2.2.2\n  c.example:\n    - 3.3.3.3\n", "restore with broken markers deletes them and keeps every entry")
+        val crlf = "hosts:\r\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\r\n  x.example: 1.1.1.1\r\n"
+        check(com.github.kr328.clash.common.custom.ProxyIpTextRewrite.removeMarkerLines(crlf, targetUuid) == "hosts:\r\n  x.example: 1.1.1.1\r\n", "removing marker lines keeps the other lines and their line endings")
 
         // #180: an old config put back leaves the block on b.example while the saved original entry is a.example's
         val staleBlock = "hosts:\n  a.example: 1.1.1.1\n# BEGIN CUSTOM_IP_SOURCE:$targetUuid\n  b.example:\n    - 2.2.2.2\n# END CUSTOM_IP_SOURCE:$targetUuid\n"
