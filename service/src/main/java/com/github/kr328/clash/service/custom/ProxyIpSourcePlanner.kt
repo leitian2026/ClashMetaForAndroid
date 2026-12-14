@@ -39,7 +39,12 @@ internal data class Plan(
     val portChange: String = "",
     /** #180: "US 443×5、8443×2；本次用 443" for the preview; empty when ports are not applied. */
     val portSpread: String = "",
-)
+    /** CUSTOM #180: the keys (country in hosts mode, node name in server mode) this plan really writes IPs for. */
+    val plannedKeys: Set<String> = emptySet(),
+) {
+    /** CUSTOM #180: what the reachability check tests: the IPs of [plannedKeys] only, not the older countries or nodes the table still remembers. */
+    val reachTargets: Map<String, List<String>> get() = rule.lastWrittenIps.filterKeys { it in plannedKeys }
+}
 
 /** #180: pure planning of what a rule writes into the target text; moved out of ProxyIpSourceApplier unchanged. */
 internal object ProxyIpSourcePlanner {
@@ -54,6 +59,7 @@ internal object ProxyIpSourcePlanner {
         val changes: List<String> = emptyList(),
         val rotationNotes: List<String> = emptyList(),
         val nodeCountries: Map<String, String> = emptyMap(), // CUSTOM #180: target node -> country, for the backup mark of a written node
+        val writtenKeys: Set<String> = emptySet(), // CUSTOM #180: the nodes this plan assigned an IP to
     )
 
     fun buildPlan(
@@ -68,7 +74,7 @@ internal object ProxyIpSourcePlanner {
         val nextWritten = LinkedHashMap(rule.lastWrittenIps)
         val nextOriginal = LinkedHashMap(rule.originalServers)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
-        val keyPorts = LinkedHashMap<String, String>() // CUSTOM #180: country -> the port its IPs are written with
+        val keyPorts = LinkedHashMap<String, String>(); val plannedKeys = LinkedHashSet<String>() // CUSTOM #180: country -> the port its IPs are written with; keys this plan writes IPs for (see Plan.reachTargets)
         val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget)
             ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain).toList() else rule.selectedCountries).distinct()
         if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
@@ -143,7 +149,7 @@ internal object ProxyIpSourcePlanner {
                         targetPortNodes.forEach { node -> targetPortValues[node.name] = selection.port }; keyPorts[country] = selection.port
                     }
                     if (chosen.isNotEmpty() && (candidates.ips[country].orEmpty().isNotEmpty() || !rule.applyPort)) {
-                        nextWritten[country] = chosen
+                        nextWritten[country] = chosen; plannedKeys += country // CUSTOM #180
                     }
                     parts.add(country, chosen)
                 }
@@ -179,7 +185,7 @@ internal object ProxyIpSourcePlanner {
                 shortage += serverPlan.shortage
                 noCandidates += serverPlan.noCandidates
                 unknownTargets = serverPlan.unknownTargets
-                keptIncomplete += serverPlan.keptIncomplete
+                keptIncomplete += serverPlan.keptIncomplete; plannedKeys += serverPlan.writtenKeys // CUSTOM #180
                 changes += serverPlan.changes
                 rotationNotes += serverPlan.rotationNotes
                 ProxyIpTextRewrite.replaceServerValues(targetText, serverPlan.replacements)
@@ -205,7 +211,7 @@ internal object ProxyIpSourcePlanner {
             rule, candidates, missingTargets, unknownTargets, unreadableTargets,
             noCandidates, shortage, keptIncomplete, portShortageNotes + hostsShortageNotes + rotationNotes, changed,
         )
-        return Plan(updatedText, nextRule, result, changes, keyPorts, portChange, portSpread)
+        return Plan(updatedText, nextRule, result, changes, keyPorts, portChange, portSpread, plannedKeys)
     }
 
     private fun planResult(
@@ -271,6 +277,7 @@ internal object ProxyIpSourcePlanner {
         var keptIncomplete = 0
         val changes = ArrayList<String>()
         val rotationNotes = ArrayList<String>()
+        val writtenKeys = LinkedHashSet<String>() // CUSTOM #180
         val countryByName = LinkedHashMap(rule.lastNodeCountries)
         countryByName.putAll(candidates.nodeCountries)
         val targetCountries = targets.mapNotNull { node ->
@@ -309,11 +316,13 @@ internal object ProxyIpSourcePlanner {
                     changes += "${node.name}: ${node.server} → $ip"
                 }
                 written[node.name] = listOf(ip)
+                writtenKeys += node.name
             }
         }
         return ServerPlan(
             replacements, shortage, noCandidates, unknownTargets, 0, 0, keptIncomplete, changes, rotationNotes,
             targetCountries.associate { it.first.name to it.second }, // CUSTOM #180
+            writtenKeys,
         )
     }
 

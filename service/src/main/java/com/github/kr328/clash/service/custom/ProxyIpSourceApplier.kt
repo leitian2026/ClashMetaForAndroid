@@ -386,7 +386,7 @@ object ProxyIpSourceApplier {
     ): ProxyIpReachCheck.Probe? {
         val built = buildPlan(context, rule, manual, pre = pre, dryExcluded = excluded) as? Built.Ok ?: return null
         return ProxyIpReachCheck.Probe(
-            built.plan.rule.lastWrittenIps, built.plan.ports, built.targetText,
+            built.plan.reachTargets, built.plan.ports, built.targetText, // CUSTOM #180: only what this plan writes, not older countries still in the table
             ProxyIpReachResult.Key.of(rule, built.sourceFile, built.targetFile),
         )
     }

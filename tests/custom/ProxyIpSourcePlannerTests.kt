@@ -171,5 +171,33 @@ object ProxyIpSourcePlannerTests { // #180
         check(unusable.result.contains("备用 JP 在订阅中已不存在；备用 SG 没有可用 IP"), "the result names a backup that cannot stand in")
         portTests()
         holdTests()
+        reachScopeTests()
+    }
+
+    /** #180: the pre-apply reachability check tests only what the plan writes, not the older countries / nodes the table still holds. */
+    private fun reachScopeTests() {
+        val hostsText = "hosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
+        val hostsRule = ProxyIpSourceRule(
+            sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
+            selectedCountries = listOf("JP"), hostsDomain = "old.example",
+            lastWrittenIps = mapOf("US" to listOf("1.1.1.1"), "JP" to listOf("5.5.5.5")),
+        )
+        val pool = candidates(mapOf("JP" to listOf("5.5.5.5", "6.6.6.6", "7.7.7.7"), "US" to listOf("1.1.1.1")))
+        val manual = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(countPerCountry = 3), hostsText, pool, manual = true)
+        check(manual.reachTargets.keys == setOf("JP"), "hosts: the check covers the selected country only, not an older one in the table")
+        check(manual.rule.lastWrittenIps.containsKey("US"), "hosts: the older country stays in the table for a switch back")
+        val two = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = listOf("JP", "US")), hostsText, pool, manual = true)
+        check(two.reachTargets.keys == setOf("JP", "US"), "hosts: every selected country is covered")
+        val none = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = emptyList()), hostsText, pool, manual = true)
+        check(none.reachTargets.isEmpty(), "hosts: a plan that writes nothing has nothing to test")
+
+        val serverText = "proxies:\n  - name: n1\n    type: ss\n    server: 1.1.1.1\n    port: 443\n"
+        val serverRule = ProxyIpSourceRule(
+            sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Server,
+            selectedCountries = listOf("US"), serverNodeNames = listOf("n1"), serverNodeCountries = mapOf("n1" to "US"),
+            lastWrittenIps = mapOf("n1" to listOf("1.1.1.1"), "gone" to listOf("6.6.6.6")),
+        )
+        val server = ProxyIpSourcePlanner.buildPlan(serverRule, serverText, candidates(mapOf("US" to listOf("8.8.8.8"))), manual = true)
+        check(server.reachTargets == mapOf("n1" to listOf("8.8.8.8")), "server: the check covers the node being written, not a node left in the table")
     }
 }
