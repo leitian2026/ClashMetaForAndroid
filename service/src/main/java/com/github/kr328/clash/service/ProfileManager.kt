@@ -131,7 +131,7 @@ class ProfileManager(private val context: Context) : IProfileManager,
         scheduleUpdate(uuid, true)
     }
 
-    override suspend fun commit(uuid: UUID, callback: IFetchObserver?, fetchSubscription: Boolean) {
+    override suspend fun commit(uuid: UUID, fetchSubscription: Boolean, callback: IFetchObserver?) {
         ProfileProcessor.apply(context, uuid, callback, fetchSubscription = fetchSubscription)
 
         scheduleUpdate(uuid, false)
