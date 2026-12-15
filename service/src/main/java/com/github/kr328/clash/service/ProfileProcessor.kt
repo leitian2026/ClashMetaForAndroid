@@ -41,8 +41,8 @@ object ProfileProcessor {
         uuid: UUID,
         callback: IFetchObserver? = null,
         keepHistory: Boolean = true, // CUSTOM #180: automatic IP rewrites keep no history version
-        beforeApply: (suspend () -> Unit)? = null, // CUSTOM #180: runs under the same locks, may throw to skip
         fetchSubscription: Boolean = true, // CUSTOM #183: profile properties save validates the cached config without fetching the subscription
+        beforeApply: (suspend () -> Unit)? = null, // CUSTOM #180: runs under the same locks, may throw to skip
     ) {
         withContext(NonCancellable) {
             processLock.withLock {
