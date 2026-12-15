@@ -42,6 +42,7 @@ object ProfileProcessor {
         callback: IFetchObserver? = null,
         keepHistory: Boolean = true, // CUSTOM #180: automatic IP rewrites keep no history version
         beforeApply: (suspend () -> Unit)? = null, // CUSTOM #180: runs under the same locks, may throw to skip
+        fetchSubscription: Boolean = true, // CUSTOM #183: profile properties save validates the cached config without fetching the subscription
     ) {
         withContext(NonCancellable) {
             processLock.withLock {
@@ -63,7 +64,7 @@ object ProfileProcessor {
 
                 Clash.setAgeSecretKey(snapshot.ageSecretKey?.takeIf { it.isNotBlank() })
 
-                val force = snapshot.type != Profile.Type.File
+                val force = fetchSubscription && snapshot.type != Profile.Type.File
                 val subscriptionInfo = try {
                     fetchProfile(context, snapshot.source, force, callback)
                 } catch (e: Exception) {
