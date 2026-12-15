@@ -95,7 +95,7 @@ class PropertiesActivity : BaseActivity<PropertiesDesign>() {
                             patch(profile.uuid, profile.name, profile.source, profile.interval, profile.ageSecretKey)
 
                             coroutineScope {
-                                commit(profile.uuid) {
+                                commit(profile.uuid, fetchSubscription = false) {
                                     launch {
                                         updateStatus(it)
                                     }
