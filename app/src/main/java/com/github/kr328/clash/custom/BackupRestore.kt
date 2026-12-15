@@ -99,7 +99,7 @@ internal object BackupRestore {
                     carrierWritten = CarrierSwitchStore.write(context, targetId, CarrierSwitchStore.decode(carrierJson!!))
                     if (!carrierWritten) carrierFailed++
                 }
-                withProfile { commit(targetId, null) }
+                withProfile { commit(targetId, callback = null) }
                 if (carrierWritten) carrierRestored++
                 else if (carrierJson != null && same != null && !shouldWriteCarrier) carrierKept++
                 idMap[oldId] = targetId
