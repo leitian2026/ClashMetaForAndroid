@@ -44,8 +44,8 @@
 |`app/src/main/java/com/github/kr328/clash/MainApplication.kt`|#16 #21|低|onCreate() 里 extractGeoFiles() 后重加一行 GeoFileKeeper.restoreAfterUpdate(this)（#16），在 onCreate(详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/AppSettingsDesign.kt`|#17 #176|低|保留 `customBackup()` 挂钩；在“显示流量”下增加独立“显示 IP”开关，运行中禁用。|
 |`service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`|#27 #28 #56 #169 #170 #173 #180 #183|低|详见下方“细节”。|
-|`service/src/main/java/com/github/kr328/clash/service/remote/IProfileManager.kt`|#183|低|commit() 新增 fetchSubscription 参数，保留 callback 为最后一个参数以兼容尾随 SAM lambda。|
-|`service/src/main/java/com/github/kr328/clash/service/ProfileManager.kt`|#183|低|commit() 将 fetchSubscription 传给 ProfileProcessor.apply()，callback 仍按原位置传递。|
+|`service/src/main/java/com/github/kr328/clash/service/remote/IProfileManager.kt`|#183|低|commit() 增加订阅获取参数，callback 保持最后。|
+|`service/src/main/java/com/github/kr328/clash/service/ProfileManager.kt`|#183|低|commit() 透传订阅获取参数。|
 |`app/src/main/java/com/github/kr328/clash/LogsActivity.kt`|#31|低|setContentDesign(design) 后加一行 LogLevelControl.attach(this, design)；加一个 import|
 |`design/src/main/res/layout/design_logs.xml`|#31|低|在 delete_view（三横线）左边加 log_level_view（ 起是显示当前级别文字的 TextView，原来是图标 ImageView）；标题栏的 layout_toSt详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/OverrideSettingsDesign.kt`|#31|低|删掉"日志级别"那一个 selectableList（换成一行 CUSTOM 注释）；入口搬到日志页|

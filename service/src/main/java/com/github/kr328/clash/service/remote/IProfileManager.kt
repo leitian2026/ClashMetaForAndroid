@@ -8,7 +8,7 @@ import java.util.*
 interface IProfileManager {
     suspend fun create(type: Profile.Type, name: String, source: String = "", ageSecretKey: String? = null): UUID
     suspend fun clone(uuid: UUID): UUID
-    suspend fun commit(uuid: UUID, fetchSubscription: Boolean = true, callback: IFetchObserver? = null)
+    suspend fun commit(uuid: UUID, fetchSubscription: Boolean = true, callback: IFetchObserver? = null) // CUSTOM #183: preserve callback as the trailing lambda
     suspend fun release(uuid: UUID)
     suspend fun delete(uuid: UUID)
     suspend fun patch(uuid: UUID, name: String, source: String, interval: Long, ageSecretKey: String?)
