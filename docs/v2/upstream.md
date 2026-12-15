@@ -43,7 +43,9 @@
 |`core/src/main/golang/go.mod`|#79 #80|中|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/MainApplication.kt`|#16 #21|低|onCreate() 里 extractGeoFiles() 后重加一行 GeoFileKeeper.restoreAfterUpdate(this)（#16），在 onCreate(详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/AppSettingsDesign.kt`|#17 #176|低|保留 `customBackup()` 挂钩；在“显示流量”下增加独立“显示 IP”开关，运行中禁用。|
-|`service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`|#27 #28 #56 #169 #170 #173 #180|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`|#27 #28 #56 #169 #170 #173 #180 #183|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/remote/IProfileManager.kt`|#183|低|commit() 新增 fetchSubscription 参数，保留 callback 为最后一个参数以兼容尾随 SAM lambda。|
+|`service/src/main/java/com/github/kr328/clash/service/ProfileManager.kt`|#183|低|commit() 将 fetchSubscription 传给 ProfileProcessor.apply()，callback 仍按原位置传递。|
 |`app/src/main/java/com/github/kr328/clash/LogsActivity.kt`|#31|低|setContentDesign(design) 后加一行 LogLevelControl.attach(this, design)；加一个 import|
 |`design/src/main/res/layout/design_logs.xml`|#31|低|在 delete_view（三横线）左边加 log_level_view（ 起是显示当前级别文字的 TextView，原来是图标 ImageView）；标题栏的 layout_toSt详见旧文档对应编号|
 |`design/src/main/java/com/github/kr328/clash/design/OverrideSettingsDesign.kt`|#31|低|删掉"日志级别"那一个 selectableList（换成一行 CUSTOM 注释）；入口搬到日志页|
@@ -84,7 +86,7 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `core/src/main/golang/go.mod`
 以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls 和 golang.org/x/sys 从间接依赖提升到直接 require；保持已核对的版本（http v0.1.8、项目锁定的 quic-go、tls v0.1.9、x/sys v0.30.0），不擅自升级。若上游更新这些依赖，先重新核对 http3 API 和模块版本，再同步调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
-apply()：异常包装（#27）、File 历史（#28/#56）；#180 用 keepHistory/beforeApply 和不可变快照；delete() 清历史、快照、映射；release()/apply() 清 pending 后补跑 target。
+apply()：异常包装（#27）、File 历史（#28/#56）；#180 用 keepHistory/beforeApply 和不可变快照；#183 的 fetchSubscription 参数位于 beforeApply 之前，保留尾随回调兼容；delete() 清历史、快照、映射；release()/apply() 清 pending 后补跑 target。
 
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
