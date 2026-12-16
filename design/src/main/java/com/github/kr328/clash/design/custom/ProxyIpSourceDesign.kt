@@ -687,12 +687,15 @@ class ProxyIpSourceDesign(
             return
         }
         // CUSTOM #180: an empty country selection is a valid saved state that disables this target for automatic subscription updates.
+        val hasCountries = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
+            nodeCountrySelections.values.any { it.isNotEmpty() }
+        } else selectedCountries.isNotEmpty()
         val domain = domainInput.text.toString().trim()
-        if (mode == ProxyIpSourceRule.Mode.Hosts && domain.isBlank() && !hostsAutoTarget) {
+        if (hasCountries && mode == ProxyIpSourceRule.Mode.Hosts && domain.isBlank() && !hostsAutoTarget) {
             Toast.makeText(context, R.string.proxy_ip_source_need_domain, Toast.LENGTH_SHORT).show()
             return
         }
-        if (mode == ProxyIpSourceRule.Mode.Server && selectedNodes.isEmpty()) {
+        if (hasCountries && mode == ProxyIpSourceRule.Mode.Server && selectedNodes.isEmpty()) {
             Toast.makeText(context, R.string.proxy_ip_source_need_nodes, Toast.LENGTH_SHORT).show()
             return
         }
