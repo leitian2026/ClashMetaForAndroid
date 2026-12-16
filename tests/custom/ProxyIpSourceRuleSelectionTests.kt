@@ -11,15 +11,16 @@ object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
         val old = rule("source-a", "target-old", listOf("JP"))
         val current = rule("source-a", "target-new")
         val otherSource = rule("source-b", "target-other", listOf("US"))
+        val selected = current.copy(targetSelectedAt = 200L)
         val saved = listOf(
-            ProxyIpSourceRuleSelection.SavedRule(old, 100L),
-            ProxyIpSourceRuleSelection.SavedRule(current, 200L),
+            ProxyIpSourceRuleSelection.SavedRule(old, 5_000L),
+            ProxyIpSourceRuleSelection.SavedRule(selected, 100L),
             ProxyIpSourceRuleSelection.SavedRule(otherSource, 300L),
         )
 
         check(
-            ProxyIpSourceRuleSelection.latestForSource(saved, "source-a") == current,
-            "the newest target rule supersedes the older target for the same subscription",
+            ProxyIpSourceRuleSelection.latestForSource(saved, "source-a") == selected,
+            "a later explicit target save wins even when an old rule file was modified more recently",
         )
         check(
             ProxyIpSourceRuleSelection.latestForSource(saved, "source-b") == otherSource,
@@ -54,12 +55,12 @@ object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
         check(
             ProxyIpSourceRuleSelection.latestForSource(
                 listOf(
-                    ProxyIpSourceRuleSelection.SavedRule(old, 200L),
-                    ProxyIpSourceRuleSelection.SavedRule(current, 200L),
+                    ProxyIpSourceRuleSelection.SavedRule(current.copy(targetSelectedAt = 200L), 100L),
+                    ProxyIpSourceRuleSelection.SavedRule(selected.copy(targetSelectedAt = 200L), 100L),
                 ),
                 "source-a",
-            ) == old,
-            "equal timestamps keep the first saved candidate deterministically",
+            )?.targetUuid == "target-old",
+            "equal explicit timestamps use the target UUID as a deterministic tie-breaker",
         )
     }
 }
