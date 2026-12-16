@@ -23,15 +23,21 @@ object ProxyIpSourceRerun {
         if (ProxyIpSourceApplier.applyingTargetUuid == targetUuid) return
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         val app = context.applicationContext
+        val latest = ProxyIpSourceStore.latestBySource(app)
         val marked = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
-            ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET } ?: return
+            ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET && latest[it.sourceUuid]?.targetUuid == it.targetUuid }
+            ?: return
         thread(name = "custom-proxy-ip-target-released") {
             val pre = ProxyIpPreResolver.forRule(app, marked)
             synchronized(ProxyIpSourceApplier.applyLock) {
                 runCatching {
                     runBlocking {
+                        val latestNow = ProxyIpSourceStore.latestBySource(app)
                         ProxyIpSourceStore.read(app, targetUuid)
-                            ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET }
+                            ?.takeIf {
+                                it.pendingRerun == ProxyIpRerunMark.TARGET &&
+                                    latestNow[it.sourceUuid]?.targetUuid == it.targetUuid
+                            }
                             ?.let { runOnce(app, it, pre) }
                     }
                 }
@@ -110,11 +116,14 @@ object ProxyIpSourceRerun {
     }
 
     /** The rule files of the rules this event may change; the in-memory index leaves the others unread. */
-    private fun candidateRules(app: Context, groupName: String, selectedName: String): List<ProxyIpSourceRule> =
-        ProxyIpFollowIndex.entries(app)
+    private fun candidateRules(app: Context, groupName: String, selectedName: String): List<ProxyIpSourceRule> {
+        val latest = ProxyIpSourceStore.latestBySource(app)
+        return ProxyIpFollowIndex.entries(app)
             .filter { ProxyIpSelectionGate.entryMayAct(it, groupName, selectedName) }
             .mapNotNull { entry -> runCatching { UUID.fromString(entry.targetUuid) }.getOrNull() }
             .mapNotNull { targetUuid -> runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull() }
+            .filter { latest[it.sourceUuid]?.targetUuid == it.targetUuid }
+    }
 
     /** Resolves, before the apply lock is taken, the source domains of the node this event is about to switch to. */
     private fun preResolveFollow(app: Context, groupName: String, selectedName: String, ticket: Long?): ProxyIpPreResolved {
@@ -192,8 +201,12 @@ object ProxyIpSourceRerun {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         if (!ProxyIpNetworkState.online) return // the marks stay; the network's return runs them
         val app = context.applicationContext
-        val marked = runCatching { ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE } }
-            .getOrDefault(emptyList())
+        val latest = ProxyIpSourceStore.latestBySource(app)
+        val marked = runCatching {
+            ProxyIpSourceStore.list(app).filter {
+                it.pendingRerun == ProxyIpRerunMark.CORE && latest[it.sourceUuid]?.targetUuid == it.targetUuid
+            }
+        }.getOrDefault(emptyList())
         if (marked.isEmpty()) return
         thread(name = "custom-proxy-ip-core-loaded") {
             var pre = ProxyIpPreResolved.NONE
@@ -201,9 +214,13 @@ object ProxyIpSourceRerun {
             synchronized(ProxyIpSourceApplier.applyLock) {
                 runCatching {
                     runBlocking {
-                        ProxyIpSourceStore.list(app).filter { it.pendingRerun == ProxyIpRerunMark.CORE }.forEach { rule ->
-                            runOnce(app, rule, pre, trigger)
-                        }
+                        val latestNow = ProxyIpSourceStore.latestBySource(app)
+                        ProxyIpSourceStore.list(app)
+                            .filter {
+                                it.pendingRerun == ProxyIpRerunMark.CORE &&
+                                    latestNow[it.sourceUuid]?.targetUuid == it.targetUuid
+                            }
+                            .forEach { rule -> runOnce(app, rule, pre, trigger) }
                     }
                 }
             }
