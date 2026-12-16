@@ -686,13 +686,7 @@ class ProxyIpSourceDesign(
             Toast.makeText(context, R.string.proxy_ip_source_choose_profiles_first, Toast.LENGTH_SHORT).show()
             return
         }
-        val noCountry = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
-            nodeCountrySelections.values.none { it.isNotEmpty() } // CUSTOM #180: automatic mode needs a hand-picked node country
-        } else selectedCountries.isEmpty()
-        if (noCountry) {
-            Toast.makeText(context, R.string.proxy_ip_source_need_country, Toast.LENGTH_SHORT).show()
-            return
-        }
+        // CUSTOM #180: an empty country selection is a valid saved state that disables this target for automatic subscription updates.
         val domain = domainInput.text.toString().trim()
         if (mode == ProxyIpSourceRule.Mode.Hosts && domain.isBlank() && !hostsAutoTarget) {
             Toast.makeText(context, R.string.proxy_ip_source_need_domain, Toast.LENGTH_SHORT).show()
