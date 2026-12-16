@@ -12,7 +12,7 @@ import com.github.kr328.clash.common.custom.ProxyIpRow
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import java.util.TimeZone
 
-object ProxyIpHistoryTests { // CUSTOM #180
+object ProxyIpHistoryTests {
     fun run() {
         check(ProxyIpResultText.portChange("443", "8443") == "端口 443→8443", "a port change is named")
         check(ProxyIpResultText.portChange("443", "443").isEmpty() && ProxyIpResultText.portChange(null, "443").isEmpty() && ProxyIpResultText.portChange("443", null).isEmpty() && ProxyIpResultText.portChange("", "443").isEmpty(), "no change or an unknown port says nothing")
