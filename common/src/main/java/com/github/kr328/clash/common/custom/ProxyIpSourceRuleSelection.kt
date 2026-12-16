@@ -1,6 +1,6 @@
 package com.github.kr328.clash.common.custom
 
-/** CUSTOM #180: the newest saved target rule for a subscription controls its automatic application. */
+/** The newest saved target rule for a subscription controls its automatic application. */
 object ProxyIpSourceRuleSelection {
     data class SavedRule(val rule: ProxyIpSourceRule, val modifiedAt: Long)
 
