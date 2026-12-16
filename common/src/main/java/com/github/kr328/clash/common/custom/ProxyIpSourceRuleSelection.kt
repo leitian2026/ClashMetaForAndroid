@@ -4,11 +4,17 @@ package com.github.kr328.clash.common.custom
 object ProxyIpSourceRuleSelection {
     data class SavedRule(val rule: ProxyIpSourceRule, val modifiedAt: Long)
 
-    fun latestForSource(rules: List<SavedRule>, sourceUuid: String): ProxyIpSourceRule? =
-        rules.asSequence()
-            .filter { it.rule.sourceUuid == sourceUuid }
-            .maxByOrNull { it.modifiedAt }
-            ?.rule
+    fun latestForSource(rules: List<SavedRule>, sourceUuid: String): ProxyIpSourceRule? {
+        val matching = rules.filter { it.rule.sourceUuid == sourceUuid }
+        // Once a user explicitly saves a target, ignore legacy rules without this timestamp;
+        // their file mtime may change later when history or application state is recorded.
+        val explicitlySaved = matching.filter { it.rule.targetSelectedAt > 0L }
+        val candidates = explicitlySaved.ifEmpty { matching }
+        return candidates.maxWithOrNull(
+            compareBy<SavedRule> { it.rule.targetSelectedAt.takeIf { at -> at > 0L } ?: it.modifiedAt }
+                .thenBy { it.rule.targetUuid },
+        )?.rule
+    }
 
     fun hasSelectedCountries(rule: ProxyIpSourceRule): Boolean =
         if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
