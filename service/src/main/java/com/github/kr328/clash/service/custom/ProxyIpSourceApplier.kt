@@ -8,6 +8,7 @@ import com.github.kr328.clash.common.custom.ProxyIpHistory
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSelection
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
+import com.github.kr328.clash.common.custom.ProxyIpSourceRuleSelection
 import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceEnabledStore
@@ -245,8 +246,11 @@ object ProxyIpSourceApplier {
             // Resolved before the lock is taken; best effort, nothing here may fail the subscription update.
             var pre = ProxyIpPreResolved.NONE
             runCatching {
-                ProxyIpSourceStore.list(app).filter { it.sourceUuid == sourceUuid.toString() }
-                    .forEach { pre += ProxyIpPreResolver.forRule(app, it) }
+                ProxyIpSourceStore.latestForSource(app, sourceUuid)?.let {
+                    if (ProxyIpSourceRuleSelection.hasSelectedCountries(it)) {
+                        pre += ProxyIpPreResolver.forRule(app, it)
+                    }
+                }
             }
             synchronized(applyLock) {
                 try {
@@ -278,8 +282,12 @@ object ProxyIpSourceApplier {
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String, pre: ProxyIpPreResolved,
     ) {
-        val rules = ProxyIpSourceStore.list(context).filter { it.sourceUuid == sourceUuid.toString() }
+        val rules = listOfNotNull(ProxyIpSourceStore.latestForSource(context, sourceUuid))
         if (rules.isEmpty()) return
+        if (!ProxyIpSourceRuleSelection.hasSelectedCountries(rules.single())) {
+            record(context, rules.single(), "未选择国家 IP，本次跳过", historyAttempt = true, trigger = "订阅更新")
+            return
+        }
         if (!manual && !ProxyIpSourceEnabledStore.isEnabled(context)) {
             rules.forEach { record(context, it, "自动应用已关闭，本次跳过", historyAttempt = true, trigger = "订阅更新") }
             return
