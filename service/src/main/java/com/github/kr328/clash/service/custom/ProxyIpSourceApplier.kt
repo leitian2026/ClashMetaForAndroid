@@ -73,7 +73,18 @@ object ProxyIpSourceApplier {
         if (targetUuid == null) false else runBlocking {
             val previous = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
             val restored = previous == null || previous.mode == rule.mode || restore(app, targetUuid)
-            restored && ProxyIpSourceStore.write(app, rule.copy(pendingRerun = "", history = previous?.history ?: rule.history)) // #180: the page's copy of the history may be older
+            val latestSavedAt = ProxyIpSourceStore.list(app)
+                .filter { it.sourceUuid == rule.sourceUuid }
+                .maxOfOrNull { it.targetSelectedAt } ?: 0L
+            val selectedAt = maxOf(System.currentTimeMillis(), latestSavedAt + 1L)
+            restored && ProxyIpSourceStore.write(
+                app,
+                rule.copy(
+                    pendingRerun = "",
+                    history = previous?.history ?: rule.history,
+                    targetSelectedAt = selectedAt,
+                ),
+            ) // #180: preserve the page's history snapshot and update only the explicit target-save timestamp
         }
     }
 
