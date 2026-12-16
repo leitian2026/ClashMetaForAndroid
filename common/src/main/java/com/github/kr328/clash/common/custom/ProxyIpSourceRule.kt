@@ -42,6 +42,8 @@ data class ProxyIpSourceRule(
     val lastBackups: Map<String, String> = emptyMap(),
     /** #180: server mode: which written target node stands on which backup country (node -> backup); kept by the writer. */
     val lastBackupNodes: Map<String, String> = emptyMap(),
+    /** Timestamp of the user's last explicit target save; rule/history writes must not change it. */
+    val targetSelectedAt: Long = 0L,
 ) {
     enum class Mode { Hosts, Server }
 
