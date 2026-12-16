@@ -26,6 +26,15 @@ object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
             ProxyIpSourceRuleSelection.latestForSource(saved, "source-b") == otherSource,
             "another subscription keeps its own newest target",
         )
+        val latestBySource = ProxyIpSourceRuleSelection.latestBySource(saved)
+        check(
+            latestBySource["source-a"] == selected && latestBySource["source-b"] == otherSource,
+            "automatic rerun batches contain only the newest target for each subscription",
+        )
+        check(
+            latestBySource["source-a"]?.targetUuid != old.targetUuid,
+            "an older target with a newer history-file modification time is excluded from automatic reruns",
+        )
         check(
             ProxyIpSourceRuleSelection.latestForSource(saved, "missing") == null,
             "a subscription without a rule has no automatic target",
