@@ -87,6 +87,12 @@ func queryGroup(name C.c_string, sortMode C.c_string) *C.char {
 //export healthCheck
 func healthCheck(completable unsafe.Pointer, name C.c_string) {
 	go func(name string) {
+		if ipdelay.TestNode(name) { // CUSTOM #1: a card's lightning button passes a node name: test only its addresses
+			C.complete(completable, nil)
+
+			return
+		}
+
 		tunnel.HealthCheck(name)
 		ipdelay.TestGroup(name) // CUSTOM: per-IP delay, only on user-triggered test
 

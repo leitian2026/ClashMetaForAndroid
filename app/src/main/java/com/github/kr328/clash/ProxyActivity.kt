@@ -99,6 +99,36 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 design.requests.send(ProxyDesign.Request.Reload(it.index))
                             }
                         }
+                        // CUSTOM #1: a card's lightning button tests only that node's addresses
+                        is ProxyDesign.Request.IpTest -> {
+                            launch {
+                                try {
+                                    withClash {
+                                        healthCheck(it.name)
+                                    }
+
+                                    val group = reloadLock.withPermit {
+                                        withClash {
+                                            queryProxyGroup(names[it.index], uiStore.proxySort)
+                                        }
+                                    }
+                                    val state = states[it.index]
+
+                                    state.now = group.now
+
+                                    design.updateTestedNode(
+                                        it.index,
+                                        it.name,
+                                        group.proxies,
+                                        group.type == "Selector",
+                                        state,
+                                        unorderedStates
+                                    )
+                                } finally {
+                                    design.endNodeIpTest(it.index, it.name)
+                                }
+                            }
+                        }
                         is ProxyDesign.Request.PatchMode -> {
                             design.showModeSwitchTips()
 

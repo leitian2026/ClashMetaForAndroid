@@ -4,11 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.view.MotionEvent
 import android.view.View
 import com.github.kr328.clash.common.compat.getDrawableCompat
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.custom.CheckMark
 import com.github.kr328.clash.design.custom.IpTextFitPaint
+import com.github.kr328.clash.design.custom.ProxyIpTestButton
 import com.github.kr328.clash.core.util.CountryFlag
 import com.github.kr328.clash.design.store.UiStore
 
@@ -36,6 +38,22 @@ class ProxyView(
     private val inUseDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     // CUSTOM #178: only IPv6 rows use adaptive text fitting; IPv4 drawing remains unchanged.
     private val ipTextFitPaint = IpTextFitPaint()
+    // CUSTOM #1: the per-card lightning button (tests only this card's IPs); logic lives in ProxyIpTestButton.
+    val ipTestButton = ProxyIpTestButton(this)
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        return ipTestButton.onTouch(event) || super.onTouchEvent(event)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ipTestButton.attach()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        ipTestButton.detach()
+    }
 
     // CUSTOM (CUSTOM.md #12): when the per-IP delays were measured (0 = unknown). The text under the
     // IP rows is computed when the view is drawn; nothing ticks to keep it up to date.
@@ -187,7 +205,7 @@ class ProxyView(
         val titleCount = paint.breakText(
             state.title,
             false,
-            mainTextWidth,
+            (mainTextWidth - ipTestButton.reserve()).coerceAtLeast(0f), // CUSTOM #1: keep clear of the lightning button
             null,
         )
 
@@ -322,5 +340,7 @@ class ProxyView(
                 }
             }
         }
+
+        ipTestButton.draw(canvas) // CUSTOM #1
     }
 }

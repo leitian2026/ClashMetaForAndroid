@@ -5,6 +5,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.design.component.ProxyView
 import com.github.kr328.clash.design.component.ProxyViewConfig
 import com.github.kr328.clash.design.component.ProxyViewState
+import com.github.kr328.clash.design.custom.bindIpTest
 
 class ProxyAdapter(
     private val config: ProxyViewConfig,
@@ -14,6 +15,10 @@ class ProxyAdapter(
 
     var selectable: Boolean = false
     var states: List<ProxyViewState> = emptyList()
+
+    // CUSTOM #1: the per-card lightning button: click callback and the nodes being tested right now
+    var ipTestClicked: ((String) -> Unit)? = null
+    val ipTesting = HashSet<String>()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         return Holder(ProxyView(config.context, config))
@@ -28,6 +33,8 @@ class ProxyAdapter(
             setOnClickListener {
                 clicked(current.proxy.name)
             }
+
+            bindIpTest(current.proxy.name, ipTestClicked, ipTesting.contains(current.proxy.name)) // CUSTOM #1
 
             val isSelector = selectable
 

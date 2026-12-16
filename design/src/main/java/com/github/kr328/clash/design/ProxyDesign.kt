@@ -12,6 +12,7 @@ import com.github.kr328.clash.design.adapter.ProxyAdapter
 import com.github.kr328.clash.design.adapter.ProxyPageAdapter
 import com.github.kr328.clash.design.component.ProxyMenu
 import com.github.kr328.clash.design.component.ProxyViewConfig
+import com.github.kr328.clash.design.custom.ProxyNodeIpTest
 import com.github.kr328.clash.design.databinding.DesignProxyBinding
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.design.store.UiStore
@@ -37,12 +38,20 @@ class ProxyDesign(
         data class Reload(val index: Int) : Request()
         data class Select(val index: Int, val name: String) : Request()
         data class UrlTest(val index: Int) : Request()
+        data class IpTest(val index: Int, val name: String) : Request() // CUSTOM #1: one card's lightning button
     }
 
     private val binding = DesignProxyBinding
         .inflate(context.layoutInflater, context.root, false)
 
     private var config = ProxyViewConfig(context, uiStore.proxyLine)
+
+    // CUSTOM #1: per-card lightning button bookkeeping
+    private val ipTest = ProxyNodeIpTest(
+        config,
+        { index -> adapter.states[index].urlTesting },
+        { index, name -> requests.trySend(Request.IpTest(index, name)) },
+    )
 
     private val menu: ProxyMenu by lazy {
         ProxyMenu(context, binding.menuView, overrideMode, uiStore, requests) {
@@ -76,6 +85,27 @@ class ProxyDesign(
         adapter.states[position].urlTesting = false
 
         updateUrlTestButtonStatus()
+    }
+
+    // CUSTOM #1: refresh only the card whose IPs were just tested (whole group if the list no longer lines up)
+    suspend fun updateTestedNode(
+        position: Int,
+        name: String,
+        proxies: List<Proxy>,
+        selectable: Boolean,
+        parent: ProxyState,
+        links: Map<String, ProxyState>
+    ) {
+        val replaced = withContext(Dispatchers.Main) {
+            ipTest.replace(position, name, proxies, parent)
+        }
+
+        if (!replaced) adapter.updateAdapter(position, proxies, selectable, parent, links)
+    }
+
+    // CUSTOM #1: stop the spinner of a card whose test ended without a refresh
+    fun endNodeIpTest(position: Int, name: String) {
+        ipTest.end(position, name)
     }
 
     suspend fun requestRedrawVisible() {
@@ -133,9 +163,9 @@ class ProxyDesign(
                     surface,
                     config,
                     List(groupNames.size) { index ->
-                        ProxyAdapter(config) { name ->
+                        ipTest.add(ProxyAdapter(config) { name ->
                             requests.trySend(Request.Select(index, name))
-                        }
+                        })
                     }
                 ) {
                     if (it == currentItem)

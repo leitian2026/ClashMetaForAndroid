@@ -1,7 +1,7 @@
 > 合并上游时，如果这里没写清楚，可以查旧文档 docs/custom/ 里对应编号的文件；查到的事实补回这里，写短。改代码、写文档不要照着旧文档做。
 # 功能变更索引
 
-#1｜代理页：每个 IPv4 的测速结果
+#1｜代理页：每个 IPv4 的测速结果；每张节点卡片右上角加小闪电，只测该卡片的 IPv4（healthCheck 传节点名，Go 侧 ipdelay.TestNode），测完只替换该卡片；转圈为 ValueAnimator，测完或脱离界面即停；无后台、无轮询。新增：ProxyIpTestButton.kt、ProxyNodeIpTest.kt、ipdelay/testnode.go
 #2｜构建改为手动
 #3｜构建前预下载 Gradle（带重试）
 #4｜固定签名（仅 build-debug）
