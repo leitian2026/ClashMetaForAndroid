@@ -55,7 +55,7 @@ object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
         check(
             ProxyIpSourceRuleSelection.latestForSource(
                 listOf(
-                    ProxyIpSourceRuleSelection.SavedRule(current.copy(targetSelectedAt = 200L), 100L),
+                    ProxyIpSourceRuleSelection.SavedRule(old.copy(targetSelectedAt = 200L), 100L),
                     ProxyIpSourceRuleSelection.SavedRule(selected.copy(targetSelectedAt = 200L), 100L),
                 ),
                 "source-a",
