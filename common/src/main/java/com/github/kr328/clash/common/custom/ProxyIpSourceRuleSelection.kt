@@ -16,6 +16,11 @@ object ProxyIpSourceRuleSelection {
         )?.rule
     }
 
+    fun latestBySource(rules: List<SavedRule>): Map<String, ProxyIpSourceRule> =
+        rules.groupBy { it.rule.sourceUuid }.mapNotNull { (sourceUuid, candidates) ->
+            latestForSource(candidates, sourceUuid)?.let { sourceUuid to it }
+        }.toMap()
+
     fun hasSelectedCountries(rule: ProxyIpSourceRule): Boolean =
         if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
             rule.nodeCountries[rule.hostsDomain].orEmpty().isNotEmpty()
