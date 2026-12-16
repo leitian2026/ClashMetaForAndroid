@@ -1,0 +1,670 @@
+diff -ruN a/adapter/outbound/vless.go b/adapter/outbound/vless.go
+--- a/adapter/outbound/vless.go
++++ b/adapter/outbound/vless.go
+@@ -351,7 +351,7 @@
+ 
+ // DialContext implements C.ProxyAdapter
+ func (v *Vless) DialContext(ctx context.Context, metadata *C.Metadata) (_ C.Conn, err error) {
+-	c, err := v.dialContext(ctx)
++	c, err := v.dialContext(xhttp.WithHedge(ctx)) // CUSTOM (CUSTOM.md #42): a TCP connection may get a second stream
+ 	if err != nil {
+ 		return nil, fmt.Errorf("%s connect error: %s", v.addr, err.Error())
+ 	}
+diff -ruN a/component/dialer/dialer.go b/component/dialer/dialer.go
+--- a/component/dialer/dialer.go
++++ b/component/dialer/dialer.go
+@@ -55,6 +55,11 @@
+ 		return nil, err
+ 	}
+ 
++	ips, err = excludeIPs(ctx, ips) // CUSTOM (CUSTOM.md #42): skip the addresses the caller asked to avoid
++	if err != nil {
++		return nil, err
++	}
++
+ 	tcpConcurrent := GetTcpConcurrent()
+ 
+ 	switch network {
+diff -ruN a/component/dialer/switchip.go b/component/dialer/switchip.go
+--- /dev/null
++++ b/component/dialer/switchip.go
+@@ -0,0 +1,55 @@
++package dialer
++
++// CUSTOM (CUSTOM.md #42, not part of upstream): lets the caller of DialContext say "not these
++// addresses". The xhttp transport uses it when a request got no first byte in time: the same
++// request is started again on a new connection that must not go to the address that was too slow.
++//
++// Nothing is remembered: the list lives in the context of that one dial and is gone with it.
++
++import (
++	"context"
++	"errors"
++	"net/netip"
++)
++
++// ErrNoOtherIP is returned by a dial that was asked to avoid addresses when no other one is left.
++var ErrNoOtherIP = errors.New("no other ip address to dial")
++
++type excludeKey struct{}
++
++// WithExcludedIPs makes the dials made with the returned context skip these addresses.
++func WithExcludedIPs(ctx context.Context, ips ...netip.Addr) context.Context {
++	skip := make([]netip.Addr, 0, len(ips))
++	for _, ip := range ips {
++		skip = append(skip, ip.Unmap())
++	}
++	return context.WithValue(ctx, excludeKey{}, skip)
++}
++
++// excludeIPs removes the excluded addresses of the context from the resolved ones. Without an
++// exclusion in the context it returns ips as they are.
++func excludeIPs(ctx context.Context, ips []netip.Addr) ([]netip.Addr, error) {
++	skip, _ := ctx.Value(excludeKey{}).([]netip.Addr)
++	if len(skip) == 0 {
++		return ips, nil
++	}
++
++	kept := make([]netip.Addr, 0, len(ips))
++	for _, ip := range ips {
++		skipped := false
++		for _, s := range skip {
++			if ip == s {
++				skipped = true
++				break
++			}
++		}
++		if !skipped {
++			kept = append(kept, ip)
++		}
++	}
++	if len(kept) == 0 {
++		return nil, ErrNoOtherIP
++	}
++
++	return kept, nil
++}
+diff -ruN a/transport/xhttp/client.go b/transport/xhttp/client.go
+--- a/transport/xhttp/client.go
++++ b/transport/xhttp/client.go
+@@ -319,7 +319,7 @@
+ func (c *Client) Dial(ctx context.Context) (net.Conn, error) {
+ 	switch c.mode {
+ 	case "stream-one":
+-		return c.DialStreamOne(ctx)
++		return c.dialStreamOneHedged(ctx) // CUSTOM (CUSTOM.md #42)
+ 	case "stream-up":
+ 		return c.DialStreamUp(ctx)
+ 	case "packet-up":
+@@ -344,7 +344,7 @@
+ }
+ 
+ func (c *Client) DialStreamOne(ctx context.Context) (net.Conn, error) {
+-	transport, _, err := c.getTransport()
++	transport, err := c.streamOneTransport(ctx) // CUSTOM (CUSTOM.md #42): same as getTransport unless this is a second stream
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -381,6 +381,7 @@
+ 			}
+ 		},
+ 	})
++	streamCtx = withHedgeExclusion(ctx, streamCtx) // CUSTOM (CUSTOM.md #42)
+ 
+ 	req, err := http.NewRequestWithContext(streamCtx, c.cfg.GetNormalizedUplinkHTTPMethod(), requestURL.String(), pr)
+ 	if err != nil {
+@@ -434,6 +435,7 @@
+ 		httputils.CloseTransport(transport)
+ 		reqCancel()
+ 	}
++	conn.entry = reuseEntryOf(transport) // CUSTOM (CUSTOM.md #42)
+ 
+ 	return conn, nil
+ }
+diff -ruN a/transport/xhttp/conn.go b/transport/xhttp/conn.go
+--- a/transport/xhttp/conn.go
++++ b/transport/xhttp/conn.go
+@@ -14,6 +14,8 @@
+ 	onClose func()
+ 	httputils.NetAddr
+ 
++	entry *reuseEntry // CUSTOM (CUSTOM.md #42): the pooled underlying connection of this stream, nil without reuse
++
+ 	// deadlines
+ 	deadline *time.Timer
+ }
+diff -ruN a/transport/xhttp/hedge.go b/transport/xhttp/hedge.go
+--- /dev/null
++++ b/transport/xhttp/hedge.go
+@@ -0,0 +1,108 @@
++package xhttp
++
++// CUSTOM (CUSTOM.md #42, not part of upstream): the glue between the xhttp client and hedgeConn
++// (hedgeconn.go): which dials may start a second stream, how that stream is opened (a new
++// underlying connection that avoids the address of the slow one) and what happens to the slow one.
++
++import (
++	"context"
++	"net"
++	"net/netip"
++	"time"
++
++	"github.com/metacubex/mihomo/component/dialer"
++
++	"github.com/metacubex/http"
++)
++
++// hedgeDialTimeout is the time the second stream has to connect.
++const hedgeDialTimeout = 10 * time.Second
++
++type hedgeKey struct{}
++
++// hedgeHint rides in the context of a dial. Without fresh it only says "this connection may get a
++// second stream" (set by WithHedge); with fresh it is the dial of that second stream.
++type hedgeHint struct {
++	fresh bool
++	skip  netip.Addr      // address of the slow stream
++	rt    *ReuseTransport // the new transport made for the second stream, to clean up when it fails
++}
++
++// WithHedge marks a dial of a TCP connection: when the node sends no first byte for a while, a second
++// stream to another address of the node may be started. UDP dials do not use it.
++func WithHedge(ctx context.Context) context.Context {
++	return context.WithValue(ctx, hedgeKey{}, &hedgeHint{})
++}
++
++func hedgeHintFrom(ctx context.Context) *hedgeHint {
++	h, _ := ctx.Value(hedgeKey{}).(*hedgeHint)
++	return h
++}
++
++// streamOneTransport is getTransport for stream-one. The second stream of a hedged connection gets a
++// transport of its own, so that it opens a new underlying connection (which avoids the slow address)
++// instead of joining the one that is slow.
++func (c *Client) streamOneTransport(ctx context.Context) (http.RoundTripper, error) {
++	if h := hedgeHintFrom(ctx); h != nil && h.fresh && c.uploadManager != nil {
++		rt := c.uploadManager.GetFreshTransport()
++		h.rt = rt
++		return rt, nil
++	}
++	transport, _, err := c.getTransport()
++	return transport, err
++}
++
++// withHedgeExclusion makes the dials of this request avoid the address of the slow stream.
++func withHedgeExclusion(ctx, streamCtx context.Context) context.Context {
++	if h := hedgeHintFrom(ctx); h != nil && h.fresh && h.skip.IsValid() {
++		return dialer.WithExcludedIPs(streamCtx, h.skip)
++	}
++	return streamCtx
++}
++
++// reuseEntryOf is the pooled underlying connection a request goes through (nil without reuse).
++func reuseEntryOf(transport http.RoundTripper) *reuseEntry {
++	if rt, ok := transport.(*ReuseTransport); ok {
++		return rt.entry
++	}
++	return nil
++}
++
++// dialStreamOneHedged is DialStreamOne, and a connection that may get a second stream when the
++// dial was marked with WithHedge.
++func (c *Client) dialStreamOneHedged(ctx context.Context) (net.Conn, error) {
++	conn, err := c.DialStreamOne(ctx)
++	if err != nil {
++		return nil, err
++	}
++	if hedgeHintFrom(ctx) == nil {
++		return conn, nil
++	}
++	return newHedgeConn(conn, c.hedgeRedial, markSlow), nil
++}
++
++// hedgeRedial opens the second stream on a new underlying connection that does not go to skip. It
++// fails when the node has no other address.
++func (c *Client) hedgeRedial(skip netip.Addr) (net.Conn, error) {
++	ctx, cancel := context.WithTimeout(context.Background(), hedgeDialTimeout)
++	defer cancel()
++
++	h := &hedgeHint{fresh: true, skip: skip}
++	conn, err := c.DialStreamOne(context.WithValue(ctx, hedgeKey{}, h))
++	if err != nil {
++		if h.rt != nil && h.rt.entry != nil {
++			h.rt.entry.close() // nothing connected on it, do not keep it in the pool
++		}
++		return nil, err
++	}
++
++	return conn, nil
++}
++
++// markSlow is told about the stream that lost: its underlying connection takes no new requests
++// (the ones on it carry on) and is closed when the last of them is done.
++func markSlow(conn net.Conn) {
++	if cc, ok := conn.(*Conn); ok && cc.entry != nil {
++		cc.entry.avoid.Store(true)
++	}
++}
+diff -ruN a/transport/xhttp/hedgeconn.go b/transport/xhttp/hedgeconn.go
+--- /dev/null
++++ b/transport/xhttp/hedgeconn.go
+@@ -0,0 +1,355 @@
++package xhttp
++
++// CUSTOM (CUSTOM.md #42, not part of upstream): when a proxied TCP connection got no first byte
++// from the node 3 seconds after the app wrote its first data, the same data is sent again on a new
++// stream that must go to another address of the node; the first stream that delivers a byte keeps
++// the connection, the other one is closed.
++//
++// Nothing runs on its own: the one-shot timer is started by the first Write of a connection and
++// stopped by the first byte (or by giving up). Nothing is remembered once the connection settled.
++
++import (
++	"net"
++	"net/netip"
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++const (
++	hedgeAfter    = 3 * time.Second // time without a first byte before the second stream starts
++	hedgeMaxBytes = 16 * 1024       // more than this written before the first byte: no second stream
++	hedgeReadSize = 8 * 1024        // size of the first read of the second stream
++)
++
++// hedgeAlt is the second stream of a connection.
++type hedgeAlt struct {
++	conn net.Conn
++	done chan struct{} // closed when the stream is no longer in the race
++	once sync.Once
++
++	mu   sync.Mutex
++	sent int // bytes of hedgeConn.buf already written to conn
++}
++
++func (a *hedgeAlt) finish() { a.once.Do(func() { close(a.done) }) }
++
++// sync writes what of data (a prefix of everything the app wrote) the stream does not have yet.
++func (a *hedgeAlt) sync(data []byte) error {
++	a.mu.Lock()
++	defer a.mu.Unlock()
++
++	if a.sent >= len(data) {
++		return nil
++	}
++	n, err := a.conn.Write(data[a.sent:])
++	a.sent += n
++
++	return err
++}
++
++// hedgeConn is the connection handed to the app. Until the first byte arrives it keeps what the
++// app wrote (at most hedgeMaxBytes); after that it is the stream that delivered the first byte.
++type hedgeConn struct {
++	redial func(skip netip.Addr) (net.Conn, error) // a stream that avoids the address skip
++	onSlow func(slow net.Conn)                     // told about the stream that lost
++	after  time.Duration
++	limit  int
++
++	settled atomic.Bool  // true: plain connection to cur (cur, pending are not written any more)
++	winner  atomic.Int32 // 0 not decided, 1 the first stream, 2 the second stream
++
++	rmu sync.Mutex // one Read at a time
++
++	mu       sync.Mutex
++	cur      net.Conn
++	alt      *hedgeAlt
++	buf      []byte
++	armed    bool
++	timer    *time.Timer
++	closed   bool
++	deadline time.Time
++	pending  []byte // bytes the second stream read before it took over
++}
++
++func newHedgeConn(first net.Conn, redial func(skip netip.Addr) (net.Conn, error), onSlow func(slow net.Conn)) *hedgeConn {
++	return &hedgeConn{cur: first, redial: redial, onSlow: onSlow, after: hedgeAfter, limit: hedgeMaxBytes}
++}
++
++// settleLocked turns the connection into a plain one. Callers hold c.mu.
++func (c *hedgeConn) settleLocked() {
++	c.settled.Store(true)
++	c.buf = nil
++	if c.timer != nil {
++		c.timer.Stop()
++	}
++	if alt := c.alt; alt != nil {
++		c.alt = nil
++		go func() { _ = alt.conn.Close() }()
++	}
++}
++
++func (c *hedgeConn) giveUp() {
++	c.mu.Lock()
++	c.settleLocked()
++	c.mu.Unlock()
++}
++
++// dropAlt ends the second stream. When the first stream has not decided yet, nothing is left to
++// race, so the connection becomes a plain one.
++func (c *hedgeConn) dropAlt(alt *hedgeAlt) {
++	c.mu.Lock()
++	if c.alt == alt {
++		c.alt = nil
++	}
++	if c.winner.Load() == 0 {
++		c.settleLocked()
++	}
++	c.mu.Unlock()
++
++	_ = alt.conn.Close()
++	alt.finish()
++}
++
++func remoteIP(conn net.Conn) (netip.Addr, bool) {
++	addr := conn.RemoteAddr()
++	if addr == nil {
++		return netip.Addr{}, false
++	}
++	ap, err := netip.ParseAddrPort(addr.String())
++	if err != nil {
++		return netip.Addr{}, false
++	}
++
++	return ap.Addr().Unmap(), true
++}
++
++func (c *hedgeConn) Write(b []byte) (int, error) {
++	if c.settled.Load() {
++		return c.cur.Write(b)
++	}
++
++	c.mu.Lock()
++	if c.settled.Load() {
++		c.mu.Unlock()
++		return c.cur.Write(b)
++	}
++	if c.closed {
++		c.mu.Unlock()
++		return 0, net.ErrClosed
++	}
++	if len(c.buf)+len(b) > c.limit { // too much to send again: no second stream
++		c.settleLocked()
++		cur := c.cur
++		c.mu.Unlock()
++		return cur.Write(b)
++	}
++	c.buf = append(c.buf, b...)
++	if !c.armed {
++		c.armed = true
++		c.timer = time.AfterFunc(c.after, c.hedge)
++	}
++	cur, alt, snap := c.cur, c.alt, c.buf
++	c.mu.Unlock()
++
++	n, err := cur.Write(b)
++	if alt == nil {
++		return n, err
++	}
++
++	aerr := alt.sync(snap)
++	if aerr != nil {
++		c.dropAlt(alt)
++	}
++	if err != nil && aerr == nil && c.winner.Load() == 2 {
++		// the first stream was closed because the second one took over, which has the data
++		return len(b), nil
++	}
++
++	return n, err
++}
++
++func (c *hedgeConn) Read(b []byte) (int, error) {
++	c.rmu.Lock()
++	defer c.rmu.Unlock()
++
++	for {
++		if c.settled.Load() {
++			if len(c.pending) > 0 {
++				n := copy(b, c.pending)
++				c.pending = c.pending[n:]
++				return n, nil
++			}
++			return c.cur.Read(b)
++		}
++
++		c.mu.Lock()
++		cur := c.cur
++		c.mu.Unlock()
++
++		n, err := cur.Read(b)
++		if n > 0 {
++			if c.winner.CompareAndSwap(0, 1) { // the first byte came from this stream
++				c.mu.Lock()
++				c.settleLocked()
++				c.mu.Unlock()
++				return n, err
++			}
++			// the second stream was first: these bytes are dropped, it sends them again
++			n = 0
++		}
++		if n == 0 && err == nil && c.winner.Load() == 0 {
++			continue
++		}
++
++		// this stream ended without a byte, or lost: the second stream (if any) decides
++		c.mu.Lock()
++		alt := c.alt
++		c.mu.Unlock()
++		if alt != nil {
++			<-alt.done
++		}
++		if c.winner.Load() == 2 {
++			continue // settled by the second stream, the loop starts with its bytes
++		}
++
++		c.giveUp()
++		if err == nil {
++			err = net.ErrClosed
++		}
++		return 0, err
++	}
++}
++
++// hedge runs when the timer fires: no first byte yet, start the second stream.
++func (c *hedgeConn) hedge() {
++	c.mu.Lock()
++	if c.settled.Load() || c.closed {
++		c.mu.Unlock()
++		return
++	}
++	first := c.cur
++	c.mu.Unlock()
++
++	ip, ok := remoteIP(first)
++	if !ok {
++		c.giveUp()
++		return
++	}
++	conn, err := c.redial(ip)
++	if err != nil { // no other address, or it does not connect: keep waiting for the first stream
++		c.giveUp()
++		return
++	}
++	alt := &hedgeAlt{conn: conn, done: make(chan struct{})}
++
++	c.mu.Lock()
++	if c.settled.Load() || c.closed {
++		c.mu.Unlock()
++		_ = conn.Close()
++		return
++	}
++	c.alt = alt
++	snap := c.buf
++	dl := c.deadline
++	c.mu.Unlock()
++
++	if !dl.IsZero() {
++		_ = conn.SetDeadline(dl)
++	}
++	if err := alt.sync(snap); err != nil {
++		c.dropAlt(alt)
++		return
++	}
++	go c.readAlt(alt)
++}
++
++// readAlt waits for the first byte of the second stream.
++func (c *hedgeConn) readAlt(alt *hedgeAlt) {
++	tmp := make([]byte, hedgeReadSize)
++	n, _ := alt.conn.Read(tmp)
++	if n > 0 && c.winner.CompareAndSwap(0, 2) {
++		c.takeOver(alt, tmp[:n])
++		return
++	}
++	// the first stream was faster, or this one failed before a byte
++	c.dropAlt(alt)
++}
++
++// takeOver makes the second stream the connection and closes the first one.
++func (c *hedgeConn) takeOver(alt *hedgeAlt, first []byte) {
++	c.mu.Lock()
++	old := c.cur
++	c.cur = alt.conn
++	c.alt = nil
++	c.pending = first
++	c.buf = nil
++	if c.timer != nil {
++		c.timer.Stop()
++	}
++	dl := c.deadline
++	closed := c.closed
++	c.settled.Store(true)
++	c.mu.Unlock()
++
++	if !dl.IsZero() {
++		_ = alt.conn.SetDeadline(dl)
++	}
++	if closed {
++		_ = alt.conn.Close()
++	}
++	if c.onSlow != nil {
++		c.onSlow(old)
++	}
++	_ = old.Close() // wakes the Read that is waiting on it
++	alt.finish()
++}
++
++func (c *hedgeConn) Close() error {
++	c.mu.Lock()
++	c.closed = true
++	if c.timer != nil {
++		c.timer.Stop()
++	}
++	cur, alt := c.cur, c.alt
++	c.alt = nil
++	c.mu.Unlock()
++
++	if alt != nil {
++		_ = alt.conn.Close()
++	}
++
++	return cur.Close()
++}
++
++func (c *hedgeConn) LocalAddr() net.Addr {
++	c.mu.Lock()
++	cur := c.cur
++	c.mu.Unlock()
++	return cur.LocalAddr()
++}
++
++func (c *hedgeConn) RemoteAddr() net.Addr {
++	c.mu.Lock()
++	cur := c.cur
++	c.mu.Unlock()
++	return cur.RemoteAddr()
++}
++
++// SetDeadline: Conn treats the read, write and both deadlines the same way, so does this.
++func (c *hedgeConn) SetDeadline(t time.Time) error {
++	c.mu.Lock()
++	c.deadline = t
++	cur, alt := c.cur, c.alt
++	c.mu.Unlock()
++
++	err := cur.SetDeadline(t)
++	if alt != nil {
++		_ = alt.conn.SetDeadline(t)
++	}
++
++	return err
++}
++
++func (c *hedgeConn) SetReadDeadline(t time.Time) error  { return c.SetDeadline(t) }
++func (c *hedgeConn) SetWriteDeadline(t time.Time) error { return c.SetDeadline(t) }
+diff -ruN a/transport/xhttp/reuse.go b/transport/xhttp/reuse.go
+--- a/transport/xhttp/reuse.go
++++ b/transport/xhttp/reuse.go
+@@ -20,6 +20,7 @@
+ 	unreusableAt  time.Time
+ 
+ 	closed atomic.Bool
++	avoid  atomic.Bool // CUSTOM (CUSTOM.md #42): too slow, takes no new requests and is closed when its last one is done
+ }
+ 
+ func (entry *reuseEntry) isClosed() bool {
+@@ -106,7 +107,7 @@
+ 		if entry.isClosed() {
+ 			continue
+ 		}
+-		if entry.leftRequests.Load() <= 0 && entry.openUsage.Load() == 0 {
++		if (entry.leftRequests.Load() <= 0 || entry.avoid.Load()) && entry.openUsage.Load() == 0 { // CUSTOM (CUSTOM.md #42): avoid
+ 			entry.close()
+ 			continue
+ 		}
+@@ -131,7 +132,7 @@
+ 
+ 	if remaining == 0 {
+ 		now := time.Now()
+-		if entry.leftRequests.Load() <= 0 ||
++		if entry.leftRequests.Load() <= 0 || entry.avoid.Load() || // CUSTOM (CUSTOM.md #42): avoid
+ 			(entry.maxReuseTimes > 0 && entry.reuseCount.Load() >= entry.maxReuseTimes) ||
+ 			(!entry.unreusableAt.IsZero() && now.After(entry.unreusableAt)) {
+ 			entry.close()
+@@ -142,7 +143,7 @@
+ func (m *ReuseManager) pickLocked() *reuseEntry {
+ 	var best *reuseEntry
+ 	for _, entry := range m.entries {
+-		if entry.isClosed() {
++		if entry.isClosed() || entry.avoid.Load() { // CUSTOM (CUSTOM.md #42): avoid
+ 			continue
+ 		}
+ 		if entry.leftRequests.Load() <= 0 {
+@@ -190,6 +191,25 @@
+ 	return entry
+ }
+ 
++// GetFreshTransport is GetTransport that always makes a new pooled connection (CUSTOM.md #42: the
++// second stream of a hedged connection must not join the one that is slow).
++func (m *ReuseManager) GetFreshTransport() *ReuseTransport {
++	now := time.Now()
++
++	m.mu.Lock()
++	defer m.mu.Unlock()
++
++	m.cleanupLocked(now)
++
++	entry := m.newEntryLocked(m.maker(), now)
++	entry.openUsage.Add(1)
++	if entry.leftRequests.Load() > 0 {
++		entry.leftRequests.Add(-1)
++	}
++
++	return &ReuseTransport{entry: entry}
++}
++
+ func (m *ReuseManager) GetTransport() http.RoundTripper {
+ 	now := time.Now()
+ 
