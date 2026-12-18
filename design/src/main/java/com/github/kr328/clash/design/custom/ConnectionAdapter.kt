@@ -72,7 +72,9 @@ object ConnectionText {
 
             append(leaf)
 
-            if (item.nodeIp.isNotEmpty()) append(" · ").append(item.nodeIp)
+            val address = nodeAddress(item)
+
+            if (address.isNotEmpty()) append(" · ").append(address)
         }
     }
 
@@ -107,31 +109,59 @@ object ConnectionText {
             R.string.connection_label_target,
             if (item.host.isNotEmpty() && item.ip.isNotEmpty()) "$target (${item.ip})" else target,
         )
-        add(R.string.connection_label_source, item.source)
         add(
             R.string.connection_label_network,
             listOf(item.network.uppercase(Locale.ROOT), item.type)
                 .filter { it.isNotEmpty() }
                 .joinToString(" · "),
         )
-        // the core lists the carrying node first; the route reads better from the group to the node
-        add(R.string.connection_label_chain, item.chains.asReversed().joinToString(" → "))
-        add(R.string.connection_label_verdict, verdict(context, item))
+
+        // the result line already holds the route and the rule; the route alone only when there is no rule
+        val verdict = verdict(context, item)
+
+        if (verdict.isEmpty()) {
+            // the core lists the carrying node first; the route reads better from the group to the node
+            add(R.string.connection_label_chain, item.chains.asReversed().joinToString(" → "))
+        } else {
+            add(R.string.connection_label_verdict, verdict)
+        }
+
         add(R.string.connection_label_node_ip, nodeIp(item))
-        add(R.string.connection_label_rule, rule(item))
         add(R.string.connection_label_app, item.process)
         add(R.string.connection_label_start, time(context, item.start, "yyyy-MM-dd HH:mm:ss"))
+        add(R.string.connection_label_duration, duration(context, item))
         add(R.string.connection_label_traffic, traffic(item))
 
         return lines.joinToString("\n")
     }
 
+    // "ip:port"; the port is the one the node is configured with
+    private fun nodeAddress(item: ConnectionItem): String {
+        return ConnectionFormat.address(item.nodeIp, item.nodePort)
+    }
+
     private fun nodeIp(item: ConnectionItem): String {
-        if (item.nodeIp.isEmpty()) return ""
+        val address = nodeAddress(item)
+
+        if (address.isEmpty()) return ""
 
         val flag = CountryFlag.of(item.nodeCountry)
 
-        return if (flag.isEmpty()) item.nodeIp else "$flag ${item.nodeIp}"
+        return if (flag.isEmpty()) address else "$flag $address"
+    }
+
+    // how long the connection has lasted when the dialog is opened (the list does not refresh under it)
+    private fun duration(context: Context, item: ConnectionItem): String {
+        if (item.start <= 0) return ""
+
+        return ConnectionFormat.duration(
+            System.currentTimeMillis() - item.start,
+            context.getString(R.string.connection_unit_day),
+            context.getString(R.string.connection_unit_hour),
+            context.getString(R.string.connection_unit_minute),
+            context.getString(R.string.connection_unit_second),
+            context.getString(R.string.connection_unit_separator),
+        )
     }
 
     // CUSTOM.md #39: "Direct ← GeoSite,cn": says why a connection did not go through the proxy
@@ -148,9 +178,16 @@ object ConnectionText {
     }
 
     private fun verdict(context: Context, item: ConnectionItem): String {
-        val r = rule(item)
+        val raw = rule(item)
 
-        if (r.isEmpty()) return ""
+        if (raw.isEmpty()) return ""
+
+        // the catch-all rule is named as such, any other rule is shown as written
+        val r = if (ConnectionFormat.isFallbackRule(item.rule, item.payload)) {
+            context.getString(R.string.connection_rule_fallback)
+        } else {
+            raw
+        }
 
         return when (leafKind(item)) {
             LeafKind.Direct -> context.getString(R.string.connection_verdict_direct, r)

@@ -58,6 +58,7 @@ fun main() {
     ProxyIpSourceRenameTests.run()
     UpdateRetryPolicyTests.run()
     ConfigProxyCountTests.run()
+    ConnectionFormatTests.run()
     SavedIpSortVisibilityTests.run()
     CloneAppKeyTests.run()
     CountryFlagTests.run()

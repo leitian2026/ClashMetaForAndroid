@@ -122,6 +122,8 @@ on:
       - 'design/src/main/java/com/github/kr328/clash/design/custom/CountryFlag.kt'
       - 'tests/custom/CloneAppKeyTests.kt'
       - 'tests/custom/CountryFlagTests.kt'
+      - 'design/src/main/java/com/github/kr328/clash/design/custom/ConnectionFormat.kt'
+      - 'tests/custom/ConnectionFormatTests.kt'
       - 'tests/custom/StampedCacheTests.kt'
       - 'tests/custom/NotificationDisplayPolicyTests.kt'
       - 'tests/custom/IpTextFitTests.kt'

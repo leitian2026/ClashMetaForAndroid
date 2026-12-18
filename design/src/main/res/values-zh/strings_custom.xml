@@ -37,7 +37,7 @@
     <string name="connection_label_source">来源</string>
     <string name="connection_label_network">网络</string>
     <string name="connection_label_chain">链路</string>
-    <string name="connection_label_node_ip">节点最近使用的 IP</string>
+    <string name="connection_label_node_ip">节点地址（最近用的 IP + 配置的端口）</string>
     <string name="connection_label_rule">规则</string>
     <string name="connection_label_app">应用</string>
     <string name="connection_label_start">开始</string>
@@ -558,4 +558,16 @@
     <string name="carrier_switch_enabled_label">自动切换运营商</string>
     <string name="carrier_switch_enabled_save_failed">自动切换开关保存失败</string>
     <string name="carrier_switch_home_disabled">自动切换运营商：已关闭</string>
+    <string name="connection_label_duration">已持续</string>
+    <string name="connection_unit_day">天</string>
+    <string name="connection_unit_hour">小时</string>
+    <string name="connection_unit_minute">分</string>
+    <string name="connection_unit_second">秒</string>
+    <string name="connection_unit_separator"></string>
+    <string name="connection_rule_fallback">兜底（Match）</string>
+    <string name="connection_copy">复制</string>
+    <string name="connection_copy_host">域名</string>
+    <string name="connection_copy_dest_ip">目标 IP</string>
+    <string name="connection_copy_node_ip">节点 IP</string>
+    <string name="connection_copied">已复制</string>
 </resources>

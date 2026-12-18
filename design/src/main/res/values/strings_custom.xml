@@ -37,7 +37,7 @@
     <string name="connection_label_source">Source</string>
     <string name="connection_label_network">Network</string>
     <string name="connection_label_chain">Route</string>
-    <string name="connection_label_node_ip">Most recently used node IP</string>
+    <string name="connection_label_node_ip">Node address (latest IP + configured port)</string>
     <string name="connection_label_rule">Rule</string>
     <string name="connection_label_app">App</string>
     <string name="connection_label_start">Started</string>
@@ -558,4 +558,16 @@ This device is saved first; \"Undo last cloud restore\" in the menu goes back.</
     <string name="carrier_switch_enabled_label">Automatic carrier switching</string>
     <string name="carrier_switch_enabled_save_failed">Could not save the automatic switching setting.</string>
     <string name="carrier_switch_home_disabled">Automatic carrier switching: off</string>
+    <string name="connection_label_duration">Duration</string>
+    <string name="connection_unit_day">d</string>
+    <string name="connection_unit_hour">h</string>
+    <string name="connection_unit_minute">m</string>
+    <string name="connection_unit_second">s</string>
+    <string name="connection_unit_separator">" "</string>
+    <string name="connection_rule_fallback">Fallback (Match)</string>
+    <string name="connection_copy">Copy</string>
+    <string name="connection_copy_host">Domain</string>
+    <string name="connection_copy_dest_ip">Target IP</string>
+    <string name="connection_copy_node_ip">Node IP</string>
+    <string name="connection_copied">Copied</string>
 </resources>

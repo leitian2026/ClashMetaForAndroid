@@ -1,6 +1,7 @@
 package com.github.kr328.clash.design.custom
 
 import android.content.Context
+import android.content.DialogInterface
 import android.view.View
 import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.SimpleItemAnimator
@@ -130,13 +131,25 @@ class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(co
     suspend fun showDetail(item: ConnectionItem): Boolean {
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine<Boolean> { ctx ->
-                MaterialAlertDialogBuilder(context)
+                val copies = ConnectionCopy.entries(context, item)
+                val builder = MaterialAlertDialogBuilder(context)
                     .setTitle(ConnectionText.target(item))
                     .setMessage(ConnectionText.detail(context, item))
                     .setPositiveButton(R.string.connection_close) { _, _ -> ctx.resume(true) }
                     .setNegativeButton(R.string.close) { _, _ -> }
-                    .show()
-                    .setOnDismissListener { if (!ctx.isCompleted) ctx.resume(false) }
+
+                if (copies.isNotEmpty()) builder.setNeutralButton(R.string.connection_copy, null)
+
+                val dialog = builder.show()
+
+                dialog.setOnDismissListener { if (!ctx.isCompleted) ctx.resume(false) }
+
+                // set after show(): this way "copy" does not close the detail
+                if (copies.isNotEmpty()) {
+                    dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+                        ConnectionCopy.choose(context, copies)
+                    }
+                }
             }
         }
     }
