@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- changes.md #184 -->
-    <string name="custom_auto_test_interval">Auto test interval (seconds, empty = off)</string>
+    <string name="custom_auto_test_interval">Auto test interval</string>
     <string name="custom_auto_test_off">Off (no automatic test)</string>
+    <string name="custom_auto_test_custom">Custom…</string>
+    <string name="custom_auto_test_seconds">Every %1$d seconds</string>
+    <string name="custom_auto_test_input_hint">Seconds (positive whole number)</string>
 </resources>

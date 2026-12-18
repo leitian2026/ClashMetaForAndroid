@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- changes.md #184 -->
-    <string name="custom_auto_test_interval">自动测速间隔（秒，留空关闭）</string>
+    <string name="custom_auto_test_interval">自动测速间隔</string>
     <string name="custom_auto_test_off">关闭（不自动测速）</string>
+    <string name="custom_auto_test_custom">自定义…</string>
+    <string name="custom_auto_test_seconds">每 %1$d 秒</string>
+    <string name="custom_auto_test_input_hint">秒数（正整数）</string>
 </resources>
