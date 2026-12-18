@@ -106,7 +106,7 @@ object ProxyIpSourceRerun {
 
     /** True when [rule] should switch to [selectedName] for this event (the same checks the locked step makes). */
     private fun shouldFollow(app: Context, rule: ProxyIpSourceRule, groupName: String, selectedName: String, ticket: Long?): Boolean {
-        if (rule.mode != ProxyIpSourceRule.Mode.Hosts || !rule.hostsAutoTarget) return false
+        if (rule.mode != ProxyIpSourceRule.Mode.Hosts) return false
         if (!ProxyIpSelectionGate.groupMatches(rule.followGroup, groupName)) return false
         if (ticket != null && !selectionTickets.isLatest(ticket, groupName, rule.followGroup)) return false
         val action = ProxyIpSelectionGate.decide(rule.hostsDomain, rule.pendingRerun, selectedName) {
@@ -163,7 +163,7 @@ object ProxyIpSourceRerun {
         val scan = ProxyIpSourceCaches.scans.get(file) { runCatching { it.readText(Charsets.UTF_8) }.getOrNull() }?.scan ?: return false
         return ProxyIpSelectionGate.sameKey(
             ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, scan), ProxyIpSourceAutoTarget.resolve(selectedName, scan),
-            ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain), ProxyIpNodeCountries.countriesFor(rule, selectedName),
+            ProxyIpNodeCountries.effective(rule, rule.hostsDomain, scan), ProxyIpNodeCountries.effective(rule, selectedName, scan),
             rule.pendingRerun, rule.lastWrittenIps.isNotEmpty(), rule.lastResult,
         )
     }

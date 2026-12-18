@@ -354,18 +354,19 @@ object ProxyIpSourceApplier {
             ?: return Built.Failed("读取来源配置失败")
         if (!indexed.scan.hasProxiesSection) return Built.Failed("来源配置没有 proxies 列表")
         val targetText = readText(targetFile) ?: return Built.Failed("读取目标配置失败")
-        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
+        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts
         // CUSTOM #180: one scan of exactly this target text (cached while the file is unchanged), shared with the planner.
         val targetScan = lazy { ProxyIpSourceCaches.scans.getForText(targetFile, targetText, ::readText).scan }
+        // CUSTOM #180: the followed node's own countries, or those of the node it shares a server with (see ProxyIpNodeCountries).
+        val countries = if (automaticHosts) ProxyIpNodeCountries.effective(rule, rule.hostsDomain, targetScan.value) else rule.selectedCountries.toSet()
         // The target is checked before any domain is resolved, so a missing target never costs a core query.
         val planningRule = if (automaticHosts) {
             val resolvedDomain = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan.value)
                 ?: return Built.Failed("自动目标查不到（所选节点 server 不存在或为空），跳过", staleNode = true)
             // CUSTOM #180: an IP server cannot be a hosts key; decided before any domain is resolved, so no core query is made.
             if (ProxyIpSourceAutoTarget.isIpLiteral(resolvedDomain)) return Built.Failed(ProxyIpResultText.IP_LITERAL_SKIPPED)
-            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain)
+            ProxyIpSourceAutoTarget.planningRule(rule, resolvedDomain, countries)
         } else rule
-        val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
         val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
         // CUSTOM #180: the rule's reachability switch: IPs that failed the check through the node are no candidates; a run
         // without a matching check (made before the lock, see ProxyIpReachCheck) writes nothing.

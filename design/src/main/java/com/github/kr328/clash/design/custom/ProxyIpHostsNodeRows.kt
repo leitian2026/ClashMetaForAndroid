@@ -32,10 +32,14 @@ internal class ProxyIpHostsNodeRows(
         rule: ProxyIpSourceRule?,
     ) {
         val countries = sourceNodes.mapNotNull { ProxyCountryMatcher.match(it.name).countryCode }.distinct().sorted()
+        val picks = rule?.nodeCountries.orEmpty() + selections
         scan.nodes.forEach { node ->
-            val chosen = selections[node.name] ?: rule?.nodeCountries?.get(node.name) ?: emptySet()
+            // a node with no entry of its own uses the countries of the node it shares a server with (shown, not saved)
+            val donor = ProxyIpNodeCountries.inheritedFrom(picks, node.name, scan.nodes)
+            val chosen = picks[node.name] ?: donor?.let { picks[it] } ?: emptySet()
+            val inherited = donor?.let { context.getString(R.string.proxy_ip_source_node_inherited, it) }.orEmpty()
             container.addView(TextView(context).apply {
-                text = keyLine(node, ProxyIpNodeCountries.summary(chosen, ProxyIpCountryText::label))
+                text = keyLine(node, ProxyIpNodeCountries.summary(chosen, ProxyIpCountryText::label) + inherited)
                 setPadding(0, dp(6), 0, dp(6))
                 setOnClickListener { openPicker(node.name, countries, chosen, selections) }
             })

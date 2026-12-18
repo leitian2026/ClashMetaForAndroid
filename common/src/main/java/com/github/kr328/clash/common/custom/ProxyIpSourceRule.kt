@@ -6,12 +6,10 @@ data class ProxyIpSourceRule(
     val targetUuid: String,
     val mode: Mode,
     val selectedCountries: List<String> = emptyList(),
-    /** Country overrides keyed by target node; missing keys inherit the rule selection. */
+    /** Automatic hosts mode: countries picked per target node name. A node without an entry uses another node's with the same server (see [ProxyIpNodeCountries.effective]); an empty entry means none. */
     val nodeCountries: Map<String, Set<String>> = emptyMap(),
     val countPerCountry: Int = 1,
     val hostsDomain: String = "",
-    /** Automatically follow the currently selected proxy node server domain. */
-    val hostsAutoTarget: Boolean = false,
     val hostsOriginalEntry: String = "",
     /** Apply source ports together with hosts IPs; disabled by default. */
     val applyPort: Boolean = false,

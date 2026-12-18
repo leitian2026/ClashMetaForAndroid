@@ -154,17 +154,13 @@ internal object ProxyIpReachLoop {
 
     /**
      * The node of the target config the IPs of [key] are tested through: the key itself in server mode; the followed
-     * node in automatic hosts mode; the first node whose server is the hosts key otherwise. Null when none is there.
+     * node in hosts mode. Null when none is there.
      */
     fun testNode(rule: ProxyIpSourceRule, key: String, scan: ProxyServerScanner.Result): String? {
         val nodes = scan.nodes
         return when {
             rule.mode == ProxyIpSourceRule.Mode.Server -> key.takeIf { name -> nodes.any { it.name == name } }
-            rule.hostsAutoTarget -> rule.hostsDomain.takeIf { name -> nodes.any { it.name == name } }
-            else -> {
-                val domain = rule.hostsDomain.trim().trimEnd('.')
-                nodes.firstOrNull { it.server.trim().trimEnd('.').equals(domain, ignoreCase = true) }?.name
-            }
+            else -> rule.hostsDomain.takeIf { name -> nodes.any { it.name == name } }
         }
     }
 }

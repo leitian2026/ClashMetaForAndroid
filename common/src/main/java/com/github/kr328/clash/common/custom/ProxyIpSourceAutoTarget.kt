@@ -24,22 +24,19 @@ object ProxyIpSourceAutoTarget {
         return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all(Char::isDigit) && part.toInt() <= 255 }
     }
 
-    /** CUSTOM #180: prepare a temporary rule for planning without losing node-name country overrides. */
-    fun planningRule(rule: ProxyIpSourceRule, domain: String): ProxyIpSourceRule {
-        val selectedName = rule.hostsDomain
-        val countries = ProxyIpNodeCountries.countriesFor(rule, selectedName)
-        return rule.copy(
+    /** CUSTOM #180: prepare a temporary rule for planning: the hosts key replaces the node name and carries the followed node's countries. */
+    fun planningRule(rule: ProxyIpSourceRule, domain: String, countries: Set<String>): ProxyIpSourceRule =
+        rule.copy(
             hostsDomain = domain,
             nodeCountries = rule.nodeCountries + (domain to countries),
         )
-    }
 
     /** CUSTOM #180: retain the selected node name and its persisted overrides after planning. */
     fun keepSelected(
         planned: ProxyIpSourceRule,
         original: ProxyIpSourceRule,
     ): ProxyIpSourceRule {
-        if (original.mode != ProxyIpSourceRule.Mode.Hosts || !original.hostsAutoTarget) {
+        if (original.mode != ProxyIpSourceRule.Mode.Hosts) {
             return planned
         }
         return planned.copy(

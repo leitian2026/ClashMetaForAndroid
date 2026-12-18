@@ -18,7 +18,6 @@ import com.github.kr328.clash.common.custom.ProxyCountryMatcher
 import com.github.kr328.clash.common.custom.ProxyIpHistory
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
-import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceTargetFollow
 import com.github.kr328.clash.common.custom.ProxyServerScanner
@@ -68,12 +67,14 @@ class ProxyIpSourceDesign(
     }
     private val targetButton = actionButton(R.string.proxy_ip_source_choose_target)
     private val modeButton = actionButton(R.string.proxy_ip_source_mode_hosts)
-    private val domainInput = EditText(context).apply {
-        hint = context.getString(R.string.proxy_ip_source_domain)
+    private val domainInput = EditText(context).apply { // CUSTOM #180: hidden, holds the followed node's name
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         setSingleLine(true)
     }
-    private val hostsKeyButton = actionButton(R.string.proxy_ip_source_choose_hosts_key)
+    private val hostsKeyText = TextView(context).apply { // CUSTOM #180: shows the followed node, nothing to choose
+        textSize = 16f
+        setPadding(dp(4), dp(4), 0, dp(8))
+    }
     private val followGroupButton = actionButton(R.string.proxy_ip_source_follow_group_all)
     private val applyPortCheck = CheckBox(context).apply {
         setText(R.string.proxy_ip_source_apply_port)
@@ -161,13 +162,11 @@ class ProxyIpSourceDesign(
     private var targets: List<Profile> = initialTargets
     private var sourceScan: ProxyServerScanner.Result? = null
     private var targetScan: ProxyServerScanner.Result? = null
-    private var hostsKeys: List<ProxyHostsKeyScanner.Key> = emptyList()
     private val selectedNodeCountries = LinkedHashMap<String, String>()
     private val nodeCountrySelections = LinkedHashMap<String, Set<String>>()
     private var currentRule: ProxyIpSourceRule? = null
     private var suppressRuleInvalidation = false
     private var mode = ProxyIpSourceRule.Mode.Hosts
-    private var hostsAutoTarget = false
     private var followGroup = ""
     private var autoNodeText = ""
     private val selectedCountries = LinkedHashSet<String>()
@@ -204,32 +203,11 @@ class ProxyIpSourceDesign(
         domainInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                hostsKeyButton.text = s?.toString()?.takeIf { it.isNotBlank() }
-                    ?: context.getString(R.string.proxy_ip_source_choose_hosts_key)
                 if (!suppressRuleInvalidation) currentRule = currentRule?.copy(lastResult = "")
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
-        hostsKeyButton.setOnClickListener { // CUSTOM #180: a picker (auto / the target's hosts keys / manual input), not a toggle
-            ProxyIpSourcePickers.chooseHostsKey(context, hostsKeys, domainInput.text.toString(), hostsAutoTarget,
-                onAuto = {
-                    hostsAutoTarget = true
-                    domainInput.setText("") // a manual key is not the followed node's name
-                    renderMode()
-                    renderNodes()
-                    requests.trySend(Request.RefreshAutoNode)
-                },
-                onSelected = { key ->
-                    hostsAutoTarget = false
-                    domainInput.setText(key)
-                    renderMode()
-                    renderNodes()
-                })
-        }
         followGroupButton.setOnClickListener { requests.trySend(Request.ChooseFollowGroup) }
-        domainInput.setOnClickListener { ProxyIpSourcePickers.enterHostsKey(context, domainInput.text.toString()) { key ->
-            domainInput.setText(key)
-        } }
 
         val scroll = ScrollView(context)
         scroll.addView(body)
@@ -248,7 +226,7 @@ class ProxyIpSourceDesign(
         body.addView(modeCaption, fullWidth())
         body.addView(modeButton, fullWidth())
         body.addView(keyCaption, fullWidth())
-        body.addView(hostsKeyButton, fullWidth())
+        body.addView(hostsKeyText, fullWidth())
         body.addView(groupCaption, fullWidth())
         body.addView(followGroupButton, fullWidth())
         body.addView(applyPortCheck, fullWidth())
@@ -309,14 +287,11 @@ class ProxyIpSourceDesign(
         profile: Profile,
         scan: ProxyServerScanner.Result?,
         rule: ProxyIpSourceRule?,
-        keys: List<ProxyHostsKeyScanner.Key> = emptyList(),
     ) {
         val targetChanged = target != null && target?.uuid != profile.uuid
-        hostsKeys = keys
         target = profile
         targetScan = scan
         currentRule = if (targetChanged) rule?.copy(lastResult = "") else rule
-        hostsAutoTarget = rule?.hostsAutoTarget ?: false
         followGroup = rule?.followGroup.orEmpty()
         autoNodeText = ""
         renderTargetButton()
@@ -377,7 +352,7 @@ class ProxyIpSourceDesign(
 
     fun showAutoNode(text: String) {
         autoNodeText = text
-        if (hostsAutoTarget) renderMode()
+        if (mode == ProxyIpSourceRule.Mode.Hosts) renderMode()
     }
 
     /** CUSTOM #180: the IPs of the last write, one per line in monospace; the ones that write added carry a "+". */
@@ -521,7 +496,7 @@ class ProxyIpSourceDesign(
     /** CUSTOM #180: a fingerprint of the editable fields; compared only when an automatic switch is about to happen. */
     private fun draftKey(): String = ProxyIpSourceTargetFollow.draftKey(
         source?.uuid?.toString(), mode.name + (if (reachCheckCheck.isChecked) "+reach" else "") + "|" + backupRows.key(), selectedCountries, countInput.text.toString().trim(),
-        domainInput.text.toString().trim(), hostsAutoTarget, followGroup, applyPortCheck.isChecked,
+        domainInput.text.toString().trim(), followGroup, applyPortCheck.isChecked,
         selectedNodes, selectedNodeCountries, nodeCountrySelections,
     )
 
@@ -557,8 +532,6 @@ class ProxyIpSourceDesign(
         target = null
         targetScan = null
         currentRule = null
-        hostsKeys = emptyList()
-        hostsAutoTarget = false
         followGroup = ""
         autoNodeText = ""
         targetButton.setText(R.string.proxy_ip_source_choose_target)
@@ -591,6 +564,7 @@ class ProxyIpSourceDesign(
                 currentRule = currentRule?.copy(lastResult = "")
                 renderMode()
                 renderNodes()
+                if (mode == ProxyIpSourceRule.Mode.Hosts) requests.trySend(Request.RefreshAutoNode) // CUSTOM #180: show the followed node
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -601,11 +575,9 @@ class ProxyIpSourceDesign(
             if (mode == ProxyIpSourceRule.Mode.Hosts) R.string.proxy_ip_source_mode_hosts
             else R.string.proxy_ip_source_mode_server,
         )
-        hostsKeyButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
-        hostsKeyButton.text = if (hostsAutoTarget) {
-            "自动${autoNodeText.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""}"
-        } else domainInput.text.toString().trim().ifEmpty { context.getString(R.string.proxy_ip_source_choose_hosts_key) } // CUSTOM #180: manual mode shows the chosen key
-        followGroupButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) View.VISIBLE else View.GONE
+        hostsKeyText.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
+        hostsKeyText.text = "自动${autoNodeText.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""}"
+        followGroupButton.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         followGroupButton.text = context.getString(
             R.string.proxy_ip_source_follow_group,
             followGroup.ifEmpty { context.getString(R.string.proxy_ip_source_follow_group_all) },
@@ -613,9 +585,9 @@ class ProxyIpSourceDesign(
         applyPortCheck.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
         domainInput.visibility = View.GONE
         countInput.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.VISIBLE else View.GONE
-        countryRows.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) View.GONE else View.VISIBLE
-        nodeRows.visibility = if (mode == ProxyIpSourceRule.Mode.Server || (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget)) View.VISIBLE else View.GONE
-        keyCaption.visibility = hostsKeyButton.visibility
+        countryRows.visibility = if (mode == ProxyIpSourceRule.Mode.Hosts) View.GONE else View.VISIBLE
+        nodeRows.visibility = View.VISIBLE
+        keyCaption.visibility = hostsKeyText.visibility
         groupCaption.visibility = followGroupButton.visibility
         syncCountriesHeader()
     }
@@ -634,9 +606,8 @@ class ProxyIpSourceDesign(
 
     private fun renderNodes() {
         nodeRows.removeAllViews()
-        if (mode != ProxyIpSourceRule.Mode.Server && !(mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget)) return
         val scan = targetScan ?: return
-        if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
+        if (mode == ProxyIpSourceRule.Mode.Hosts) {
             hostsNodeRows.render(scan, sourceScan?.nodes.orEmpty(), nodeCountrySelections, currentRule)
             return
         }
@@ -687,14 +658,10 @@ class ProxyIpSourceDesign(
             return
         }
         // CUSTOM #180: an empty country selection is a valid saved state that disables this target for automatic subscription updates.
-        val hasCountries = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) {
+        val hasCountries = if (mode == ProxyIpSourceRule.Mode.Hosts) {
             nodeCountrySelections.values.any { it.isNotEmpty() }
         } else selectedCountries.isNotEmpty()
         val domain = domainInput.text.toString().trim()
-        if (hasCountries && mode == ProxyIpSourceRule.Mode.Hosts && domain.isBlank() && !hostsAutoTarget) {
-            Toast.makeText(context, R.string.proxy_ip_source_need_domain, Toast.LENGTH_SHORT).show()
-            return
-        }
         if (hasCountries && mode == ProxyIpSourceRule.Mode.Server && selectedNodes.isEmpty()) {
             Toast.makeText(context, R.string.proxy_ip_source_need_nodes, Toast.LENGTH_SHORT).show()
             return
@@ -712,14 +679,13 @@ class ProxyIpSourceDesign(
             selectedCountries = selectedCountries.toList(),
             countPerCountry = countInput.text.toString().toIntOrNull()?.coerceAtLeast(1) ?: 1,
             hostsDomain = if (mode == ProxyIpSourceRule.Mode.Hosts) domain else "",
-            hostsAutoTarget = mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget,
-            followGroup = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) followGroup else "",
+            followGroup = if (mode == ProxyIpSourceRule.Mode.Hosts) followGroup else "",
             applyPort = mode == ProxyIpSourceRule.Mode.Hosts && applyPortCheck.isChecked,
             reachCheck = reachCheckCheck.isChecked,
             backupCountries = backupRows.value,
             serverNodeNames = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodes.toList() else emptyList(),
             serverNodeCountries = if (mode == ProxyIpSourceRule.Mode.Server) selectedNodeCountries.toMap() else emptyMap(),
-            nodeCountries = if (mode == ProxyIpSourceRule.Mode.Hosts && hostsAutoTarget) nodeCountrySelections.toMap() else base.nodeCountries,
+            nodeCountries = if (mode == ProxyIpSourceRule.Mode.Hosts) nodeCountrySelections.toMap() else base.nodeCountries,
         )
         requests.trySend(Request.Save(rule))
     }

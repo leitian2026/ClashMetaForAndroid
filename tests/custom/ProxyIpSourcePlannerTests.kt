@@ -18,7 +18,7 @@ object ProxyIpSourcePlannerTests { // #180
 
     private fun portRule(countries: List<String>, count: Int = 1) = ProxyIpSourceRule(
         sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
-        selectedCountries = countries, countPerCountry = count, hostsDomain = "old.example", applyPort = true,
+        nodeCountries = mapOf("old.example" to countries.toSet()), countPerCountry = count, hostsDomain = "old.example", applyPort = true,
     )
 
     /** #180: holding a port change for one run, and the old IPs of a skipped country. */
@@ -59,7 +59,7 @@ object ProxyIpSourcePlannerTests { // #180
     private fun portTests() {
         val rule = ProxyIpSourceRule(
             sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
-            selectedCountries = listOf("US", "JP"), hostsDomain = "old.example", applyPort = true,
+            nodeCountries = mapOf("old.example" to setOf("US", "JP")), hostsDomain = "old.example", applyPort = true,
         )
         // US: 1.1.1.1 is on 8443 and listed first, the two others are on 443; JP lists its 8443 IP first.
         val pool = portCandidates(
@@ -87,7 +87,7 @@ object ProxyIpSourcePlannerTests { // #180
     fun run() {
         val hostsRule = ProxyIpSourceRule(
             sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
-            selectedCountries = listOf("US"), hostsDomain = "old.example",
+            nodeCountries = mapOf("old.example" to setOf("US")), hostsDomain = "old.example",
         )
         val hostsText = "hosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
         val pool = candidates(mapOf("US" to listOf("9.9.9.9")))
@@ -100,14 +100,15 @@ object ProxyIpSourcePlannerTests { // #180
         check(second.rule.lastWrittenIps["US"] == listOf("9.9.9.9"), "automatic rerun keeps the previous IP while it is in the pool")
         check(second.result == "应用完成，IP 无变化", "automatic rerun reports no change")
 
-        val autoRule = hostsRule.copy(hostsAutoTarget = true)
-        val autoNoPick = ProxyIpSourcePlanner.buildPlan(autoRule, hostsText, pool, manual = false)
-        check(autoNoPick.text == hostsText && autoNoPick.result == "没有选择国家", "automatic node without a hand-picked country is not updated")
-        val autoPicked = ProxyIpSourcePlanner.buildPlan(autoRule.copy(nodeCountries = mapOf("old.example" to setOf("US"))), hostsText, pool, manual = false)
-        check(autoPicked.text.contains("9.9.9.9"), "automatic node with a hand-picked country is updated")
-
-        val none = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = emptyList()), hostsText, pool, manual = false)
-        check(none.text == hostsText && none.result == "没有选择国家", "no selected country changes nothing")
+        val noPick = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(nodeCountries = emptyMap(), selectedCountries = listOf("US")), hostsText, pool, manual = false)
+        check(noPick.text == hostsText && noPick.result == "跟随的节点没有选择国家，请到国家 IP 页点它那一行选择", "a followed node without countries is not updated, and the result says which step is missing; the rule's selectedCountries are no fallback")
+        val noKey = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(hostsDomain = ""), hostsText, pool, manual = false)
+        check(noKey.text == hostsText && noKey.result == "跟随的节点没有选择国家，请到国家 IP 页点它那一行选择", "the countries are looked up first: a blank followed name has none")
+        val serverNone = ProxyIpSourcePlanner.buildPlan(
+            ProxyIpSourceRule(sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Server, serverNodeNames = listOf("n1")),
+            "proxies:\n  - name: n1\n    server: 1.1.1.1\n", pool, manual = false,
+        )
+        check(serverNone.result == "没有选择国家", "server mode keeps the short message")
 
         val serverRule = ProxyIpSourceRule(
             sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Server,
@@ -179,16 +180,16 @@ object ProxyIpSourcePlannerTests { // #180
         val hostsText = "hosts:\n  old.example: 1.1.1.1\nrules:\n  - MATCH,DIRECT\n"
         val hostsRule = ProxyIpSourceRule(
             sourceUuid = "src", targetUuid = "tgt", mode = ProxyIpSourceRule.Mode.Hosts,
-            selectedCountries = listOf("JP"), hostsDomain = "old.example",
+            nodeCountries = mapOf("old.example" to setOf("JP")), hostsDomain = "old.example",
             lastWrittenIps = mapOf("US" to listOf("1.1.1.1"), "JP" to listOf("5.5.5.5")),
         )
         val pool = candidates(mapOf("JP" to listOf("5.5.5.5", "6.6.6.6", "7.7.7.7"), "US" to listOf("1.1.1.1")))
         val manual = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(countPerCountry = 3), hostsText, pool, manual = true)
         check(manual.reachTargets.keys == setOf("JP"), "hosts: the check covers the selected country only, not an older one in the table")
         check(manual.rule.lastWrittenIps.containsKey("US"), "hosts: the older country stays in the table for a switch back")
-        val two = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = listOf("JP", "US")), hostsText, pool, manual = true)
+        val two = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(nodeCountries = mapOf("old.example" to setOf("JP", "US"))), hostsText, pool, manual = true)
         check(two.reachTargets.keys == setOf("JP", "US"), "hosts: every selected country is covered")
-        val none = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(selectedCountries = emptyList()), hostsText, pool, manual = true)
+        val none = ProxyIpSourcePlanner.buildPlan(hostsRule.copy(nodeCountries = emptyMap()), hostsText, pool, manual = true)
         check(none.reachTargets.isEmpty(), "hosts: a plan that writes nothing has nothing to test")
 
         val serverText = "proxies:\n  - name: n1\n    type: ss\n    server: 1.1.1.1\n    port: 443\n"

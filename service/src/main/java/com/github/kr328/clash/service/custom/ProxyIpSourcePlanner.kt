@@ -75,9 +75,9 @@ internal object ProxyIpSourcePlanner {
         val nextOriginal = LinkedHashMap(rule.originalServers)
         var nextHostsOriginalEntry = rule.hostsOriginalEntry
         val keyPorts = LinkedHashMap<String, String>(); val plannedKeys = LinkedHashSet<String>() // CUSTOM #180: country -> the port its IPs are written with; keys this plan writes IPs for (see Plan.reachTargets)
-        val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget)
+        val selectedCountries = (if (rule.mode == ProxyIpSourceRule.Mode.Hosts)
             ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain).toList() else rule.selectedCountries).distinct()
-        if (selectedCountries.isEmpty()) return Plan(targetText, rule, "没有选择国家")
+        if (selectedCountries.isEmpty()) return Plan(targetText, rule, if (rule.mode == ProxyIpSourceRule.Mode.Hosts) "跟随的节点没有选择国家，请到国家 IP 页点它那一行选择" else "没有选择国家")
         var shortage = 0
         var keptIncomplete = 0
         val changes = ArrayList<String>()
@@ -96,7 +96,7 @@ internal object ProxyIpSourcePlanner {
 
         val updatedText = when (rule.mode) {
             ProxyIpSourceRule.Mode.Hosts -> {
-                if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, if (rule.hostsAutoTarget) "自动目标域名查不到，跳过" else "hosts 域名为空")
+                if (rule.hostsDomain.isBlank()) return Plan(targetText, rule, "自动目标域名查不到，跳过")
                 val parts = HostsParts()
                 val setup = portSetup(rule, targetText, targetScan, candidates, selectedCountries, manual, now, portShortageNotes)
                 val targetPortNodes = setup.nodes

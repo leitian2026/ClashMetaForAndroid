@@ -24,7 +24,7 @@ internal object ProxyIpFollowIndex {
         if (now != stamp) {
             // Stamp first, parse after: a write in between only causes one more rebuild next time.
             entries = ProxyIpSourceStore.list(context)
-                .filter { it.mode == ProxyIpSourceRule.Mode.Hosts && it.hostsAutoTarget }
+                .filter { it.mode == ProxyIpSourceRule.Mode.Hosts }
                 .map { ProxyIpSelectionGate.FollowEntry(it.hostsDomain, it.followGroup, it.pendingRerun, it.targetUuid) }
             stamp = now
         }

@@ -130,12 +130,10 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
         val server = ProxyIpSourceRule("s", "t", ProxyIpSourceRule.Mode.Server)
         check(ProxyIpReachLoop.testNode(server, "US-1", scan) == "US-1", "server mode: the key is the node")
         check(ProxyIpReachLoop.testNode(server, "XX-9", scan) == null, "server mode: a node that is not there cannot be tested")
-        val auto = ProxyIpSourceRule("s", "t", ProxyIpSourceRule.Mode.Hosts, hostsDomain = "JP-1", hostsAutoTarget = true)
+        val auto = ProxyIpSourceRule("s", "t", ProxyIpSourceRule.Mode.Hosts, hostsDomain = "JP-1")
         check(ProxyIpReachLoop.testNode(auto, "JP", scan) == "JP-1", "automatic hosts: the followed node")
         check(ProxyIpReachLoop.testNode(auto.copy(hostsDomain = "gone"), "JP", scan) == null, "automatic hosts: a followed node that is gone cannot be tested")
-        val hosts = ProxyIpSourceRule("s", "t", ProxyIpSourceRule.Mode.Hosts, hostsDomain = "JP1.Example.com")
-        check(ProxyIpReachLoop.testNode(hosts, "JP", scan) == "JP-1", "hosts key: the first node with that server, ignoring case and a trailing dot")
-        check(ProxyIpReachLoop.testNode(hosts.copy(hostsDomain = "other.example.com"), "JP", scan) == null, "hosts key nobody uses: nothing to test through")
+        check(ProxyIpReachLoop.testNode(auto.copy(hostsDomain = "jp1.example.com"), "JP", scan) == null, "hosts mode: a server name is not a node name, only the followed node is tested")
 
         // the failed IPs leave every pool
         val data = CandidateData(

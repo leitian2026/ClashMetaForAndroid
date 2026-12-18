@@ -33,7 +33,7 @@ object ProxyIpSourceRenameTests {
         check(result?.lastWrittenIps?.get("NewNode") == listOf("1.1.1.1"), "server lastWrittenIps key is renamed")
         check(result?.lastBackupNodes == mapOf("NewNode" to "JP"), "server lastBackupNodes key is renamed")
 
-        val hostsRule = baseRule().copy(hostsAutoTarget = true, hostsDomain = "OldNode")
+        val hostsRule = baseRule().copy(hostsDomain = "OldNode")
         val hostsResult = ProxyIpSourceRename.apply(hostsRule, listOf("OldNode" to "NewNode"), setOf("NewNode"))
         check(hostsResult?.hostsDomain == "NewNode", "automatic hosts domain node name is renamed")
     }

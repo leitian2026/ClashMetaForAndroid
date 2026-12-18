@@ -21,9 +21,10 @@ object ProxyIpSourceRuleSelection {
             latestForSource(candidates, sourceUuid)?.let { sourceUuid to it }
         }.toMap()
 
+    /** Hosts mode: any node has countries picked (which node is followed is decided later, with the target config at hand). */
     fun hasSelectedCountries(rule: ProxyIpSourceRule): Boolean =
-        if (rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget) {
-            rule.nodeCountries[rule.hostsDomain].orEmpty().isNotEmpty()
+        if (rule.mode == ProxyIpSourceRule.Mode.Hosts) {
+            rule.nodeCountries.values.any { it.isNotEmpty() }
         } else {
             rule.selectedCountries.isNotEmpty()
         }

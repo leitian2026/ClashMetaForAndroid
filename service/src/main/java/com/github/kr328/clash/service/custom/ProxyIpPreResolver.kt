@@ -32,16 +32,15 @@ internal object ProxyIpPreResolver {
         val sourceFile = context.importedDir.resolve(rule.sourceUuid + "/config.yaml")
         if (!sourceFile.isFile || sourceFile.length() !in 1L..ConfigUpdateSnapshot.MAX_BYTES) return ProxyIpPreResolved.NONE
         val indexed = ProxyIpSourceCaches.scans.get(sourceFile, ::readText) ?: return ProxyIpPreResolved.NONE
-        val automaticHosts = rule.mode == ProxyIpSourceRule.Mode.Hosts && rule.hostsAutoTarget
-        if (automaticHosts) {
+        val countries = if (rule.mode == ProxyIpSourceRule.Mode.Hosts) {
             // Same order as the planner: a target that cannot be found never costs a core query.
             val targetFile = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
             if (!targetFile.isFile || targetFile.length() !in 1L..ConfigUpdateSnapshot.MAX_BYTES) return ProxyIpPreResolved.NONE
             val targetScan = ProxyIpSourceCaches.scans.get(targetFile, ::readText)?.scan ?: return ProxyIpPreResolved.NONE
             val server = ProxyIpSourceAutoTarget.resolve(rule.hostsDomain, targetScan) ?: return ProxyIpPreResolved.NONE
             if (ProxyIpSourceAutoTarget.isIpLiteral(server)) return ProxyIpPreResolved.NONE // #180: the run is skipped, nothing to resolve
-        }
-        val countries = if (automaticHosts) ProxyIpNodeCountries.countriesFor(rule, rule.hostsDomain) else rule.selectedCountries.toSet()
+            ProxyIpNodeCountries.effective(rule, rule.hostsDomain, targetScan) // the followed node's own countries or the ones it shares a server with
+        } else rule.selectedCountries.toSet()
         val stamp = ProxyIpResolveCache.Stamp(rule.sourceUuid, sourceFile.lastModified(), sourceFile.length())
         val domains = ProxyIpSourceDomains.of(indexed.scan, countries, indexed.matches)
         if (domains.isEmpty()) return ProxyIpPreResolved.NONE

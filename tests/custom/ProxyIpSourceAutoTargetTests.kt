@@ -1,5 +1,6 @@
 package custom
 
+import com.github.kr328.clash.common.custom.ProxyIpNodeCountries
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyServerScanner
@@ -20,23 +21,24 @@ proxies:
     check(ProxyIpSourceAutoTarget.resolve(null, scan) == null)
 
     val sameName = rule("node-a", mapOf("node-a" to setOf("US")))
-    val samePlan = ProxyIpSourceAutoTarget.planningRule(sameName, "node-a")
+    val samePlan = ProxyIpSourceAutoTarget.planningRule(sameName, "node-a", setOf("US"))
     check(samePlan.hostsDomain == "node-a")
     check(samePlan.nodeCountries["node-a"] == setOf("US"))
 
     val differentName = rule("node-a", mapOf("node-a" to setOf("JP")))
-    val differentPlan = ProxyIpSourceAutoTarget.planningRule(differentName, "server.example")
+    val differentPlan = ProxyIpSourceAutoTarget.planningRule(differentName, "server.example", setOf("JP"))
     check(differentPlan.hostsDomain == "server.example")
     check(differentPlan.nodeCountries["server.example"] == setOf("JP"))
 
     val inherited = rule("node-inherited", emptyMap(), selected = listOf("DE", "FR"))
-    val inheritedPlan = ProxyIpSourceAutoTarget.planningRule(inherited, "shared.example")
+    // the rule's own selectedCountries are never a fallback: the caller passes the node's countries
+    val inheritedPlan = ProxyIpSourceAutoTarget.planningRule(inherited, "shared.example", ProxyIpNodeCountries.countriesFor(inherited, "node-inherited"))
     check(inheritedPlan.nodeCountries["shared.example"] == emptySet<String>())
 
     val firstNode = rule("node-one", mapOf("node-one" to setOf("US"), "node-two" to setOf("JP")))
     val secondNode = rule("node-two", mapOf("node-one" to setOf("US"), "node-two" to setOf("JP")))
-    check(ProxyIpSourceAutoTarget.planningRule(firstNode, "same.example").nodeCountries["same.example"] == setOf("US"))
-    check(ProxyIpSourceAutoTarget.planningRule(secondNode, "same.example").nodeCountries["same.example"] == setOf("JP"))
+    check(ProxyIpSourceAutoTarget.planningRule(firstNode, "same.example", setOf("US")).nodeCountries["same.example"] == setOf("US"))
+    check(ProxyIpSourceAutoTarget.planningRule(secondNode, "same.example", setOf("JP")).nodeCountries["same.example"] == setOf("JP"))
 
     val original = rule("node-a", mapOf("node-a" to setOf("US")))
     val planned = original.copy(
@@ -67,9 +69,7 @@ proxies:
     check(!ProxyIpSourceAutoTarget.isIpLiteral("host:443"))
     check(!ProxyIpSourceAutoTarget.isIpLiteral(""))
 
-    val manual = original.copy(hostsAutoTarget = false)
-    check(ProxyIpSourceAutoTarget.keepSelected(planned, manual) === planned)
-    val server = original.copy(mode = ProxyIpSourceRule.Mode.Server, hostsAutoTarget = true)
+    val server = original.copy(mode = ProxyIpSourceRule.Mode.Server)
     check(ProxyIpSourceAutoTarget.keepSelected(planned, server) === planned)
 }
 
@@ -84,5 +84,4 @@ private fun rule(
     selectedCountries = selected,
     nodeCountries = nodeCountries,
     hostsDomain = selectedName,
-    hostsAutoTarget = true,
 )

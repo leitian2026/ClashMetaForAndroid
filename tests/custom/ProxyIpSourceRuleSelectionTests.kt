@@ -6,7 +6,7 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceRuleSelection
 object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
     fun run() {
         fun rule(source: String, target: String, countries: List<String> = emptyList()) =
-            ProxyIpSourceRule(source, target, ProxyIpSourceRule.Mode.Hosts, selectedCountries = countries)
+            ProxyIpSourceRule(source, target, ProxyIpSourceRule.Mode.Hosts, nodeCountries = if (countries.isEmpty()) emptyMap() else mapOf("node-x" to countries.toSet()))
 
         val old = rule("source-a", "target-old", listOf("JP"))
         val current = rule("source-a", "target-new")
@@ -48,18 +48,21 @@ object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
             "the retained old rule still contains its selected country",
         )
         val automatic = current.copy(
-            hostsAutoTarget = true,
             hostsDomain = "node-a",
             selectedCountries = listOf("JP"),
             nodeCountries = mapOf("node-a" to emptySet(), "node-b" to setOf("US")),
         )
         check(
-            !ProxyIpSourceRuleSelection.hasSelectedCountries(automatic),
-            "automatic hosts mode checks the selected node's country, not another node's country",
+            ProxyIpSourceRuleSelection.hasSelectedCountries(automatic),
+            "hosts mode: any node with countries lets the run start (the followed node is checked with the target config)",
         )
         check(
-            ProxyIpSourceRuleSelection.hasSelectedCountries(automatic.copy(nodeCountries = mapOf("node-a" to setOf("JP")))),
-            "automatic hosts mode applies when the selected node has a country",
+            !ProxyIpSourceRuleSelection.hasSelectedCountries(automatic.copy(nodeCountries = mapOf("node-a" to emptySet()))),
+            "hosts mode: no node has a country, nothing runs; the rule's selectedCountries are not used",
+        )
+        check(
+            ProxyIpSourceRuleSelection.hasSelectedCountries(automatic.copy(mode = ProxyIpSourceRule.Mode.Server, nodeCountries = emptyMap())),
+            "server mode uses the rule's selected countries",
         )
         check(
             ProxyIpSourceRuleSelection.latestForSource(

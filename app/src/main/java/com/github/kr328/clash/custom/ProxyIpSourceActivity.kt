@@ -11,7 +11,6 @@ import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.common.custom.ProxyIpBackup
 import com.github.kr328.clash.common.custom.ProxyIpCountryText
-import com.github.kr328.clash.common.custom.ProxyHostsKeyScanner
 import com.github.kr328.clash.common.custom.ProxyIpResultText
 import com.github.kr328.clash.common.custom.ProxyIpSourceRule
 import com.github.kr328.clash.common.custom.ProxyIpSourceAutoTarget
@@ -36,7 +35,7 @@ import java.util.UUID
 class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
     private var selectedSource: Profile? = null
     private var selectedTarget: Profile? = null
-    private var selectedTargetScan: Pair<ProxyServerScanner.Result, ProxyHostsKeyScanner.Result>? = null
+    private var selectedTargetScan: ProxyServerScanner.Result? = null
     private var selectedTargetRule: ProxyIpSourceRule? = null
 
     // CUSTOM #180: "auto" target follows the active profile; page-only state, a new page starts in auto.
@@ -88,7 +87,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
         val profile = selectedTarget ?: return
         val scan = selectedTargetScan ?: return
         val rule = selectedTargetRule ?: return
-        if (rule.hostsAutoTarget) launchAutoNodeRefresh(profile, scan.first, rule)
+        if (rule.mode == ProxyIpSourceRule.Mode.Hosts) launchAutoNodeRefresh(profile, scan, rule)
     }
 
     override fun onStop() {
@@ -138,13 +137,11 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             page.showSource(recentSource, scan(recentSource))
             refreshSourceUpdatedAt()
             val target = scanTarget(recentTarget)
-            page.showTarget(
-                recentTarget, target?.first, recentRule, target?.second?.keys.orEmpty(),
-            )
+            page.showTarget(recentTarget, target, recentRule)
             selectedTarget = recentTarget
             selectedTargetScan = target
             selectedTargetRule = recentRule
-            if (recentRule.hostsAutoTarget) refreshAutoNode(recentTarget, target?.first, recentRule)
+            if (recentRule.mode == ProxyIpSourceRule.Mode.Hosts) refreshAutoNode(recentTarget, target, recentRule)
         }
 
         while (isActive) {
@@ -190,19 +187,19 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
                             val scan = selectedTargetScan
                             val rule = selectedTargetRule
                             if (profile != null && scan != null) {
-                                launchAutoNodeRefresh(profile, scan.first, rule ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true))
+                                launchAutoNodeRefresh(profile, scan, rule ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts))
                             }
                         }
                         is ProxyIpSourceDesign.Request.ChooseFollowGroup -> launch {
-                            page.showFollowGroupChoices(followGroupCandidates(selectedTargetScan?.first))
+                            page.showFollowGroupChoices(followGroupCandidates(selectedTargetScan))
                         }
                         is ProxyIpSourceDesign.Request.FollowGroupChanged -> {
                             val profile = selectedTarget
                             val scan = selectedTargetScan
                             if (profile != null && scan != null) {
                                 val base = selectedTargetRule
-                                    ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts, hostsAutoTarget = true)
-                                launchAutoNodeRefresh(profile, scan.first, base.copy(followGroup = request.group))
+                                    ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts)
+                                launchAutoNodeRefresh(profile, scan, base.copy(followGroup = request.group))
                             }
                         }
                         is ProxyIpSourceDesign.Request.Preview -> launch {
@@ -360,11 +357,12 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             }
         }
         val target = scanTarget(profile)
-        page.showTarget(profile, target?.first, rule, target?.second?.keys.orEmpty())
+        page.showTarget(profile, target, rule)
         selectedTarget = profile
         selectedTargetScan = target
         selectedTargetRule = rule
-        if (rule?.hostsAutoTarget == true) refreshAutoNode(profile, target?.first, rule)
+        // CUSTOM #180: hosts mode always follows the selected node, also for a target without a rule yet
+        if (rule == null || rule.mode == ProxyIpSourceRule.Mode.Hosts) refreshAutoNode(profile, target, rule ?: ProxyIpSourceRule("", profile.uuid.toString(), ProxyIpSourceRule.Mode.Hosts))
     }
 
     private suspend fun refreshAutoNode(
@@ -439,7 +437,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
 
     private suspend fun scanTarget(
         profile: Profile,
-    ): Pair<ProxyServerScanner.Result, ProxyHostsKeyScanner.Result>? = withContext(Dispatchers.IO) {
+    ): ProxyServerScanner.Result? = withContext(Dispatchers.IO) {
         val text = readConfig(profile) ?: return@withContext null
         val scanned = ProxyServerScanner.scan(text)
         // CUSTOM #180: omit IPv6 literal server addresses from the selectable node list.
@@ -447,7 +445,7 @@ class ProxyIpSourceActivity : BaseActivity<ProxyIpSourceDesign>() {
             val address = node.server.trim().removePrefix("[").removeSuffix("]")
             address.contains(':')
         }
-        scanned.copy(nodes = nodes) to ProxyHostsKeyScanner.scan(text)
+        scanned.copy(nodes = nodes)
     }
 
     private fun readConfig(profile: Profile): String? {
