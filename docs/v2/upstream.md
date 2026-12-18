@@ -54,7 +54,7 @@
 |`core/src/main/java/com/github/kr328/clash/core/model/ConfigurationOverride.kt`|#184|低|末尾加 autoTestInterval 一个字段。|
 |`build.gradle.kts`|#44|低|详见下方“细节”。|
 |`design/src/main/res/layout/design_about.xml`|#44|低|内层竖向 LinearLayout（App 名字和版本号那一层）的 layout_width 由 match_parent 改成 0dp，加 layout_weight=1，版本号太长详见旧文档对应编号|
-|`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53 #180|低|completed() 和 failed() 末尾各加一行 IssueNotifier.subscription(this, name, null / reason)；#53 重试：onStartCommand 读重试次数、run 加参数 attempt、catch 里调 UpdateRetry.afterFailure 决定报不报失败；#180 catch 每次订阅更新失败都调用 ProxyIpSourceApplier.recordSubscriptionFailure（包括静默重试失败）。|
+|`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53 #180|低|completed()/failed() 记录订阅结果；#53 按闹钟 extra 中的次数执行有限重试；#180 每次更新失败（含静默重试）均记录。|
 |`design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`|#57 #180|低|详见下方“细节”。|
 |`design/src/main/res/layout/component_large_action_label.xml`|#180|低|尾部增加默认隐藏的开关控件；文本区使用权重宽度，避免开关显示时溢出。|
 |`design/build.gradle.kts`|#87|低|增加 libs.kotlin.serialization.json 依赖，供配置检查页将最近一轮 IpTestReport 编码 / 解码为本地 JSON；不改插件、构建任务或其他依赖|
@@ -85,9 +85,9 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `app/src/main/AndroidManifest.xml`
 在 LogsActivity 前登记 .custom.ConnectionsActivity、BackupActivity（必须带 BackupTranslucentTheme）、MuxActivity、ErrorsActivity、ConfigCheckActivity、SavedIpActivity（label=saved_ip_title）、EditorActivity（configChanges 含 orientation|screenSize|...）、CarrierSwitchActivity 和 ProxyIpSourceActivity（#180，configChanges 含 orientation|screenSize|...）
 ### `design/src/main/res/layout/adapter_profile.xml`
-以上游新版为底：<data> 里加变量 edit；时间 TextView（elapsed_view）layout_marginEnd 改 20dp、layout_toStartOf 改成 @id/edit_view；在它和那条 2dp 竖线之间加 FrameLayout（@+id/edit_view，铅笔图标 ic_baseline_edit，onClick="@{edit}"）
+以上游为底：<data> 加 edit；elapsed_view 右移并指向 edit_view；在其与 2dp 分隔线间加铅笔 FrameLayout（onClick="@{edit}"）。
 ### `core/src/main/golang/go.mod`
-以上游版本的依赖选择为准，将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls 和 golang.org/x/sys 从间接依赖提升到直接 require；保持已核对的版本（http v0.1.8、项目锁定的 quic-go、tls v0.1.9、x/sys v0.30.0），不擅自升级。若上游更新这些依赖，先重新核对 http3 API 和模块版本，再同步调整 go.sum。
+将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls、golang.org/x/sys 提升为直接依赖，保持已核对版本（http v0.1.8、tls v0.1.9、x/sys v0.30.0、项目锁定的 quic-go）；上游更新时先核对 http3 API 和版本，再调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
 apply()：异常包装（#27）、File 历史（#28/#56）；#180 用 keepHistory/beforeApply 和不可变快照；#183 的 fetchSubscription 参数位于 beforeApply 之前，保留尾随回调兼容；delete() 清历史、快照、映射；release()/apply() 清 pending 后补跑 target。
 
