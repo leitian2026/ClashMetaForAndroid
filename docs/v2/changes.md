@@ -11,7 +11,7 @@
 #8｜连接列表页（首页"连接"）详情弹窗见 details/8.md
 #9｜（已删除）首页配置卡片剩余流量和到期时间
 #10｜节点 IP 使用记录；息屏时使用记录照常记，界面通知推迟到亮屏补一次（测试：screen_test.go）
-#11｜国家缓存持久化：所有国家缓存统一 24 小时有效，内存及磁盘读取均校验期限；节点/IP 键变化时不复用旧值。用户主动测速重新查询出口国家，成功后更新缓存；本轮查询失败不沿用旧国家显示国旗。无定时器、无轮询。重测同一国家也刷新磁盘时间；国旗 emoji 缓存一次（无时效）。测试：country_cache_test.go、CountryFlagTests.kt；网络请求不纳入测试。
+#11｜国家缓存统一有效 24 小时，读内存/磁盘均校验期限；节点/IP 键变化即失效。主动测速重新查询出口国家，失败不沿用旧国旗；无定时器、无轮询。同国重测刷新缓存时间，emoji 永久缓存。测试：country_cache_test.go、CountryFlagTests.kt；网络请求不纳入测试。
 #12｜测速结果标注时间
 #13｜GeoSite 下载成功后一键重载
 #14｜构建前带重试地预下载 geo 文件（仅 build-debug）
@@ -35,7 +35,7 @@
 #32｜首页右上角菜单：备份到坚果云 / 从坚果云恢复（多设备共用）（r35，r36 改
 #33｜（已删除）首页网络状况卡
 #34｜推送 custom 分支时的快速检查（r39）
-#35｜省电：通知栏、首页后台、noteUse（r40；连接页数据未变化时不重复解析；息屏停止可达性探测，亮屏补一次；节点 IP 通知息屏延后到亮屏补一次，使用记录照常记；首页问题卡片（#53）：网络身份、已保存规则、自动切换开关、更新保护四处小文件按“文件名+修改时间+大小”缓存，文件变了才在后台线程重读，核心返回文字和各文件标记都没变时不重新解析、不重绘，见 MainIssuesFeed.kt、StampedCache.kt（CarrierSwitchEnabledStore.kt、NetworkIdentityStore.kt 各加 stamp()）；测试：screenstate_test.go、screen_test.go、StampedCacheTests.kt）
+#35｜省电：连接数据不变时跳过解析；息屏停可达性探测，亮屏补一次，IP 通知延后至亮屏，使用记录照常写。#53 首页问题卡片缓存四个小文件（文件名、修改时间、大小），变化才后台重读；内容及标记不变则跳过解析和重绘。见 MainIssuesFeed.kt、StampedCache.kt；测试：screenstate_test.go、screen_test.go、StampedCacheTests.kt）
 #36｜云端备份：删除入口，恢复确认框里列出订阅名（r40）
 #37｜首页代理卡片显示"现在通不通"（r43；网络变化后的可达性重测，息屏时推迟到亮屏补一次；测试：screen_test.go）
 #38｜配置历史里标出"节点能连通"（r43；首页 fetch() 后只问一次激活配置，之后的事件刷新只看配置文件状态，不再每次进程间调用，见 ConfigVerified.kt、MainCustomRefresh.kt）
@@ -170,7 +170,7 @@
 #166｜测 IP 表与已保存 IP 表按综合指标标出前三名推荐 IP（橙色“推荐”标签
 #167｜配置检查页测 IP 表移除精简 / 完整显示列切换，始终显示完整列
 #168｜网络运营商识别：移动卡优先 MCC/MNC；其他网络绑定底层网络，并发查 IPIP/PConline，无共识再查 Bilibili；总超时，至少两接口一致才采信。跨进程保存三接口明细；设置页自定义运营商下 14sp 展示，首页仅显示总结果。识别缓存键不含 IPv6、测速签名含 IPv6；链路回调仅响应当前网络。测试：CarrierOperatorConsensusTests.kt
-#169｜按运营商自动切换节点：识别、配置载入 / 恢复、设置保存、开关开启时按当前运营商套用；默认开启的全局开关跨进程持久化；任务串行校验网络签名。手动换节点 / 载入清旧记录；目标已选中跳过重复切换 / 写入；空组 / 空节点跳过；已识别但未配置的固定运营商提示但不计错。支持电信、联通、移动、广电映射及自定义关键词；映射页按需加载所选组节点。运行前查核心组并按当前选中节点判断是否切换；目标组 / 节点不存在时首页和诊断页提示并计问题，映射页标红「已不存在」；首页提示首个冒号前标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
+#169｜按运营商自动切换：识别、配置载入/恢复、保存或开关开启时按当前运营商套用；全局开关默认开且跨进程持久化，任务串行校验网络签名。手动换节点/载入清旧记录，已选目标不重复写入，空组/空节点跳过；未配置的固定运营商仅提示、不计错。支持四大运营商及自定义关键词，映射页按需加载节点。运行前校验核心组和当前节点；目标不存在时首页、诊断页提示并计问题，映射页标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
 #170｜订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数
 #171｜纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch、恢复映射策略、开关策略、运营商关键词匹配（含无效映射跳过及后续有效规则）；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug。测试：YamlLintTests.kt、YamlPairsTests.kt、TextSearchTests.kt、RestoreCarrierSwitchTests.kt、CarrierSwitchMatcherTests.kt
 #172｜编辑器重命名：按 YAML 结构同步代理组 / 节点定义及 proxy / policy 引用；应用成功后更新运营商映射。renamedName、decodeYamlDoubleQuoted 拆至 EditorRenameNames.kt。测试：YamlRenameTests.kt、CarrierSwitchRenameTests.kt
