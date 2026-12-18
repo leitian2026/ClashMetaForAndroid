@@ -135,7 +135,7 @@ object ConnectionText {
         return lines.joinToString("\n")
     }
 
-    // "ip:port"; the port is the one the node is configured with
+    // "ip:port"; the port is the peer port of the most recent connection to that ip (empty if unknown)
     private fun nodeAddress(item: ConnectionItem): String {
         return ConnectionFormat.address(item.nodeIp, item.nodePort)
     }

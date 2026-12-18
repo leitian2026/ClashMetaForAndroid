@@ -35,8 +35,9 @@ type NodeIP struct {
 }
 
 type useRec struct {
-	ip string
-	at time.Time
+	ip   string
+	port string // peer port the request went through ("" if unknown)
+	at   time.Time
 }
 
 var (
@@ -52,8 +53,8 @@ func installUseHook() {
 	})
 }
 
-// noteUse is told that a request of `node` goes through the address `ip`.
-func noteUse(node, ip string) {
+// noteUse is told that a request of `node` goes through the address `ip` and its `port`.
+func noteUse(node, ip, port string) {
 	if atomic.LoadInt32(&selfDialing) > 0 {
 		return // our own tests and country lookups are not real traffic
 	}
@@ -68,7 +69,7 @@ func noteUse(node, ip string) {
 	repeated := false
 
 	if _, ok := proxies[node]; ok {
-		if list := recent[node]; len(list) > 0 && list[0].ip == ip && now.Sub(list[0].at) < repeatGap {
+		if list := recent[node]; len(list) > 0 && list[0].ip == ip && list[0].port == port && now.Sub(list[0].at) < repeatGap {
 			repeated = true
 		}
 	}
@@ -89,7 +90,7 @@ func noteUse(node, ip string) {
 
 	list := recent[node]
 	next := make([]useRec, 0, len(list)+1)
-	next = append(next, useRec{ip: ip, at: now})
+	next = append(next, useRec{ip: ip, port: port, at: now})
 
 	for _, r := range list {
 		if r.ip == ip || now.Sub(r.at) > useWindow {

@@ -37,7 +37,7 @@
     <string name="connection_label_source">Source</string>
     <string name="connection_label_network">Network</string>
     <string name="connection_label_chain">Route</string>
-    <string name="connection_label_node_ip">Node address (latest IP + configured port)</string>
+    <string name="connection_label_node_ip">Most recently used node address</string>
     <string name="connection_label_rule">Rule</string>
     <string name="connection_label_app">App</string>
     <string name="connection_label_start">Started</string>

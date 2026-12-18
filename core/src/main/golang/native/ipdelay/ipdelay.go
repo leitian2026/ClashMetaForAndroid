@@ -88,6 +88,7 @@ var (
 	nodeIPs    = map[string][]string{}       // proxy name -> every address its server may use
 	ambiguous  = map[string]bool{}           // ips that other `hosts:` entries (e.g. DoH) also map to
 	lastByNode = map[string]string{}         // proxy name -> ip dialed most recently
+	lastPort   = map[string]string{}         // proxy name -> port of that dial (CUSTOM.md #8)
 	countries  = map[string]string{}         // node + "|" + ip -> country code
 	countryAt  = map[string]time.Time{}       // when the country was last verified
 	probing    = map[string]bool{}           // node + "|" + ip -> lookup running
@@ -391,6 +392,7 @@ func CaptureConfig(rawProxies any, rawHosts any) {
 	nodeIPs = newNodeIPs
 	ambiguous = newAmbiguous
 	lastByNode = map[string]string{}
+	lastPort = map[string]string{} // CUSTOM (CUSTOM.md #8)
 	recent = map[string][]useRec{} // CUSTOM (CUSTOM.md #7)
 	shown = map[string]string{}
 	countries = savedNames
@@ -434,7 +436,7 @@ func record(address string) {
 		return
 	}
 
-	host, _, err := net.SplitHostPort(address)
+	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return
 	}
@@ -458,6 +460,7 @@ func record(address string) {
 	changed := lastUsed.node != node || lastUsed.ip != ip
 	lastUsed = used{node: node, ip: ip}
 	lastByNode[node] = ip
+	lastPort[node] = port // CUSTOM (CUSTOM.md #8)
 	lock.Unlock()
 
 	if changed {

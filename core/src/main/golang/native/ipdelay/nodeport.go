@@ -1,45 +1,26 @@
 package ipdelay
 
-// CUSTOM (CUSTOM.md #8, not part of upstream): the port a node is configured with, for the connection
-// detail ("node address ip:port"). It is read from the raw proxy mapping kept since the profile was
-// loaded; nothing is dialed, parsed again or stored here.
+// CUSTOM (CUSTOM.md #8, not part of upstream): the port that goes with the node address shown in the
+// connection detail. The core tells it together with the address (patches/mihomo/0002-request-remote.patch
+// for requests, the socket hook for dials); it is only read here, nothing is looked up or dialed.
 
-import (
-	"fmt"
-	"strconv"
-	"strings"
-)
-
-// ConfigPort returns the `port` of the node as written in the loaded profile, or "" when the node is
-// unknown, has no single port (port hopping: `ports` is set) or the value is not a port.
-func ConfigPort(node string) string {
+// LookupPort returns the port of the most recent connection of `node` to `ip`, the address Lookup
+// returned for it. It is "" when that address was not learned from a request or a dial (a node with a
+// single configured address that has not been used yet), so a port is never guessed.
+func LookupPort(node, ip string) string {
 	lock.RLock()
-	raw := proxies[node]
-	lock.RUnlock()
+	defer lock.RUnlock()
 
-	return portText(raw)
-}
+	if rec := recent[node]; len(rec) > 0 {
+		if rec[0].ip == ip {
+			return rec[0].port
+		}
 
-func portText(raw map[string]any) string {
-	if raw == nil {
 		return ""
 	}
 
-	if v, ok := raw["ports"]; ok && v != nil && strings.TrimSpace(fmt.Sprint(v)) != "" {
-		return ""
-	}
-
-	switch p := raw["port"].(type) {
-	case int:
-		return strconv.Itoa(p)
-	case int64:
-		return strconv.FormatInt(p, 10)
-	case uint64:
-		return strconv.FormatUint(p, 10)
-	case float64:
-		return strconv.FormatInt(int64(p), 10)
-	case string:
-		return strings.TrimSpace(p)
+	if lastByNode[node] == ip {
+		return lastPort[node]
 	}
 
 	return ""

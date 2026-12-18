@@ -37,7 +37,7 @@
     <string name="connection_label_source">来源</string>
     <string name="connection_label_network">网络</string>
     <string name="connection_label_chain">链路</string>
-    <string name="connection_label_node_ip">节点地址（最近用的 IP + 配置的端口）</string>
+    <string name="connection_label_node_ip">节点最近使用的地址</string>
     <string name="connection_label_rule">规则</string>
     <string name="connection_label_app">应用</string>
     <string name="connection_label_start">开始</string>

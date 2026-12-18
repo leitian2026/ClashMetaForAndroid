@@ -63,7 +63,7 @@ type Item struct {
 	Download    int64    `json:"download"`
 	Start       int64    `json:"start"` // unix milliseconds, 0 if unknown
 	NodeIP      string   `json:"nodeIp,omitempty"`
-	NodePort    string   `json:"nodePort,omitempty"` // port the node is configured with, "" if unknown
+	NodePort    string   `json:"nodePort,omitempty"` // port of the most recent connection to NodeIP, "" if unknown
 	NodeCountry string   `json:"nodeCountry,omitempty"`
 	LeafKind    string   `json:"leafKind,omitempty"` // actual type of the carrying proxy: direct or reject
 }
@@ -189,9 +189,7 @@ func Query(sortMode int, filter string) (result Snapshot) {
 		info, ok := known[node]
 		if !ok {
 			info.ip, info.country = ipdelay.Lookup(node)
-			if info.ip != "" {
-				info.port = ipdelay.ConfigPort(node)
-			}
+			info.port = ipdelay.LookupPort(node, info.ip)
 			if proxy, exists := proxies[node]; exists {
 				switch proxy.Type() {
 				case constant.Direct:

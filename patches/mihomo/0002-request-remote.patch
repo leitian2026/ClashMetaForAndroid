@@ -41,7 +41,7 @@ diff -ruN -x '*.orig' base1/component/dialer/usehook.go after/component/dialer/u
 +
 +// CUSTOM (CUSTOM.md #7, not part of upstream): tells the app which address of a node a request really
 +// goes through. The xhttp client calls NoteUse for every request (a new connection and a reused one
-+// alike, from the GotConn trace); the app listens through SetUseHook.
++// alike, from the GotConn trace); the app listens through SetUseHook and gets the peer IP and its port.
 +//
 +// Nothing runs on its own: NoteUse is called when a request is made anyway, and does one atomic
 +// load when nobody listens.
@@ -52,10 +52,10 @@ diff -ruN -x '*.orig' base1/component/dialer/usehook.go after/component/dialer/u
 +	"sync/atomic"
 +)
 +
-+var useHook atomic.Pointer[func(owner, ip string)]
++var useHook atomic.Pointer[func(owner, ip, port string)]
 +
 +// SetUseHook sets the listener; nil removes it.
-+func SetUseHook(f func(owner, ip string)) {
++func SetUseHook(f func(owner, ip, port string)) {
 +	if f == nil {
 +		useHook.Store(nil)
 +
@@ -72,7 +72,7 @@ diff -ruN -x '*.orig' base1/component/dialer/usehook.go after/component/dialer/u
 +		return
 +	}
 +
-+	host, _, err := net.SplitHostPort(addr.String())
++	host, port, err := net.SplitHostPort(addr.String())
 +	if err != nil {
 +		return
 +	}
@@ -82,7 +82,7 @@ diff -ruN -x '*.orig' base1/component/dialer/usehook.go after/component/dialer/u
 +		return
 +	}
 +
-+	(*p)(owner, a.Unmap().String())
++	(*p)(owner, a.Unmap().String(), port)
 +}
 diff -ruN -x '*.orig' base1/transport/xhttp/client.go after/transport/xhttp/client.go
 --- a/transport/xhttp/client.go
