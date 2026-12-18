@@ -64,7 +64,7 @@ object ProfileProcessor {
 
                 Clash.setAgeSecretKey(snapshot.ageSecretKey?.takeIf { it.isNotBlank() })
 
-                val force = fetchSubscription && snapshot.type != Profile.Type.File
+                val force = (fetchSubscription || !ImportedDao().exists(snapshot.uuid)) && snapshot.type != Profile.Type.File // CUSTOM #183: a new profile has only an empty config.yaml, so it must still be fetched
                 val subscriptionInfo = try {
                     fetchProfile(context, snapshot.source, force, callback)
                 } catch (e: Exception) {
