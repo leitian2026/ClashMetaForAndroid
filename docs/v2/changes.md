@@ -185,3 +185,4 @@
 #181｜访问控制应用列表加入分身（双开、工作资料）应用：显示“(分身)”后缀，选择键为“包名:使用者ID”（本空间仍是原包名），交给 VpnService 前还原成包名；应用列表缓存补进分身 uid，PROCESS-NAME 规则对分身生效。枚举方式、触发和 CloneAppWatcher 见 details/181.md。
 #182｜编辑器：用户改了 uuid 后，同一节点块里已有的 x-padding-header / x-padding-key 自动按 uuid 同步，一次撤销可回退，规则见 details/182.md。测试：YamlUuidSyncTests.kt。
 #183｜配置页保存不获取订阅（已保存过的配置）；新建、尚无已保存记录的订阅配置保存时仍下载一次；callback 保持尾随兼容，旧位置调用改为命名参数。
+#184｜覆写页加“自动测速间隔（秒）”：不修改/关闭/N 秒，加载配置时生效；关闭会让测速分组变手动选择，见 details/184.md。测试：autotest_test.go（Go，未纳入 CI）。

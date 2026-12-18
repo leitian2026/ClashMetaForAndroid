@@ -5,6 +5,7 @@ import android.view.View
 import com.github.kr328.clash.core.model.ConfigurationOverride
 import com.github.kr328.clash.core.model.LogMessage
 import com.github.kr328.clash.core.model.TunnelState
+import com.github.kr328.clash.design.custom.autoTestIntervalPreference // CUSTOM (CUSTOM.md #184)
 import com.github.kr328.clash.design.databinding.DesignSettingsOverideBinding
 import com.github.kr328.clash.design.databinding.DialogPreferenceListBinding
 import com.github.kr328.clash.design.dialog.FullScreenDialog
@@ -197,6 +198,8 @@ class OverrideSettingsDesign(
             )
 
             // CUSTOM (CUSTOM.md #31): "log level" moved to the logs page (the button next to "clear all")
+
+            autoTestIntervalPreference(configuration) // CUSTOM (CUSTOM.md #184)
 
             editableTextMap(
                 value = configuration::hosts,

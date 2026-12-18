@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- changes.md #184 -->
+    <string name="custom_auto_test_interval">自动测速间隔（秒，留空关闭）</string>
+    <string name="custom_auto_test_off">关闭（不自动测速）</string>
+</resources>

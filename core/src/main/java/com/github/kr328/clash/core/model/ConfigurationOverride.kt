@@ -79,6 +79,10 @@ data class ConfigurationOverride(
 
     @SerialName("geox-url")
     val geoxurl: GeoXUrl = GeoXUrl(),
+
+    // CUSTOM (CUSTOM.md #184): auto test interval in seconds; null = keep the profile, 0 = off
+    @SerialName("custom-auto-test-interval")
+    var autoTestInterval: Int? = null,
 ) : Parcelable {
     @Serializable
     data class Dns(

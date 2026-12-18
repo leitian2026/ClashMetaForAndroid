@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- changes.md #184 -->
+    <string name="custom_auto_test_interval">Auto test interval (seconds, empty = off)</string>
+    <string name="custom_auto_test_off">Off (no automatic test)</string>
+</resources>

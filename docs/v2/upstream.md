@@ -50,7 +50,8 @@
 |`service/src/main/java/com/github/kr328/clash/service/ProfileManager.kt`|#183|低|透传新参数。|
 |`app/src/main/java/com/github/kr328/clash/LogsActivity.kt`|#31|低|setContentDesign(design) 后加一行 LogLevelControl.attach(this, design)；加一个 import|
 |`design/src/main/res/layout/design_logs.xml`|#31|低|在 delete_view（三横线）左边加 log_level_view（ 起是显示当前级别文字的 TextView，原来是图标 ImageView）；标题栏的 layout_toSt详见旧文档对应编号|
-|`design/src/main/java/com/github/kr328/clash/design/OverrideSettingsDesign.kt`|#31|低|删掉"日志级别"那一个 selectableList（换成一行 CUSTOM 注释）；入口搬到日志页|
+|`design/src/main/java/com/github/kr328/clash/design/OverrideSettingsDesign.kt`|#31 #184|低|删掉"日志级别"那一个 selectableList（换成一行 CUSTOM 注释）；入口搬到日志页；#184 加 1 行调用和 import|
+|`core/src/main/java/com/github/kr328/clash/core/model/ConfigurationOverride.kt`|#184|低|末尾加 autoTestInterval 一个字段。|
 |`build.gradle.kts`|#44|低|详见下方“细节”。|
 |`design/src/main/res/layout/design_about.xml`|#44|低|内层竖向 LinearLayout（App 名字和版本号那一层）的 layout_width 由 match_parent 改成 0dp，加 layout_weight=1，版本号太长详见旧文档对应编号|
 |`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53 #180|低|completed() 和 failed() 末尾各加一行 IssueNotifier.subscription(this, name, null / reason)；#53 重试：onStartCommand 读重试次数、run 加参数 attempt、catch 里调 UpdateRetry.afterFailure 决定报不报失败；#180 catch 每次订阅更新失败都调用 ProxyIpSourceApplier.recordSubscriptionFailure（包括静默重试失败）。|
