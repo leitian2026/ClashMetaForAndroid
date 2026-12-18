@@ -35,7 +35,7 @@
 #32｜首页右上角菜单：备份到坚果云 / 从坚果云恢复（多设备共用）（r35，r36 改
 #33｜（已删除）首页网络状况卡
 #34｜推送 custom 分支时的快速检查（r39）
-#35｜省电：连接数据不变时跳过解析；息屏停可达性探测，亮屏补一次，IP 通知延后至亮屏，使用记录照常写。#53 首页问题卡片缓存四个小文件（文件名、修改时间、大小），变化才后台重读；内容及标记不变则跳过解析和重绘。见 MainIssuesFeed.kt、StampedCache.kt；测试：screenstate_test.go、screen_test.go、StampedCacheTests.kt）
+#35｜省电：连接数据不变时跳过解析；息屏停可达性探测，亮屏补一次，IP 通知延后至亮屏，使用记录照常写。#53 首页问题卡片缓存四个小文件（文件名、修改时间、大小），变化才后台重读；内容及标记不变则跳过解析和重绘。见 MainIssuesFeed.kt、StampedCache.kt；CarrierSwitchEnabledStore.kt、NetworkIdentityStore.kt 提供 stamp()；测试：screenstate_test.go、screen_test.go、StampedCacheTests.kt）
 #36｜云端备份：删除入口，恢复确认框里列出订阅名（r40）
 #37｜首页代理卡片显示"现在通不通"（r43；网络变化后的可达性重测，息屏时推迟到亮屏补一次；测试：screen_test.go）
 #38｜配置历史里标出"节点能连通"（r43；首页 fetch() 后只问一次激活配置，之后的事件刷新只看配置文件状态，不再每次进程间调用，见 ConfigVerified.kt、MainCustomRefresh.kt）
