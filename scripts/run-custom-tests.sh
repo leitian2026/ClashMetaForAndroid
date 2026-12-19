@@ -136,6 +136,9 @@ fi
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/CountryFlag.kt" \
   "$ROOT/tests/custom/CloneAppKeyTests.kt" \
   "$ROOT/tests/custom/CountryFlagTests.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/CountryName.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpCardCountry.kt" \
+  "$ROOT/tests/custom/ProxyIpCardCountryTests.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/ConnectionFormat.kt" \
   "$ROOT/tests/custom/ConnectionFormatTests.kt" \
   "$ROOT/tests/custom/StampedCacheTests.kt" \

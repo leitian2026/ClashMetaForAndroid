@@ -1,7 +1,7 @@
 > 合并上游时，如果这里没写清楚，可以查旧文档 docs/custom/ 里对应编号的文件；查到的事实补回这里，写短。改代码、写文档不要照着旧文档做。
 # 功能变更索引
 
-#1｜代理页：每个 IPv4 的测速结果；每张节点卡片右上角加小闪电，只测该卡片的 IPv4（healthCheck 传节点名，Go 侧 ipdelay.TestNode），测完只替换该卡片；转圈为 ValueAnimator，测完或脱离界面即停；无后台、无轮询。新增：ProxyIpTestButton.kt、ProxyNodeIpTest.kt、ipdelay/testnode.go。订阅（proxy-providers）里的节点：从订阅文件的 `proxies:` 读出（按节点名匹配，`override:` 改过名的找不到），卡片也显示 IP、闪电也能测；只在打开分组页或点闪电时对每个订阅文件做一次 os.Stat，文件修改时间或大小变了才重新解析（缓存随文件变化确定地作废）；打开分组页时每次最多解析 20 个订阅节点的域名；服务器直接写成单个 IPv4 的订阅节点：闪电测这一个 IP 并查出口国家；整组闪电不测订阅节点。新增：ipdelay/providernodes.go。测试：providernodes_test.go（Go，未纳入 CI）
+#1｜代理页：每个 IPv4 的测速结果；每张节点卡片右上角加小闪电，只测该卡片的 IPv4（healthCheck 传节点名，Go 侧 ipdelay.TestNode），测完只替换该卡片；转圈为 ValueAnimator，测完或脱离界面即停；无后台、无轮询。新增：ProxyIpTestButton.kt、ProxyNodeIpTest.kt、ipdelay/testnode.go。订阅（proxy-providers）里的节点：从订阅文件的 `proxies:` 读出（按节点名匹配，`override:` 改过名的找不到），卡片也显示 IP、闪电也能测；只在打开分组页或点闪电时对每个订阅文件做一次 os.Stat，文件修改时间或大小变了才重新解析（缓存随文件变化确定地作废）；打开分组页时每次最多解析 20 个订阅节点的域名；服务器直接写成单个 IPv4 的订阅节点：闪电测这一个 IP 并查出口国家；整组闪电不测订阅节点。卡片上 IP 前面显示国旗和国家中文名（ProxyIpCardCountry.kt，按国家缓存、语言变了才清空），只在国家已知时显示：点闪电测完、或 24 小时内的缓存（订阅更新后同一节点同一 IP 仍显示），不为显示发任何请求。新增：ipdelay/providernodes.go。测试：providernodes_test.go（Go，未纳入 CI）、ProxyIpCardCountryTests.kt
 #2｜构建改为手动
 #3｜构建前预下载 Gradle（带重试）
 #4｜固定签名（仅 build-debug）

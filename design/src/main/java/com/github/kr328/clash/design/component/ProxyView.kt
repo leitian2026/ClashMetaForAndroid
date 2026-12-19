@@ -10,8 +10,8 @@ import com.github.kr328.clash.common.compat.getDrawableCompat
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.custom.CheckMark
 import com.github.kr328.clash.design.custom.IpTextFitPaint
+import com.github.kr328.clash.design.custom.ProxyIpCardCountry
 import com.github.kr328.clash.design.custom.ProxyIpTestButton
-import com.github.kr328.clash.core.util.CountryFlag
 import com.github.kr328.clash.design.store.UiStore
 
 class ProxyView(
@@ -274,9 +274,9 @@ class ProxyView(
                 val textWidth = paint.measureText(text)
 
                 // flag of the exit country in front of the address; "？" when it could not be found
-                val flag = when {
-                    item.delay > 0 -> CountryFlag.of(item.country).ifEmpty { "？" }
-                    item.delay < 0 && item.country.isNotEmpty() -> CountryFlag.of(item.country) // known from an earlier test
+                val flag = when { // CUSTOM (CUSTOM.md #1, #55): flag and the country's name
+                    item.delay > 0 -> ProxyIpCardCountry.text(item.country).ifEmpty { "？" }
+                    item.delay < 0 && item.country.isNotEmpty() -> ProxyIpCardCountry.text(item.country) // known from an earlier test
                     else -> ""
                 }
                 val base = if (flag.isEmpty()) item.ip else "$flag ${item.ip}"
