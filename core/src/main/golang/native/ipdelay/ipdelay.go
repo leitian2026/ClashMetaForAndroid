@@ -816,6 +816,9 @@ func testURLOf(px C.Proxy) string {
 
 func testProxy(name string, raw map[string]any, testURL string) {
 	all, fromHosts := candidateIPs(raw)
+	if len(all) == 0 {
+		all, fromHosts = providerLiteralIP(name, raw) // CUSTOM (CUSTOM.md #1): a provider node written with one IPv4 is tested too
+	}
 
 	if len(all) == 0 {
 		lock.Lock()

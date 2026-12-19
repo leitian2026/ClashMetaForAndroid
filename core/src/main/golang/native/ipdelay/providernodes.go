@@ -15,6 +15,7 @@ package ipdelay
 // nodes (prefix, suffix, regex) shows other names on the cards, so those nodes are not found.
 
 import (
+	"net/netip"
 	"os"
 	"sort"
 	"sync"
@@ -221,4 +222,35 @@ func providerProxy(name string) C.Proxy {
 	}
 
 	return nil
+}
+
+// providerLiteralIP returns the server of a provider node whose server is a single IPv4 address. candidateIPs
+// gives nothing for it (nothing to compare), so the card's lightning button did nothing; for a provider node the
+// one address is tested and its exit country is asked (true = like the addresses written in `hosts:`).
+func providerLiteralIP(name string, raw map[string]any) ([]string, bool) {
+	lock.RLock()
+	fromProvider := proxies[name] == nil && provNodes[name] != nil
+	lock.RUnlock()
+
+	if !fromProvider {
+		return nil, false
+	}
+
+	if v, _ := raw["ip-version"].(string); v == "ipv6" {
+		return nil, false
+	}
+
+	server, _ := raw["server"].(string)
+
+	a, err := netip.ParseAddr(server)
+	if err != nil {
+		return nil, false
+	}
+
+	a = a.Unmap()
+	if !a.Is4() {
+		return nil, false
+	}
+
+	return []string{a.String()}, true
 }
