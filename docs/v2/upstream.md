@@ -11,7 +11,7 @@
 |`core/src/main/golang/native/tunnel.go`|#1 #7 #37 #147|低|healthCheck 开头重加 ipdelay.TestNode(name) 分支（#1），重加 ipdelay.TestGroup(name) 和 queryTunnelState 里的 current 字段（CurrentSet()、currentNode / curre…|
 |`core/src/main/golang/native/connections.go`|#8 #15 #101|低|重加 queryCustomConnections 的自定义分派和 closeCustomConnection 的自定义关闭分支；#101 在 CANCEL_IPTEST 前加 CAN详见旧文档对应编号|
 |`core/src/main/golang/native/tunnel/proxies.go`|#1 #55|低|重加 IPDelays 字段和填充行|
-|`core/src/main/golang/native/config/load.go`|#1 #22|低|重加 ipdelay.CaptureConfig(...)（#1）和后面的 ipdelay.CaptureDNS(rawCfg.DNS)（#22）|
+|`core/src/main/golang/native/config/load.go`|#1 #22|低|重加 ipdelay.CaptureConfig(...)（#1）、紧跟其后的 ipdelay.CaptureProviders(rawCfg.ProxyProvider)（#1），和后面的 ipdelay.CaptureDNS(rawCfg.DNS)（#22）|
 |`core/src/main/golang/native/delegate/init.go`|#7|低|重加 ipdelay.InstallSocketHook(home)（必须在上游给 DefaultSocketHook 赋值之后；home 是 Init 的第一个参数，用来定位 #10详见旧文档对应编号|
 |`core/src/main/java/com/github/kr328/clash/core/model/Proxy.kt`|#1|低|重加 ipDelays 参数|
 |`core/src/main/java/com/github/kr328/clash/core/model/TunnelState.kt`|#7 #37 #147|低|重加 current* 参数（currentNode / currentIp / currentCountry / currentIps / currentMore）、CurrentI详见旧文档对应编号|

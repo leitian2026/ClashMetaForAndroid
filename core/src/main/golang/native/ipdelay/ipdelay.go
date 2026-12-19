@@ -564,7 +564,7 @@ func GetForDisplay(name string) []IPDelay {
 	lock.RLock()
 	defer lock.RUnlock()
 
-	raw := proxies[name]
+	raw := rawNodeLocked(name) // CUSTOM (CUSTOM.md #1, #55): also the nodes of a proxy provider
 	if raw == nil {
 		return nil
 	}
@@ -637,12 +637,22 @@ func GetForDisplay(name string) []IPDelay {
 // resolved side by side and the call waits for them at most displayResolveTimeout; what is already known (or failed
 // lately) is not asked again, so reopening the page costs nothing. Nothing runs by itself.
 func PrepareDisplay(names []string) {
+	ensureProviderNodesFor(names) // CUSTOM (CUSTOM.md #1, #55): read the provider files first (changed ones only)
+
 	lock.RLock()
 
 	todo := map[string]bool{}
+	providerTodo := 0 // CUSTOM: domains of provider nodes taken so far, at most providerResolveMax
 
 	for _, name := range names {
 		raw := proxies[name]
+		fromProvider := false
+
+		if raw == nil {
+			raw = provNodes[name] // CUSTOM (CUSTOM.md #1, #55)
+			fromProvider = true
+		}
+
 		if raw == nil {
 			continue
 		}
@@ -669,6 +679,14 @@ func PrepareDisplay(names []string) {
 
 		if at, failed := displayFailed[server]; failed && time.Since(at) < retryAfter {
 			continue
+		}
+
+		if fromProvider && !todo[server] { // CUSTOM (CUSTOM.md #1, #55): a big subscription is resolved in batches
+			if providerTodo >= providerResolveMax {
+				continue
+			}
+
+			providerTodo++
 		}
 
 		todo[server] = true

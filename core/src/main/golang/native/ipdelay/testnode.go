@@ -13,8 +13,10 @@ import (
 // to the group health check. Like TestGroup it blocks until the test is over. It does not call MarkTested: the
 // group's own latency test was not run.
 func TestNode(name string) (handled bool) {
+	ensureProviderNodesFor([]string{name}) // CUSTOM (CUSTOM.md #1): a node of a proxy provider is found in its file
+
 	lock.RLock()
-	raw := proxies[name]
+	raw := rawNodeLocked(name)
 	lock.RUnlock()
 
 	if raw == nil {
@@ -23,7 +25,12 @@ func TestNode(name string) (handled bool) {
 
 	testURL := defaultTestURL
 
-	if px := tunnel.Proxies()[name]; px != nil {
+	px := tunnel.Proxies()[name]
+	if px == nil {
+		px = providerProxy(name) // CUSTOM (CUSTOM.md #1): the core keeps provider nodes out of tunnel.Proxies()
+	}
+
+	if px != nil {
 		if _, isGroup := px.Adapter().(outboundgroup.ProxyGroup); isGroup {
 			return false
 		}
