@@ -13,6 +13,7 @@ import com.github.kr328.clash.common.custom.StampedValue
 import com.github.kr328.clash.common.custom.UpdateGuardRecord
 import com.github.kr328.clash.common.custom.UpdateGuardStore
 import com.github.kr328.clash.core.custom.IssuesSnapshot
+import com.github.kr328.clash.service.store.ServiceStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,14 +85,15 @@ class MainIssuesFeed(
     // Runs on the IO dispatcher. Returns summary == null when nothing changed since the last drawing.
     private fun build(running: Boolean, raw: String?, readFailed: String?): Built {
         val identityStamp = NetworkIdentityStore.stamp(context)
-        val ruleStamp = ProxyIpSourceStore.ruleStamp(context)
+        val activeUuid = ServiceStore(context).activeProfile?.toString() // CUSTOM #180: the home card follows the profile in use
+        val ruleStamp = ProxyIpSourceStore.ruleStamp(context) + "|" + activeUuid
         val switchStamp = CarrierSwitchEnabledStore.stamp(context)
         val guardFiles = updateGuardFiles()
         val guardStamp = FileStamp.ofAll(guardFiles)
         // CUSTOM #180: the rule file is read only when its stamp changed; the "how long ago" text is rebuilt on every call (a few
         // string operations) and is part of the key, so the card is redrawn exactly when that text changes (about once a minute).
         val proxyIpRaw = proxyIpStatus.get(ruleStamp) {
-            ProxyIpSourceStore.forHome(context)?.let { ProxyIpHomeState.of(it, System.currentTimeMillis(), compact = true) } // a failed rule first, else the one written last
+            ProxyIpSourceStore.forHome(context, activeUuid)?.let { ProxyIpHomeState.of(it, System.currentTimeMillis(), compact = true) } // the profile in use, else a failed rule, else the one written last
         }
         val proxyIp = proxyIpRaw?.withTime(System.currentTimeMillis())
         val key = IssuesInputKey(running, raw, readFailed, identityStamp, ruleStamp, switchStamp, guardStamp, proxyIp?.toString())

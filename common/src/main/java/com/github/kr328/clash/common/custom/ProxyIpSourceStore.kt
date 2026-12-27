@@ -91,11 +91,12 @@ object ProxyIpSourceStore {
      * CUSTOM #180: the valid saved rule the home card shows ([ProxyIpResultText.homeRule]: one whose last run failed, otherwise the
      * one written most recently). Parses every rule file, which is a handful of small files; callers cache it under [ruleStamp].
      */
-    fun forHome(context: Context): ProxyIpSourceRule? =
+    fun forHome(context: Context, activeUuid: String?): ProxyIpSourceRule? =
         ProxyIpResultText.homeRule(
             context.filesDir.listFiles { item ->
                 item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
             }.orEmpty().sortedBy { it.name }.mapNotNull(::readFile),
+            activeUuid,
         )
 
     /** For handing one rule to the :background process inside a Bundle. */

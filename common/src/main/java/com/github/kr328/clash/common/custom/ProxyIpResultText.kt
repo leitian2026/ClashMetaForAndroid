@@ -104,11 +104,15 @@ object ProxyIpResultText {
     fun isFailure(result: String): Boolean = result.isNotBlank() && !result.startsWith("应用完成")
 
     /**
-     * Home card: the rule to show. A rule whose last run failed comes first (the one written most recently among them, ties keep
+     * Home card: the rule to show. The rule targeting [activeUuid] if there is one; else a rule whose last run failed comes first (the one written most recently among them, ties keep
      * the first), so a failure on any rule is visible; otherwise [latestWritten]. Null when no rule has anything to show.
      */
-    fun homeRule(rules: List<ProxyIpSourceRule>): ProxyIpSourceRule? =
-        rules.filter { isFailure(it.lastResult) }.maxByOrNull { it.lastAppliedAt } ?: latestWritten(rules)
+    fun homeRule(rules: List<ProxyIpSourceRule>, activeUuid: String? = null): ProxyIpSourceRule? {
+        // the rule of the profile in use decides alone, so another profile's old failure never covers it
+        val active = rules.firstOrNull { it.targetUuid == activeUuid }
+        if (active != null) return active.takeIf { it.lastResult.isNotBlank() }
+        return rules.filter { isFailure(it.lastResult) }.maxByOrNull { it.lastAppliedAt } ?: latestWritten(rules)
+    }
 
     /** Home card: of several rules, the one written most recently (ties keep the first); null when none has a time and a result. */
     fun latestWritten(rules: List<ProxyIpSourceRule>): ProxyIpSourceRule? =

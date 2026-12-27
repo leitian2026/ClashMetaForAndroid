@@ -50,6 +50,10 @@ object ProxyIpResultTextTests { // #180
         check(ProxyIpResultText.homeRule(listOf(newer, failedNever)) == failedNever, "a failure that never wrote still shows")
         check(ProxyIpResultText.homeRule(listOf(failedNever, failed)) == failed && ProxyIpResultText.homeRule(listOf(failed, failedNever)) == failed, "of several failures the one written most recently shows")
         check(ProxyIpResultText.homeRule(listOf(rule(100L, "应用完成，IP 无变化"), rule(200L, "应用完成，1 个国家有变化"))) == rule(200L, "应用完成，1 个国家有变化"), "no failure falls back to the newest write")
+        val used = newer.copy(targetUuid = "active")
+        check(ProxyIpResultText.homeRule(listOf(failed, used), "active") == used, "the profile in use is not covered by another rule's failure")
+        check(ProxyIpResultText.homeRule(listOf(failed, used.copy(lastResult = "")), "active") == null, "the profile in use has not run yet")
+        check(ProxyIpResultText.homeRule(listOf(newer, failed), "no-rule") == failed, "a profile without a rule keeps the old order")
         check(ProxyIpResultText.homeRule(emptyList()) == null && ProxyIpResultText.homeRule(listOf(rule(0L, ""))) == null, "nothing to show gives null")
         check(ProxyIpResultText.isFailure("该节点 server 是 IP，hosts 键无意义，已跳过") && !ProxyIpResultText.isFailure("应用完成，IP 无变化") && !ProxyIpResultText.isFailure(""), "failure is any non-blank result that is not an applied one")
         val many = (1..25).associate { "K$it" to listOf("1.1.1.$it") }
