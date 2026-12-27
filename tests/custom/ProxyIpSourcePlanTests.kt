@@ -123,6 +123,15 @@ object ProxyIpSourcePlanTests {
         // no duplicate: the first plan is used as it is
         val plain = ProxyIpSourcePlan.hosts("hosts:\n$begin\n  x.example:\n    - 2.2.2.2\n$end\n", rule(targetUuid, "x.example", ""), chosen)
         check(plain.text != null && !plain.duplicate && !plain.repaired, "a plan without a duplicate does not take the retry")
+
+        // #180: a block copied from another config carries that config's id; it used to get the key inserted a second time
+        val foreignText = "hosts:\n# BEGIN CUSTOM_IP_SOURCE:other-id\n  x.example:\n    - 2.2.2.2\n# END CUSTOM_IP_SOURCE:other-id\n"
+        val foreign = ProxyIpSourcePlan.hosts(foreignText, rule(targetUuid, "x.example", ""), chosen)
+        val foreignKeys = foreign.text?.let { ProxyHostsKeyScanner.scan(it).keys }
+        check(foreign.repaired && !foreign.duplicate && foreignKeys?.singleOrNull()?.let { it.name == "x.example" && it.managed } == true, "a block with another id is taken over instead of doubled")
+        check(foreign.text?.contains("other-id") == false && foreign.originalEntry.contains("2.2.2.2"), "the other id's markers are gone and the entry is captured as original")
+        val otherKey = ProxyIpSourcePlan.hosts(foreignText, rule(targetUuid, "y.example", ""), linkedMapOf("y.example" to listOf("9.9.9.9")))
+        check(otherKey.text?.contains("  x.example:\n    - 2.2.2.2\n") == true && otherKey.text?.contains("other-id") == false, "another key in a block with another id stays as a plain entry")
     }
 
     private fun rule(targetUuid: String, domain: String, original: String) =

@@ -37,8 +37,12 @@ internal object ProxyIpSourcePlan {
         val marker = rule.targetUuid
         val beginMarker = "# BEGIN CUSTOM_IP_SOURCE:$marker"
         // CUSTOM #180: left-over or half markers (an old config put back, a pair cut in two) are deleted here instead of asking for a manual clean-up
-        val repaired = dropMarkers || markersBroken(targetText, marker)
-        var workingText = if (repaired) ProxyIpTextRewrite.removeMarkerLines(targetText, marker) else targetText
+        // CUSTOM #180: markers of another id (a config copied or merged from elsewhere) would count as managed here but never be
+        // found when writing, so the key got inserted twice; only those marker lines are deleted, the entries stay
+        val own = dropForeignMarkers(targetText, marker)
+        val ownBroken = dropMarkers || markersBroken(own, marker)
+        val repaired = ownBroken || own != targetText
+        var workingText = if (ownBroken) ProxyIpTextRewrite.removeMarkerLines(own, marker) else own
         var originalEntry = if (workingText.contains(beginMarker)) rule.hostsOriginalEntry else ""
         var scan = ProxyHostsKeyScanner.scan(workingText)
         val managedKeys = scan.keys.filter { it.managed }
@@ -82,6 +86,16 @@ internal object ProxyIpSourcePlan {
             return HostsResult(null, rule.hostsOriginalEntry, duplicate = true)
         }
         return HostsResult(updatedText, originalEntry, repaired = repaired)
+    }
+
+    /** CUSTOM #180: [text] without the BEGIN / END lines that carry another id than [marker]. */
+    private fun dropForeignMarkers(text: String, marker: String): String {
+        if ("CUSTOM_IP_SOURCE:" !in text) return text
+        val prefixes = listOf("# BEGIN CUSTOM_IP_SOURCE:", "# END CUSTOM_IP_SOURCE:")
+        val foreign = text.lineSequence().map { it.trim() }.mapNotNull { line ->
+            prefixes.firstOrNull { line.startsWith(it) }?.let { line.removePrefix(it) }
+        }.filter { it != marker }.toSet()
+        return foreign.fold(text) { current, id -> ProxyIpTextRewrite.removeMarkerLines(current, id) }
     }
 
     /** CUSTOM #180: true when [text] holds exactly one BEGIN followed by one END of this rule. */
