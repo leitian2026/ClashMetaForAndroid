@@ -27,6 +27,9 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
     private fun each(answer: (String, String) -> Verdict): (List<Pair<String, String>>) -> List<Verdict> =
         { chunk -> chunk.map { (key, ip) -> answer(key, ip) } }
 
+    /** The excluded IPs without the country marks. */
+    private fun ips(excluded: Set<String>) = excluded.filterTo(HashSet()) { it.first().isDigit() }
+
     private fun key(modified: Long = 1L) = ProxyIpReachResult.Key(
         "t", "node", ProxyIpResolveCache.Stamp("s", modified, 2L), ProxyIpResolveCache.Stamp("t", 3L, 4L),
     )
@@ -65,13 +68,13 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
         val manual = ProxyIpReachLoop.run(emptyMap(), pool, each { _, _ -> Verdict.PASS })
         check(manual.tested == 1, "a manual run tests what the plan keeps too")
         val manualDead = ProxyIpReachLoop.run(emptyMap(), pool, each { _, ip -> if (ip == "1.1.1.1") Verdict.FAIL else Verdict.PASS })
-        check(manualDead.excluded == setOf("1.1.1.1") && manualDead.tested == 2, "a kept IP that is dead is replaced on a manual run")
+        check(ips(manualDead.excluded) == setOf("1.1.1.1") && manualDead.tested == 2, "a kept IP that is dead is replaced on a manual run")
 
         // a dead IP is replaced by the next candidate, which is tested in turn
         val replaced = ProxyIpReachLoop.run(emptyMap(), planner(mapOf("US" to listOf("1.1.1.1", "2.2.2.2", "3.3.3.3"))), each { _, ip ->
             if (ip == "1.1.1.1") Verdict.FAIL else Verdict.PASS
         })
-        check(replaced.status == Status.DONE && replaced.tested == 2 && replaced.failed == 1 && replaced.excluded == setOf("1.1.1.1"), "a dead IP is dropped and the next candidate is tested")
+        check(replaced.status == Status.DONE && replaced.tested == 2 && replaced.failed == 1 && ips(replaced.excluded) == setOf("1.1.1.1"), "a dead IP is dropped and the next candidate is tested")
 
         // a passed IP is not tested again in the next round
         val testedTwice = ArrayList<String>()
@@ -85,7 +88,7 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
         val known = ProxyIpReachLoop.run(emptyMap(), planner(mapOf("US" to listOf("1.1.1.1", "2.2.2.2"))), each { _, ip ->
             if (ip == "1.1.1.1") Verdict.FAIL_KNOWN else Verdict.PASS
         })
-        check(known.failed == 1 && known.remembered == 1 && known.tested == 2 && known.excluded == setOf("1.1.1.1"), "a remembered failure counts as failed")
+        check(known.failed == 1 && known.remembered == 1 && known.tested == 2 && ips(known.excluded) == setOf("1.1.1.1"), "a remembered failure counts as failed")
 
         // a failed plan ends the run
         check(ProxyIpReachLoop.run(emptyMap(), { null }, each { _, _ -> Verdict.PASS }).status == Status.PLAN_FAILED, "no plan, no test")
@@ -118,9 +121,32 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
         // all dead: stops at the limit
         val dead = (1..20).map { "$it.$it.0.0" }
         val capped = ProxyIpReachLoop.run(emptyMap(), planner(mapOf("US" to dead)), each { _, _ -> Verdict.FAIL })
-        check(capped.status == Status.CAPPED && capped.tested == 6 && capped.failed == 6, "the test limit stops a pool of dead IPs")
+        check(capped.status == Status.DONE && capped.tested == 6 && capped.failed == 6 && "!US" in capped.excluded, "the test limit marks a dead country unavailable")
         val cappedMore = ProxyIpReachLoop.run(emptyMap(), planner(mapOf("US" to dead), count = 4), each { _, _ -> Verdict.FAIL })
-        check(cappedMore.status == Status.CAPPED && cappedMore.tested == 12, "four wanted: twelve tests at most")
+        check(cappedMore.tested == 12 && "!US" in cappedMore.excluded, "four wanted: twelve tests at most")
+        val partly = ProxyIpReachLoop.run(emptyMap(), planner(mapOf("US" to dead), count = 2), each { _, ip -> if (ip == "1.1.0.0") Verdict.PASS else Verdict.FAIL })
+        check(partly.status == Status.CAPPED && partly.tested == 6 && "!US" !in partly.excluded, "some work but too few within the limit: nothing is written")
+        backup()
+    }
+
+    /** #180: the backup country has its own limit and is reached when every tested IP of the chosen one fails. */
+    private fun backup() {
+        val us = (1..20).map { "$it.1.0.0" }
+        val jp = listOf("9.9.9.1", "9.9.9.2")
+        var standIn = false
+        val plan: (Set<String>) -> Map<String, List<String>>? = { excluded ->
+            standIn = "!US" in excluded
+            mapOf("US" to (if (standIn) jp else us.filter { it !in excluded }).take(2))
+        }
+        val view = ProxyIpReachLoop.PortView({ _, ip -> ip }, { false }, { if (standIn) "JP" else it })
+        val out = ProxyIpReachLoop.runWith(emptyMap(), plan, view, each { _, ip -> if (ip in jp) Verdict.PASS else Verdict.FAIL })
+        check(out.status == Status.DONE && out.tested == 8 && out.failed == 6, "six dead US, then the two backup IPs")
+
+        val data = CandidateData(mapOf("US" to listOf("1.1.1.1"), "JP" to jp), emptyMap(), emptyMap(), 0, emptyList(), 0, 0, 0, 0, 0, setOf("US"))
+        val gone = data.without(setOf("!US"))
+        check(gone.ips["US"].orEmpty().isEmpty() && gone.ips["JP"] == jp && gone.incompleteCountries.isEmpty(), "an unavailable country is empty, not incomplete")
+        val noPass = data.without(setOf("1.1.1.1", "?US"))
+        check(noPass.ips["US"].orEmpty().isEmpty() && noPass.incompleteCountries.isEmpty(), "all known IPs dead: the pool is no longer protected")
     }
 
     private fun nodes() {
@@ -232,7 +258,7 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
             tested += ip
             if (ip == "1.1.1.1") Verdict.FAIL else Verdict.PASS
         })
-        check(out.excluded == setOf("1.1.1.1:443") && out.failed == 1 && tested == listOf("1.1.1.1", "2.2.2.2"), "a failure is recorded with its port and the next candidate is tested")
+        check(ips(out.excluded) == setOf("1.1.1.1:443") && out.failed == 1 && tested == listOf("1.1.1.1", "2.2.2.2"), "a failure is recorded with its port and the next candidate is tested")
 
         var moved = 0
         val movedView = ProxyIpReachLoop.PortView({ _, ip -> "$ip:8443" }, { true })
@@ -255,6 +281,6 @@ object ProxyIpReachLoopTests { // #180: pre-apply reachability check (pure parts
         val cut = data.without(setOf("1.1.1.1:443"))
         check(cut.ips == data.ips && cut.sourcePorts == mapOf("1.1.1.1" to setOf("8443"), "2.2.2.2" to setOf("443")), "an IP that failed with one port stays a candidate of its other ports")
         val both = data.without(setOf("1.1.1.1:443", "1.1.1.1:8443", "2.2.2.2"))
-        check(both.ips == mapOf("US" to listOf("1.1.1.1")) && both.sourcePorts["1.1.1.1"].orEmpty().isEmpty(), "an IP with every port failed has no port left; a plain entry still removes the IP")
+        check(both.ips == mapOf("US" to emptyList<String>()) && both.sourcePorts["1.1.1.1"].orEmpty().isEmpty(), "an IP with every port failed is no candidate; a plain entry removes the IP too")
     }
 }

@@ -409,6 +409,7 @@ object ProxyIpSourceApplier {
         return ProxyIpReachCheck.Probe(
             built.plan.reachTargets, built.plan.ports, built.targetText, // CUSTOM #180: only what this plan writes, not older countries still in the table
             ProxyIpReachResult.Key.of(rule, built.sourceFile, built.targetFile),
+            built.plan.reachGroups,
         )
     }
 
@@ -484,7 +485,7 @@ object ProxyIpSourceApplier {
         record(
             context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, applied = true,
             trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" },
-            note = ProxyIpHistory.excludedLine(built.excluded),
+            note = ProxyIpHistory.excludedLine(built.excluded.filterTo(LinkedHashSet()) { it.first().isDigit() }),
             portLine = plan.portChange,
             historyAttempt = true,
             successful = true,

@@ -24,8 +24,8 @@ import kotlin.concurrent.thread
  * time (a few at once), whether the IP works through the node ("reach" mode: at most two light tries, with the port
  * that would be written); the answer goes to the locked planning step as a [ProxyIpReachResult]. When the check cannot
  * be made (core not loaded, no network, screen off on an automatic run, node unknown to the core, no answer) the result
- * says why and the locked step writes nothing. The check runs only when an IP is to be written that was not written
- * before (a manual run also tests the kept ones), so a run with nothing to test costs nothing.
+ * says why and the locked step writes nothing. Every IP to be written is tested, also one kept
+ * from the last write; a run with no IP to write costs nothing.
  */
 internal object ProxyIpReachCheck {
     private const val QUERY_TIMEOUT_MS = 15_000L // the core's own limit is about six seconds
@@ -35,7 +35,11 @@ internal object ProxyIpReachCheck {
     val failures = ProxyIpReachMemory()
 
     /** What the plan of the run would write, the port per key (when ports are written too) and the stamps of the files it was built from. */
-    class Probe(val chosen: Map<String, List<String>>, val ports: Map<String, String>, val targetText: String, val key: ProxyIpReachResult.Key)
+    class Probe(
+        val chosen: Map<String, List<String>>, val ports: Map<String, String>, val targetText: String, val key: ProxyIpReachResult.Key,
+        /** Key -> the source country its IPs come from, where that is not the key itself. */
+        val groups: Map<String, String> = emptyMap(),
+    )
 
     @Volatile private var waitingForScreen = false
 
@@ -59,14 +63,13 @@ internal object ProxyIpReachCheck {
         val targetFile = context.importedDir.resolve(rule.targetUuid + "/config.yaml")
         var last: Probe? = null
         var missingNode = ""
-        // A manual run is the user looking: the IPs kept from the last write are tested too.
-        val previous: Map<String, List<String>> = if (manual) emptyMap() else rule.lastWrittenIps
         val ports = ProxyIpReachLoop.PortView(
             { key, ip -> last?.ports?.get(key).orEmpty().let { port -> if (port.isEmpty()) ip else "$ip:$port" } },
-            { key -> last?.let { portMoved(rule, targetFile, it, key) } == true },
+            { false },
+            { key -> last?.groups?.get(key) ?: key },
         )
         val outcome = ProxyIpReachLoop.runWith(
-            previous,
+            emptyMap(), // every IP to be written is tested, also one written before: it may have died since
             { excluded -> ProxyIpSourceApplier.reachProbe(context, rule, manual, resolved, excluded)?.also { last = it }?.chosen },
             ports,
             { chunk ->
@@ -85,16 +88,6 @@ internal object ProxyIpReachCheck {
             detail = missingNode,
         )
         return ProxyIpPreResolved(reach = listOf(result))
-    }
-
-    /** True when the plan writes [key] with another port than its target node carries now: the IPs written before must be tested again with the new port. */
-    private fun portMoved(rule: ProxyIpSourceRule, targetFile: File, probe: Probe, key: String): Boolean {
-        val port = probe.ports[key].orEmpty()
-        if (port.isEmpty()) return false
-        val scan = ProxyIpSourceCaches.scans.getForText(targetFile, probe.targetText, ::readText).scan
-        val node = ProxyIpReachLoop.testNode(rule, key, scan) ?: return false
-        val current = scan.nodes.firstOrNull { it.name == node }?.port?.trim().orEmpty()
-        return current.isNotEmpty() && current != port
     }
 
     /** Why nothing can be asked right now, or null. A manual run never waits for the screen. */

@@ -41,6 +41,8 @@ internal data class Plan(
     val portSpread: String = "",
     /** CUSTOM #180: the keys (country in hosts mode, node name in server mode) this plan really writes IPs for. */
     val plannedKeys: Set<String> = emptySet(),
+    /** CUSTOM #180: key -> the source country its IPs come from, where that differs (the test limit counts per source). */
+    val reachGroups: Map<String, String> = emptyMap(),
 ) {
     /** CUSTOM #180: what the reachability check tests: the IPs of [plannedKeys] only, not the older countries or nodes the table still remembers. */
     val reachTargets: Map<String, List<String>> get() = rule.lastWrittenIps.filterKeys { it in plannedKeys }
@@ -111,7 +113,7 @@ internal object ProxyIpSourcePlanner {
                         // Some domain nodes of this country could not be resolved: the pool is incomplete,
                         // so keep what was written last time instead of switching on partial data.
                         keptIncomplete++
-                        parts.skip(country, previous)
+                        parts.skip(country, previous); if (rule.reachCheck) plannedKeys += country // CUSTOM #180: kept IPs are tested too
                         return@forEach
                     }
                     val selection = if (rule.applyPort) {
@@ -211,8 +213,13 @@ internal object ProxyIpSourcePlanner {
             rule, candidates, missingTargets, unknownTargets, unreadableTargets,
             noCandidates, shortage, keptIncomplete, portShortageNotes + hostsShortageNotes + rotationNotes, changed,
         )
-        return Plan(updatedText, nextRule, result, changes, keyPorts, portChange, portSpread, plannedKeys)
+        return Plan(updatedText, nextRule, result, changes, keyPorts, portChange, portSpread, plannedKeys, reachGroups(rule, serverNodeCountries, candidates.backupUsed))
     }
+
+    /** CUSTOM #180: see [Plan.reachGroups]. */
+    private fun reachGroups(rule: ProxyIpSourceRule, serverNodeCountries: Map<String, String>, backups: Map<String, String>): Map<String, String> =
+        if (rule.mode == ProxyIpSourceRule.Mode.Server) serverNodeCountries.mapValues { (_, country) -> backups[country] ?: country }
+        else backups
 
     private fun planResult(
         rule: ProxyIpSourceRule,
@@ -297,6 +304,7 @@ internal object ProxyIpSourcePlanner {
             if (group.isEmpty()) return@forEach
             if (country in candidates.incompleteCountries && group.any { written[it.name] != null }) {
                 keptIncomplete++
+                if (rule.reachCheck) group.forEach { if (written[it.name] != null) writtenKeys += it.name } // CUSTOM #180: tested too
                 return@forEach
             }
             val pool = candidates.ips[country].orEmpty()
