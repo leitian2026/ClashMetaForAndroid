@@ -443,7 +443,7 @@ object ProxyIpSourceApplier {
         val targetFile = built.targetFile
         val targetUuid = built.targetUuid
         if (plan.text == targetText) {
-            record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, historyAttempt = true, successful = true, trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" })
+            record(context, ProxyIpSourceAutoTarget.keepSelected(plan.rule, rule), plan.result, historyAttempt = true, successful = !ProxyIpResultText.isFailure(plan.result), trigger = trigger.ifEmpty { if (manual) "手动应用" else "自动应用" })
             return
         }
 

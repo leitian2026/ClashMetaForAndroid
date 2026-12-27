@@ -249,6 +249,12 @@ object ProxyIpTextRewriteTests {
 
         val noTargets = ProxyIpPortRewrite.apply(flowText, emptyList(), emptyMap())
         check(noTargets.text == flowText && noTargets.error == null, "no readable target nodes is a note-only no-op")
+
+        val marked = "hosts:\r\n# BEGIN CUSTOM_IP_SOURCE:a\r\n  k: 192.0.2.1\r\n  # END CUSTOM_IP_SOURCE:a\r\n# END CUSTOM_IP_SOURCE:b\r\n# keep\r\n"
+        check(
+            ProxyIpTextRewrite.removeAllMarkerLines(marked) == "hosts:\r\n  k: 192.0.2.1\r\n# keep\r\n",
+            "all marker lines of every rule are removed, everything else stays",
+        )
     }
 
 }

@@ -82,6 +82,12 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
+    suspend fun setProxyIpTarget(target: Pair<String, String>?) { // CUSTOM: changes.md #180
+        withContext(Dispatchers.Main) {
+            customCards.setProxyIpTarget(target)
+        }
+    }
+
     fun consumeRequestedProxyIpEnabled(): Boolean? { // CUSTOM: changes.md #180
         val requested = requestedProxyIpEnabled
         requestedProxyIpEnabled = null

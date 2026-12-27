@@ -49,6 +49,8 @@ class MainCustomCards(
     private val proxyIpCard: com.github.kr328.clash.design.view.LargeActionCard? =
         root.findViewById(R.id.custom_proxy_ip_card)
     private var proxyIpEnabled = true
+    private var proxyIpShown: ProxyIpHomeState? = null // CUSTOM #180: what the card drew last
+    private var proxyIpTarget: Pair<String, String>? = null // CUSTOM #180: uuid to name of the failed rule's target profile
 
     fun setProxyIpEnabled(enabled: Boolean) {
         proxyIpEnabled = enabled
@@ -157,6 +159,7 @@ class MainCustomCards(
 
     // CUSTOM #180: the country-IP card of its own: tap = write history, long press = the rule page.
     private fun setProxyIp(state: ProxyIpHomeState?) {
+        proxyIpShown = state
         writtenIps = state?.writtenIps.orEmpty()
         val card = proxyIpCard ?: return
         card.text = context.getString(R.string.proxy_ip_source_home_title)
@@ -169,7 +172,11 @@ class MainCustomCards(
                 true
             }
         } else {
-            card.subtext = ProxyIpHistoryStyle.homeLines(context, state)
+            val lines = ProxyIpHistoryStyle.homeLines(context, state)
+            // a failed rule may belong to another profile than the one in use: say which one
+            val name = proxyIpTarget?.takeIf { state.failed && it.first == state.targetUuid }?.second
+            card.subtext = if (name == null) lines else
+                SpannableStringBuilder(context.getString(R.string.proxy_ip_source_home_target, name)).append('\n').append(lines)
             card.setOnClickListener { ProxyIpHistoryDialog.show(context, state.targetUuid, null) } // clearing is on the rule page
             card.setOnLongClickListener {
                 openProxyIpRules()
@@ -178,6 +185,13 @@ class MainCustomCards(
         }
         card.visibility = View.VISIBLE
         card.setEndSwitch(true, proxyIpEnabled, onProxyIpEnabledChanged)
+    }
+
+    /** CUSTOM #180: redraws the country-IP card only, and only when the name changed. */
+    fun setProxyIpTarget(target: Pair<String, String>?) {
+        if (target == proxyIpTarget) return
+        proxyIpTarget = target
+        if (proxyIpShown != null) setProxyIp(proxyIpShown)
     }
 
     private fun openProxyIpRules() {

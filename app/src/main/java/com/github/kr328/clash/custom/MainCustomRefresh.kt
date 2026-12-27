@@ -5,6 +5,8 @@ import com.github.kr328.clash.design.custom.IssuesDisplayState
 import com.github.kr328.clash.design.MainDesign
 import kotlinx.coroutines.CancellationException
 import com.github.kr328.clash.util.withClash
+import com.github.kr328.clash.util.withProfile
+import java.util.UUID
 
 // CUSTOM (CUSTOM.md #7): re-reads the current node IP for the home page. Called from MainActivity
 // when the service broadcasts that the node IP in use changed (or that the node's "works / does not work"
@@ -42,5 +44,19 @@ private suspend fun MainDesign.queryIssues(running: Boolean): IssuesDisplayState
             readFailed = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
         }
     }
-    return refreshCustomIssues(running, raw, readFailed)
+    val issues = refreshCustomIssues(running, raw, readFailed)
+    setProxyIpTarget(failedProxyIpTarget(issues))
+    return issues
+}
+
+// CUSTOM #180: the profile name is asked only while the home card shows a failed rule (not cached: it can be renamed).
+private suspend fun failedProxyIpTarget(issues: IssuesDisplayState): Pair<String, String>? {
+    val uuid = (issues as? IssuesDisplayState.Summary)?.proxyIp?.takeIf { it.failed }?.targetUuid ?: return null
+    return try {
+        withProfile { queryByUUID(UUID.fromString(uuid))?.name }?.let { uuid to it }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null // the card then shows the result without a name
+    }
 }

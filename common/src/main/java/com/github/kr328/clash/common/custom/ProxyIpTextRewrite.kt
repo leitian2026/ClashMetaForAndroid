@@ -59,6 +59,22 @@ object ProxyIpTextRewrite {
         return out.toString()
     }
 
+    /** #180: [text] without any country-IP BEGIN / END line, whatever rule it belongs to. */
+    fun removeAllMarkerLines(text: String): String {
+        if ("CUSTOM_IP_SOURCE:" !in text) return text
+        val prefixes = listOf("# BEGIN CUSTOM_IP_SOURCE:", "# END CUSTOM_IP_SOURCE:")
+        val out = StringBuilder(text.length)
+        var copied = 0
+        for (line in lines(text)) {
+            val content = line.content.trim()
+            if (prefixes.none(content::startsWith)) continue
+            out.append(text, copied, line.start)
+            copied = line.next
+        }
+        out.append(text, copied, text.length)
+        return out.toString()
+    }
+
     /** Restores the original hosts entry at the managed block position, or removes an inserted block. */
     fun restoreHostsBlock(text: String, marker: String, originalEntry: String): String? {
         if (marker.isBlank() || marker.any { it == '\n' || it == '\r' }) return null

@@ -4,6 +4,7 @@ import com.github.kr328.clash.design.custom.editor.YamlLint
 import com.github.kr328.clash.design.custom.editor.EditorRenameFlow
 import com.github.kr328.clash.common.custom.CarrierSwitchRename
 import com.github.kr328.clash.common.custom.CarrierSwitchStore
+import com.github.kr328.clash.common.custom.ProxyIpTextRewrite
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -414,7 +415,7 @@ class EditorActivity : BaseActivity<EditorDesign>() {
         val matches = withContext(Dispatchers.IO) {
             ConfigHistory.isInUse(this@EditorActivity, uuid, text)
         }
-        design.setApplied(matches)
+        design.setApplied(matches && ProxyIpTextRewrite.removeAllMarkerLines(text) == text) // CUSTOM #180: markers left to remove
     }
 
 
@@ -452,7 +453,7 @@ class EditorActivity : BaseActivity<EditorDesign>() {
 
     /** "Save as history version": only written to the history, the profile's pending copy and the config in use are not touched. */
     private suspend fun saveHistory(design: EditorDesign, quiet: Boolean = false): Boolean {
-        val text = design.currentText()
+        val text = design.textWithoutIpSourceMarkers() // CUSTOM #180
         val title = getString(R.string.editor_save_history)
 
         val result = try {
@@ -515,7 +516,7 @@ class EditorActivity : BaseActivity<EditorDesign>() {
 
     private suspend fun apply(design: EditorDesign, uri: Uri): Boolean {
         val uuid = profileUuid()
-        val text = design.currentText()
+        val text = design.textWithoutIpSourceMarkers() // CUSTOM #180
 
         if (withContext(Dispatchers.IO) { ConfigHistory.isInUse(this@EditorActivity, uuid, text) }) {
             pendingRenames.clear() // CUSTOM: an already-applied text has no pending rename to commit.
@@ -670,63 +671,7 @@ class EditorActivity : BaseActivity<EditorDesign>() {
                 }
 
                 val painted = CheckMark.paint(this@EditorActivity, label) ?: label
-                appliedRange?.let { range ->
-                    android.text.SpannableStringBuilder(painted).apply {
-                        // CUSTOM.md #156 step 33: pill badge (fully rounded, bright green + dark green text in both day and night)
-                        val density = resources.displayMetrics.density
-                        val horizontalPadding = 8f * density
-                        val verticalPadding = 3f * density
-                        val badgeColor = android.graphics.Color.parseColor("#3DD64F") // same bright green day and night
-                        val textColor = android.graphics.Color.parseColor("#0B5A1A")
-                        val background = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = badgeColor }
-                        setSpan(
-                            object : android.text.style.ReplacementSpan() {
-                                private fun boldPaint(paint: android.graphics.Paint) = android.graphics.Paint(paint).apply {
-                                    typeface = android.graphics.Typeface.create(paint.typeface, android.graphics.Typeface.BOLD)
-                                    color = textColor
-                                }
-
-                                override fun getSize(
-                                    paint: android.graphics.Paint,
-                                    text: CharSequence,
-                                    start: Int,
-                                    end: Int,
-                                    fm: android.graphics.Paint.FontMetricsInt?,
-                                ): Int {
-                                    return (boldPaint(paint).measureText(text, start, end) + horizontalPadding * 2).toInt()
-                                }
-
-                                override fun draw(
-                                    canvas: android.graphics.Canvas,
-                                    text: CharSequence,
-                                    start: Int,
-                                    end: Int,
-                                    x: Float,
-                                    top: Int,
-                                    y: Int,
-                                    bottom: Int,
-                                    paint: android.graphics.Paint,
-                                ) {
-                                    val bold = boldPaint(paint)
-                                    val width = bold.measureText(text, start, end)
-                                    val metrics = bold.fontMetrics
-                                    val rect = android.graphics.RectF(
-                                        x,
-                                        y + metrics.ascent - verticalPadding,
-                                        x + width + horizontalPadding * 2,
-                                        y + metrics.descent + verticalPadding,
-                                    )
-                                    val radius = rect.height() / 2f
-                                    canvas.drawRoundRect(rect, radius, radius, background)
-                                    canvas.drawText(text.subSequence(start, end).toString(), x + horizontalPadding, y.toFloat(), bold)
-                                }
-                            },
-                            range.first,
-                            range.last + 1,
-                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                        )
-                    }
-                } ?: painted // CUSTOM.md #57: ✓ green, ✗ red
+                appliedRange?.let { range -> inUseBadge(painted, range) } ?: painted // CUSTOM.md #57: ✓ green, ✗ red
             }
         }
 

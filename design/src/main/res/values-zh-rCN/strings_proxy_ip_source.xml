@@ -49,4 +49,5 @@
     <string name="proxy_ip_source_caption_mode">写入方式</string>
     <string name="proxy_ip_source_caption_key">hosts 键（域名）</string>
     <string name="proxy_ip_source_caption_group">自动模式跟随的代理组</string>
+    <string name="proxy_ip_source_home_target">配置：%1$s</string>
 </resources>
