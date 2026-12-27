@@ -9,6 +9,7 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.service.data.SelectionDao
+import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
@@ -23,7 +24,7 @@ object ProxyIpSourceRerun {
         if (ProxyIpSourceApplier.applyingTargetUuid == targetUuid) return
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         val app = context.applicationContext
-        val latest = ProxyIpSourceStore.latestBySource(app)
+        val latest = ProxyIpSourceStore.latestBySource(app, ServiceStore(app).activeProfile?.toString())
         val marked = runCatching { ProxyIpSourceStore.read(app, targetUuid) }.getOrNull()
             ?.takeIf { it.pendingRerun == ProxyIpRerunMark.TARGET && latest[it.sourceUuid]?.targetUuid == it.targetUuid }
             ?: return
@@ -32,7 +33,7 @@ object ProxyIpSourceRerun {
             synchronized(ProxyIpSourceApplier.applyLock) {
                 runCatching {
                     runBlocking {
-                        val latestNow = ProxyIpSourceStore.latestBySource(app)
+                        val latestNow = ProxyIpSourceStore.latestBySource(app, ServiceStore(app).activeProfile?.toString())
                         ProxyIpSourceStore.read(app, targetUuid)
                             ?.takeIf {
                                 it.pendingRerun == ProxyIpRerunMark.TARGET &&
@@ -117,7 +118,7 @@ object ProxyIpSourceRerun {
 
     /** The rule files of the rules this event may change; the in-memory index leaves the others unread. */
     private fun candidateRules(app: Context, groupName: String, selectedName: String): List<ProxyIpSourceRule> {
-        val latest = ProxyIpSourceStore.latestBySource(app)
+        val latest = ProxyIpSourceStore.latestBySource(app, ServiceStore(app).activeProfile?.toString())
         return ProxyIpFollowIndex.entries(app)
             .filter { ProxyIpSelectionGate.entryMayAct(it, groupName, selectedName) }
             .mapNotNull { entry -> runCatching { UUID.fromString(entry.targetUuid) }.getOrNull() }
@@ -201,7 +202,7 @@ object ProxyIpSourceRerun {
         if (!ProxyIpSourceEnabledStore.isEnabled(context) || !ProxyIpSourceStore.hasAnyRule(context)) return
         if (!ProxyIpNetworkState.online) return // the marks stay; the network's return runs them
         val app = context.applicationContext
-        val latest = ProxyIpSourceStore.latestBySource(app)
+        val latest = ProxyIpSourceStore.latestBySource(app, ServiceStore(app).activeProfile?.toString())
         val marked = runCatching {
             ProxyIpSourceStore.list(app).filter {
                 it.pendingRerun == ProxyIpRerunMark.CORE && latest[it.sourceUuid]?.targetUuid == it.targetUuid
@@ -214,7 +215,7 @@ object ProxyIpSourceRerun {
             synchronized(ProxyIpSourceApplier.applyLock) {
                 runCatching {
                     runBlocking {
-                        val latestNow = ProxyIpSourceStore.latestBySource(app)
+                        val latestNow = ProxyIpSourceStore.latestBySource(app, ServiceStore(app).activeProfile?.toString())
                         ProxyIpSourceStore.list(app)
                             .filter {
                                 it.pendingRerun == ProxyIpRerunMark.CORE &&

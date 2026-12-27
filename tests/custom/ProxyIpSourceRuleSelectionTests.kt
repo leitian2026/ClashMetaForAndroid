@@ -36,6 +36,14 @@ object ProxyIpSourceRuleSelectionTests { // CUSTOM #180
             "an older target with a newer history-file modification time is excluded from automatic reruns",
         )
         check(
+            ProxyIpSourceRuleSelection.latestForSource(saved, "source-a", old.targetUuid) == old,
+            "the rule of the profile in use runs even when another target was saved later",
+        )
+        check(
+            ProxyIpSourceRuleSelection.latestBySource(saved, otherSource.targetUuid)["source-a"] == selected,
+            "a profile in use without a rule for this subscription keeps the newest saved target",
+        )
+        check(
             ProxyIpSourceRuleSelection.latestForSource(saved, "missing") == null,
             "a subscription without a rule has no automatic target",
         )

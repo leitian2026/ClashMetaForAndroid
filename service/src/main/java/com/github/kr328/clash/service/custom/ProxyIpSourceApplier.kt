@@ -16,6 +16,7 @@ import com.github.kr328.clash.common.custom.ProxyIpSourceStore
 import com.github.kr328.clash.common.custom.ProxyServerScanner
 import com.github.kr328.clash.service.ProfileProcessor
 import com.github.kr328.clash.service.custom.CoreLoadedState
+import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.sendBroadcastSelf
 import kotlinx.coroutines.runBlocking
@@ -257,7 +258,7 @@ object ProxyIpSourceApplier {
             // Resolved before the lock is taken; best effort, nothing here may fail the subscription update.
             var pre = ProxyIpPreResolved.NONE
             runCatching {
-                ProxyIpSourceStore.latestForSource(app, sourceUuid)?.let {
+                ProxyIpSourceStore.latestForSource(app, sourceUuid, ServiceStore(app).activeProfile?.toString())?.let {
                     if (ProxyIpSourceRuleSelection.hasSelectedCountries(it)) {
                         pre += ProxyIpPreResolver.forRule(app, it)
                     }
@@ -293,7 +294,7 @@ object ProxyIpSourceApplier {
     private suspend fun applyRules(
         context: Context, sourceUuid: UUID, manual: Boolean, updatedSourceText: String, pre: ProxyIpPreResolved,
     ) {
-        val rules = listOfNotNull(ProxyIpSourceStore.latestForSource(context, sourceUuid))
+        val rules = listOfNotNull(ProxyIpSourceStore.latestForSource(context, sourceUuid, ServiceStore(context).activeProfile?.toString()))
         if (rules.isEmpty()) return
         if (!ProxyIpSourceRuleSelection.hasSelectedCountries(rules.single())) {
             record(context, rules.single(), "未选择国家 IP，本次跳过", historyAttempt = true, trigger = "订阅更新")

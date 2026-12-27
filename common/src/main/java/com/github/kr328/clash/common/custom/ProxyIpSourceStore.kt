@@ -45,18 +45,18 @@ object ProxyIpSourceStore {
         }.orEmpty().mapNotNull(::readFile)
     }
 
-    /** Latest saved target rule per subscription; older target rules remain stored but are inactive for automatic runs. */
-    fun latestBySource(context: Context): Map<String, ProxyIpSourceRule> {
+    /** The rule run automatically per subscription (profile in use first); other target rules remain stored but inactive. */
+    fun latestBySource(context: Context, activeUuid: String?): Map<String, ProxyIpSourceRule> {
         val saved = context.filesDir.listFiles { item ->
             item.isFile && item.name.startsWith(PREFIX) && item.name.endsWith(SUFFIX)
         }.orEmpty().mapNotNull { file ->
             readFile(file)?.let { ProxyIpSourceRuleSelection.SavedRule(it, file.lastModified()) }
         }
-        return ProxyIpSourceRuleSelection.latestBySource(saved)
+        return ProxyIpSourceRuleSelection.latestBySource(saved, activeUuid)
     }
 
-    fun latestForSource(context: Context, sourceUuid: UUID): ProxyIpSourceRule? =
-        latestBySource(context)[sourceUuid.toString()]
+    fun latestForSource(context: Context, sourceUuid: UUID, activeUuid: String?): ProxyIpSourceRule? =
+        latestBySource(context, activeUuid)[sourceUuid.toString()]
 
     /** Cheap check on file names only (nothing is parsed): is there any saved rule at all? */
     fun hasAnyRule(context: Context): Boolean =
