@@ -203,7 +203,7 @@ func readProviderFile(path string) []map[string]any {
 
 	for _, item := range doc.Proxies {
 		if m, ok := normalize(item).(map[string]any); ok {
-			out = append(out, m)
+			out = append(out, withPeerServer(m))
 		}
 	}
 

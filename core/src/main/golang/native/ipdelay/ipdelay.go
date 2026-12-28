@@ -302,7 +302,7 @@ func CaptureConfig(rawProxies any, rawHosts any) {
 			}
 
 			if name, _ := m["name"].(string); name != "" {
-				newProxies[name] = m
+				newProxies[name] = withPeerServer(m) // CUSTOM (CUSTOM.md #1)
 			}
 		}
 	}
