@@ -8,7 +8,7 @@
 |`.github/workflows/build-debug.yaml`|#2 #3 #4 #5 #14 #18 #20 #40 #54|中|详见下方“细节”。|
 |`.github/workflows/build-pre-release.yaml`|#2 #3|中|以上游为底：只留 workflow_dispatch、预下载 Gradle|
 |`gradle.properties`|#175|低|保留 `kotlin.daemon.jvmargs=-Xmx3g`，无需 `-Xss`。|
-|`core/src/main/golang/native/tunnel.go`|#1 #7 #37 #147|低|healthCheck 开头重加 ipdelay.TestNode(name) 分支（#1），重加 ipdelay.TestGroup(name) 和 queryTunnelState 里的 current 字段（CurrentSet()、currentNode / curre…|
+|`core/src/main/golang/native/tunnel.go`|#1 #7 #37 #147 #185|低|healthCheck 开头重加 ipdelay.TestNode(name) 分支（#1），重加 ipdelay.TestGroup(name) 和 queryTunnelState 里的 current 字段（CurrentSet()、currentNode / curre…|
 |`core/src/main/golang/native/connections.go`|#8 #15 #101|低|重加 queryCustomConnections 的自定义分派和 closeCustomConnection 的自定义关闭分支；#101 在 CANCEL_IPTEST 前加 CAN详见旧文档对应编号|
 |`core/src/main/golang/native/tunnel/proxies.go`|#1 #55|低|重加 IPDelays 字段和填充行|
 |`core/src/main/golang/native/config/load.go`|#1 #22|低|重加 ipdelay.CaptureConfig(...)（#1）、紧跟其后的 ipdelay.CaptureProviders(rawCfg.ProxyProvider)（#1），和后面的 ipdelay.CaptureDNS(rawCfg.DNS)（#22）|

@@ -44,10 +44,16 @@
  		return u.fastNode, nil
  	})
  	if shared && touch { // a shared fastSingle.Do() may cause providers untouched, so we touch them again
-@@ -148,6 +160,32 @@
+@@ -148,6 +160,38 @@
  	return elm
  }
  
++// CUSTOM #185: pick again right after a latency test instead of serving the cached pick for up to 10 s
++func (u *URLTest) Repick() {
++	u.fastSingle.Reset()
++	u.fast(false)
++}
++
 +// CUSTOM #185: start from the node picked before the restart, if the group still has it. Not a pin (selected
 +// stays empty), so the next test results switch away from it as usual.
 +func (u *URLTest) restoreFast(proxies []C.Proxy) {

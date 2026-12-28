@@ -94,6 +94,7 @@ func healthCheck(completable unsafe.Pointer, name C.c_string) {
 		}
 
 		tunnel.HealthCheck(name)
+		tunnel.Repick(name) // CUSTOM #185: before the per-IP test, which takes longer
 		ipdelay.TestGroup(name) // CUSTOM: per-IP delay, only on user-triggered test
 
 		C.complete(completable, nil)

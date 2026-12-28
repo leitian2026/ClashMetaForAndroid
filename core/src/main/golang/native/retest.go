@@ -46,6 +46,7 @@ func runRetest() {
 			defer func() { _ = recover() }()
 
 			tunnel.HealthCheck(group)
+			tunnel.Repick(group) // CUSTOM #185
 		}(name)
 	}
 
