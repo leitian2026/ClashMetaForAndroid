@@ -1,13 +1,13 @@
 > 合并上游时，如果这里没写清楚，可以查旧文档 docs/custom/ 里对应编号的文件；查到的事实补回这里，写短。改代码、写文档不要照着旧文档做。
 # 功能变更索引
 
-#1｜代理页：每个 IPv4 的测速结果；每张节点卡片右上角加小闪电，只测该卡片的 IPv4（healthCheck 传节点名，Go 侧 ipdelay.TestNode），测完只替换该卡片；转圈为 ValueAnimator，测完或脱离界面即停；无后台、无轮询。新增：ProxyIpTestButton.kt、ProxyNodeIpTest.kt、ipdelay/testnode.go。订阅（proxy-providers）里的节点：从订阅文件的 `proxies:` 读出（按节点名匹配，`override:` 改过名的找不到），卡片也显示 IP、闪电也能测；只在打开分组页或点闪电时对每个订阅文件做一次 os.Stat，文件修改时间或大小变了才重新解析（缓存随文件变化确定地作废）；打开分组页时每次最多解析 20 个订阅节点的域名；服务器直接写成单个 IPv4 的订阅节点：闪电测这一个 IP 并查出口国家；整组闪电不测订阅节点。卡片上 IP 前面显示国旗和国家中文名（ProxyIpCardCountry.kt，按国家缓存、语言变了才清空），只在国家已知时显示：点闪电测完、或 24 小时内的缓存（订阅更新后同一节点同一 IP 仍显示），不为显示发任何请求。新增：ipdelay/providernodes.go。节点没有顶层 `server` 时（WireGuard / AmneziaWG 把地址写在 `peers:` 里），用第一个 peer 的 `server`、`port`（peerserver.go）。测试：providernodes_test.go、peerserver_test.go（Go，未纳入 CI）、ProxyIpCardCountryTests.kt
+#1｜代理页 IPv4 测速、订阅节点 IP 显示与端口适配；卡片仅展示已知国家信息，不为显示发起请求。详见 `docs/v2/details/1.md`。
 #2｜构建改为手动
 #3｜构建前预下载 Gradle（带重试）
 #4｜固定签名（仅 build-debug）
 #5｜build-debug 只构建 arm64-v8a
 #6｜GeoSite 按地址下载并安装
-#7｜当前节点 IP + 国旗（首页代理卡片、状态栏通知；息屏时界面通知推迟到亮屏补一次）；含订阅节点，无连接时沿 MATCH 组逐层选中项找节点（测试：currentchain_test.go）
+#7｜当前节点 IP + 国旗（首页代理卡片、状态栏通知；息屏时界面通知推迟到亮屏补一次）；含订阅节点，无连接时沿 MATCH 组逐层选中项找节点；新增：currentchain.go。测试：currentchain_test.go
 #8｜连接列表页（首页"连接"）详情弹窗见 details/8.md
 #9｜（已删除）首页配置卡片剩余流量和到期时间
 #10｜节点 IP 使用记录；息屏时使用记录照常记，界面通知推迟到亮屏补一次（测试：screen_test.go）
@@ -53,9 +53,9 @@
 #50｜编辑器：大文件分段、缩进参考线、括号引号配对、问题标记、显示空白字符、订阅提示；长行续行缩进及逻辑行分隔线。新增：EditorGuideRenderer.kt、EditorWrapStyle.kt、EditorWrapRenderer.kt。测试：EditorWrapStyleTests.kt
 #51｜编辑器保存即生效
 #52｜测 IP 页面改成表格：直连测试首批 5 次全失败时提前停止，Sent 按实际握手次数统计
-#53｜编辑器上下边距、配置卡片铅笔、双指缩放字号、键盘不打乱选中、运行中运行中的问题（并进错误与诊断页）（r59，r60 合并，r61 改成被动读取，r348 双指缩放…；订阅自动更新失败重试：第一次失败照常通知并按 2/5/15/30/60 分钟重试，最后一次固定落在失败后一个完整订阅间隔处（即原定的下一次更新；剩余放不下下一步就并入最后一次），任何间隔都不会比正常更新更晚或更勤，最多 6 次；间隔小于 15 分钟的订阅不重试，中间失败不通知，最后一次失败再通知；重试次数放在闹钟 Intent 的 extra 里，不存文件，重启或手动更新后从头算（UpdateRetry.kt、UpdateRetryPolicy.kt，测试：UpdateRetryPolicyTests.kt）
+#53｜编辑器与配置卡片交互调整、运行中问题并入诊断页；订阅自动更新失败采用有限重试策略。详见 `docs/v2/details/53.md`。
 #54｜测 IP 表格：字号加 2、列铺满页面不再藏到屏外、长文字换行、机房名后加中文
-#55｜编辑器普通文字换色、代理页卡片常显 IP（订阅节点同样，见 #1）、配置卡片铅笔居中、测 IP 表头灰底不再有缺口（r64）；卡片 IP 后显示端口（测试：IpAddressTextTests.kt、displayport_test.go）
+#55｜编辑器普通文字换色、代理页卡片常显 IP（订阅节点同样，见 #1）、配置卡片铅笔居中、测 IP 表头灰底不再有缺口；卡片 IP 后显示端口。新增：displayport.go、IpAddressText.kt。测试：IpAddressTextTests.kt、displayport_test.go
 #56｜编辑页：历史版本、保存和应用分开、历史逻辑修正
 #57｜全 App 的 ✓ 和 ✗ 上色：✓ 绿、✗ 红，最粗最深（r69）
 #58｜历史版本载入后不弹对比页：增、改、删直接标在编辑页里（r73）
