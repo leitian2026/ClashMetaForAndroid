@@ -19,6 +19,15 @@ data class ProxyIpHomeState(
 ) {
     fun withTime(now: Long, zone: TimeZone = TimeZone.getDefault()): ProxyIpHomeState = copy(time = ProxyIpResultText.writeTime(appliedAt, now, zone))
 
+    /** CUSTOM #180: what the card's "clear" button remembers: it changes with a new result or a new write, not with the time. */
+    val clearKey: String get() = listOf(targetUuid, result, trigger, appliedAt, changes).joinToString("\n")
+
+    val clearable: Boolean get() = result.isNotBlank() || changes.isNotEmpty()
+
+    /** Without the result and change lines while [key] is what was cleared; the backup line and write time stay. */
+    fun cleared(key: String?): ProxyIpHomeState =
+        if (key == clearKey) copy(result = "", failed = false, changes = emptyList(), trigger = "") else this
+
     companion object {
         /** [compact]: the home card's short result ([ProxyIpResultText.compact]); the rule page shows all of it. */
         fun of(rule: ProxyIpSourceRule, now: Long, zone: TimeZone = TimeZone.getDefault(), compact: Boolean = false): ProxyIpHomeState {

@@ -131,5 +131,10 @@ object ProxyIpHistoryTests {
         val serverBacked = ProxyIpHomeState.of(rule.copy(mode = ProxyIpSourceRule.Mode.Server, lastBackups = mapOf("US" to "JP"), lastBackupNodes = mapOf("联通 US" to "JP")), at, zone)
         check(serverBacked.backups == "备用中：联通 US → JP 日本", "home card: server mode names the target node, not the country")
         check(ProxyIpHomeState.of(rule.copy(mode = ProxyIpSourceRule.Mode.Server, lastBackups = mapOf("US" to "JP")), at, zone).backups.isEmpty(), "home card: server mode without node marks has no backup line")
+        val cleared = backed.cleared(backed.clearKey)
+        check(cleared.result.isEmpty() && cleared.changes.isEmpty() && cleared.trigger.isEmpty() && !cleared.clearable && cleared.backups == backed.backups && cleared.time == backed.time, "home card: clear keeps the backup line and write time")
+        check(backed.withTime(at + 60_000L, zone).clearKey == backed.clearKey, "home card: time passing does not undo clear")
+        check(backed.copy(result = "应用完成，IP 无变化").cleared(backed.clearKey).clearable && backed.copy(appliedAt = at + 1).cleared(backed.clearKey).clearable, "home card: a new result or write shows again")
+        check(backed.cleared(null) == backed, "home card: nothing cleared yet")
     }
 }

@@ -56,7 +56,7 @@
 |`design/src/main/res/layout/design_about.xml`|#44|低|内层竖向 LinearLayout（App 名字和版本号那一层）的 layout_width 由 match_parent 改成 0dp，加 layout_weight=1，版本号太长详见旧文档对应编号|
 |`service/src/main/java/com/github/kr328/clash/service/ProfileWorker.kt`|#53 #180|低|completed()/failed() 记录订阅结果；#53 按闹钟 extra 中的次数执行有限重试；#180 每次更新失败（含静默重试）均记录。|
 |`design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`|#57 #180|低|详见下方“细节”。|
-|`design/src/main/res/layout/component_large_action_label.xml`|#180|低|尾部增加默认隐藏的开关控件；文本区使用权重宽度，避免开关显示时溢出。|
+|`design/src/main/res/layout/component_large_action_label.xml`|#180|低|尾部增加默认隐藏的开关控件，标题行加“清除”；文本区使用权重宽度，避免开关显示时溢出。|
 |`design/build.gradle.kts`|#87|低|增加 libs.kotlin.serialization.json 依赖，供配置检查页将最近一轮 IpTestReport 编码 / 解码为本地 JSON；不改插件、构建任务或其他依赖|
 
 
@@ -94,7 +94,7 @@ apply()：异常包装（#27）、File 历史（#28/#56）；#180 用 keepHistor
 ### `build.gradle.kts`
 重加 queryConfigProperty 后面的 customRev（读 CUSTOM.md 的"当前版本："那一行，取最后的 r<数字>），release 构建类型里的 versionNameSuffix = customRev，debug 构建类型里的 versionNameSuffix 改成 ".debug$customRev"（后缀必须放在构建类型里，才会排在变体后缀 .Alpha / .Meta 的后面）
 ### `design/src/main/java/com/github/kr328/clash/design/view/LargeActionCard.kt`
-subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtextView.text = com.github.kr328.clash.design.custom.CheckMark.paint(context, value)（首页代理卡片的 ✓ 绿 / ✗ 红）；#180 增加默认隐藏的尾部开关设置方法，仅首页国家 IP 卡片启用
+subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtextView.text = com.github.kr328.clash.design.custom.CheckMark.paint(context, value)（首页代理卡片的 ✓ 绿 / ✗ 红）；#180 增加默认隐藏的尾部开关和 setClearAction，仅国家 IP 卡片用
 
 ## Mihomo 补丁
 

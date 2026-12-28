@@ -48,6 +48,13 @@ class LargeActionCard @JvmOverloads constructor(
         )
     }
 
+    /** CUSTOM #180: optional "clear" text button at the end of the title row; null hides it. */
+    fun setClearAction(onClear: (() -> Unit)?) {
+        binding.clearView.visibility = if (onClear != null) View.VISIBLE else View.GONE
+        binding.clearView.setOnClickListener(onClear?.let { action -> View.OnClickListener { action() } })
+        binding.clearView.isClickable = onClear != null
+    }
+
     init {
         context.resolveClickableAttrs(attributeSet, defStyleAttr) {
             isFocusable = focusable(true)

@@ -164,6 +164,7 @@ class MainCustomCards(
         val card = proxyIpCard ?: return
         card.text = context.getString(R.string.proxy_ip_source_home_title)
         if (state == null) {
+            card.setClearAction(null)
             // nothing to show yet (no rule has run): the card stays, a tap opens the rule page
             card.subtext = context.getString(R.string.proxy_ip_source_home_empty)
             card.setOnClickListener { openProxyIpRules() }
@@ -172,9 +173,20 @@ class MainCustomCards(
                 true
             }
         } else {
-            val lines = ProxyIpHistoryStyle.homeLines(context, state)
+            // CUSTOM #180: "clear" hides the result and change lines until a new result or write
+            val prefs = context.getSharedPreferences(CLEAR_PREFS, Context.MODE_PRIVATE)
+            val shown = state.cleared(prefs.getString(CLEAR_KEY, null))
+            card.setClearAction(
+                if (!shown.clearable) null else {
+                    {
+                        prefs.edit().putString(CLEAR_KEY, state.clearKey).apply()
+                        setProxyIp(state)
+                    }
+                },
+            )
+            val lines = ProxyIpHistoryStyle.homeLines(context, shown)
             // a failed rule may belong to another profile than the one in use: say which one
-            val name = proxyIpTarget?.takeIf { state.failed && it.first == state.targetUuid }?.second
+            val name = proxyIpTarget?.takeIf { shown.failed && it.first == shown.targetUuid }?.second
             card.subtext = if (name == null) lines else
                 SpannableStringBuilder(context.getString(R.string.proxy_ip_source_home_target, name)).append('\n').append(lines)
             card.setOnClickListener { ProxyIpHistoryDialog.show(context, state.targetUuid, null) } // clearing is on the rule page
@@ -235,6 +247,8 @@ class MainCustomCards(
 
     private companion object {
         const val WRITTEN_MARK = "※" // after an IP that came from the country-IP auto apply
+        const val CLEAR_PREFS = "ui" // the app's UI settings, already part of backups (prefs:ui)
+        const val CLEAR_KEY = "custom_proxy_ip_card_cleared"
     }
 
     private fun openGeoSiteSettings() {
