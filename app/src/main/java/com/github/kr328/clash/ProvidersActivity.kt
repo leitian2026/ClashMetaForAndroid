@@ -17,7 +17,7 @@ class ProvidersActivity : BaseActivity<ProvidersDesign>() {
         val design = ProvidersDesign(this, providers)
 
         setContentDesign(design)
-        com.github.kr328.clash.custom.ProviderFileOpener.attach(this, this, design, providers) // CUSTOM (CUSTOM.md #46)
+        val opener = com.github.kr328.clash.custom.ProviderFileOpener(this, this) // CUSTOM (CUSTOM.md #46)
 
         val ticker = ticker(TimeUnit.MINUTES.toMillis(1))
 
@@ -39,6 +39,7 @@ class ProvidersActivity : BaseActivity<ProvidersDesign>() {
                 }
                 design.requests.onReceive {
                     when (it) {
+                        is ProvidersDesign.Request.Open -> opener.open(it.provider) // CUSTOM (CUSTOM.md #46)
                         is ProvidersDesign.Request.Update -> {
                             launch {
                                 try {

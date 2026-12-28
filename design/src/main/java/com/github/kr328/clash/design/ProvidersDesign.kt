@@ -15,6 +15,7 @@ class ProvidersDesign(
 ) : Design<ProvidersDesign.Request>(context) {
     sealed class Request {
         data class Update(val index: Int, val provider: Provider) : Request()
+        data class Open(val provider: Provider) : Request() // CUSTOM (CUSTOM.md #46)
     }
 
     private val binding = DesignProvidersBinding
@@ -23,9 +24,12 @@ class ProvidersDesign(
     override val root: View
         get() = binding.root
 
-    private val adapter = ProviderAdapter(context, providers) { index, provider ->
-        requests.trySend(Request.Update(index, provider))
-    }
+    private val adapter = ProviderAdapter(
+        context,
+        providers,
+        { index, provider -> requests.trySend(Request.Update(index, provider)) },
+        { requests.trySend(Request.Open(it)) }, // CUSTOM (CUSTOM.md #46)
+    )
 
     fun updateElapsed() {
         adapter.updateElapsed()

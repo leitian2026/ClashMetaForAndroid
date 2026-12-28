@@ -1,14 +1,8 @@
 package com.github.kr328.clash.custom
 
-import android.graphics.drawable.Drawable
-import android.util.TypedValue
-import android.view.View
 import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.recyclerview.widget.RecyclerView
 import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.Provider
-import com.github.kr328.clash.design.ProvidersDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.util.importedDir
@@ -26,7 +20,7 @@ import org.json.JSONObject
 // built-in editor. The same rights as in "browse files": only the files of a local-file profile can be written.
 //
 // Power: only a tap does anything. The list of paths is asked for once and kept until config.yaml changes.
-class ProviderFileOpener private constructor(
+class ProviderFileOpener(
     private val activity: android.app.Activity,
     private val scope: CoroutineScope,
 ) {
@@ -36,7 +30,7 @@ class ProviderFileOpener private constructor(
     private var cache: Map<String, Entry> = emptyMap()
     private var opening = false
 
-    private fun open(provider: Provider) {
+    fun open(provider: Provider) {
         if (opening) return
 
         opening = true
@@ -123,40 +117,5 @@ class ProviderFileOpener private constructor(
 
     private fun toast(text: String) {
         Toast.makeText(activity, text, Toast.LENGTH_SHORT).show()
-    }
-
-    companion object {
-        /** Makes each row of the page's list open its file. [providers] is the list the page was built from. */
-        fun attach(
-            activity: android.app.Activity,
-            scope: CoroutineScope,
-            design: ProvidersDesign,
-            providers: List<Provider>,
-        ) {
-            val list = design.root.findViewById<RecyclerView>(R.id.recycler_list) ?: return
-            val opener = ProviderFileOpener(activity, scope)
-            val ripple = TypedValue().also {
-                activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true)
-            }.resourceId
-
-            fun bind(row: View) {
-                if (row.hasOnClickListeners()) return // a row that comes back keeps its listener
-
-                val background: Drawable? = ContextCompat.getDrawable(activity, ripple)
-
-                row.background = background
-                row.setOnClickListener {
-                    providers.getOrNull(list.getChildAdapterPosition(it))?.let(opener::open)
-                }
-            }
-
-            for (index in 0 until list.childCount) bind(list.getChildAt(index))
-
-            list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
-                override fun onChildViewAttachedToWindow(view: View) = bind(view)
-
-                override fun onChildViewDetachedFromWindow(view: View) = Unit
-            })
-        }
     }
 }

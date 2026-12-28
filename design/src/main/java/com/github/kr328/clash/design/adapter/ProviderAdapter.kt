@@ -14,6 +14,7 @@ class ProviderAdapter(
     private val context: Context,
     providers: List<Provider>,
     private val requestUpdate: (Int, Provider) -> Unit,
+    private val requestOpen: (Provider) -> Unit, // CUSTOM (CUSTOM.md #46)
 ) : RecyclerView.Adapter<ProviderAdapter.Holder>() {
     class Holder(val binding: AdapterProviderBinding) : RecyclerView.ViewHolder(binding.root)
 
@@ -55,6 +56,11 @@ class ProviderAdapter(
 
         holder.binding.provider = state.provider
         holder.binding.state = state
+        // CUSTOM (CUSTOM.md #46): tapping the row opens the provider's file
+        val ripple = android.util.TypedValue()
+        context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+        holder.itemView.setBackgroundResource(ripple.resourceId)
+        holder.itemView.setOnClickListener { requestOpen(state.provider) }
         if (state.provider.vehicleType == Provider.VehicleType.Inline) {
             holder.binding.endView.visibility = View.GONE
             holder.binding.elapsedView.visibility = View.GONE
