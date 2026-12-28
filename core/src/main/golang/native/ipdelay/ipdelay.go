@@ -472,12 +472,7 @@ func record(address string) {
 
 // activeNodes counts the active connections per node, by looking for node names in the chains.
 func activeNodes() map[string]int {
-	lock.RLock()
-	names := make(map[string]bool, len(proxies))
-	for name := range proxies {
-		names[name] = true
-	}
-	lock.RUnlock()
+	names := knownNodeNames() // CUSTOM (CUSTOM.md #7): provider nodes too
 
 	counts := map[string]int{}
 

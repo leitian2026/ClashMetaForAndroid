@@ -156,6 +156,11 @@ func countryLocked(node, ip string) string {
 func CurrentSet() (node string, ips []NodeIP, more int) {
 	active := activeNodes() // before taking our lock: it walks the core's connection list
 
+	selected := ""
+	if len(active) == 0 {
+		selected = selectedNode() // no connection to go by: what is selected, through any number of groups
+	}
+
 	lock.Lock()
 	defer lock.Unlock()
 
@@ -171,15 +176,9 @@ func CurrentSet() (node string, ips []NodeIP, more int) {
 
 	switch {
 	case best != "":
-		node = best
-
-		if list := nodeIPs[best]; len(list) == 1 {
-			primary = list[0] // a single address: nothing to choose from
-		} else if last, ok := lastByNode[best]; ok {
-			primary = last
-		} else if len(list) > 0 {
-			primary = list[0]
-		}
+		node, primary = best, currentIPLocked(best)
+	case selected != "":
+		node, primary = selected, currentIPLocked(selected)
 	case lastUsed.ip != "":
 		node, primary = lastUsed.node, lastUsed.ip
 	}
