@@ -8,6 +8,7 @@ import (
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 // countryParallel is the most exit country lookups running at the same time, over all tests.
@@ -23,6 +24,39 @@ func limitedCountry(px C.Proxy) string {
 	country, _ := lookupCountry(px)
 
 	return country
+}
+
+// isOwnServer tells that ip is the very address written as the node's server: no copy of the node is needed to
+// reach it.
+func isOwnServer(raw map[string]any, ip string) bool {
+	server, _ := raw["server"].(string)
+	a, err := netip.ParseAddr(server)
+
+	return err == nil && a.Unmap().String() == ip
+}
+
+// countryThrough asks the exit country of the node at ip. A node written with that IP is asked through the core's own
+// proxy, whose connection the latency test has already opened: a fresh copy of an OpenVPN node had to shake hands
+// again and ran out of geoTimeout. Any other address needs a copy bound to it, closed afterwards.
+func countryThrough(name string, raw map[string]any, ip string) string {
+	if isOwnServer(raw, ip) {
+		px := tunnel.Proxies()[name]
+		if px == nil {
+			px = providerProxy(name)
+		}
+
+		if px != nil {
+			return limitedCountry(px) // the core's proxy: never closed here
+		}
+	}
+
+	px := newVariant(raw, ip)
+	if px == nil {
+		return ""
+	}
+	defer closeProxy(px)
+
+	return limitedCountry(px)
 }
 
 // cachedCountry returns the country of node/ip verified within countryTTL, "" when there is none.
@@ -80,11 +114,7 @@ func lookupOnly(name string, raw map[string]any, ips []string, reuse bool) {
 			}
 		}
 
-		country := ""
-		if px := newVariant(raw, ip); px != nil {
-			country = limitedCountry(px)
-			closeProxy(px)
-		}
+		country := countryThrough(name, raw, ip)
 
 		key := name + "|" + ip
 

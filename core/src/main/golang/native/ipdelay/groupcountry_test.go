@@ -34,3 +34,21 @@ func TestCountryOnlyIPs(t *testing.T) {
 		}
 	}
 }
+
+func TestIsOwnServer(t *testing.T) {
+	cases := []struct {
+		server, ip string
+		want       bool
+	}{
+		{"1.2.3.4", "1.2.3.4", true},
+		{"::ffff:1.2.3.4", "1.2.3.4", true},
+		{"1.2.3.4", "1.2.3.5", false},
+		{"h.example", "1.2.3.4", false},
+		{"", "1.2.3.4", false},
+	}
+	for _, c := range cases {
+		if got := isOwnServer(map[string]any{"server": c.server}, c.ip); got != c.want {
+			t.Errorf("%q %s: got %v, want %v", c.server, c.ip, got, c.want)
+		}
+	}
+}
