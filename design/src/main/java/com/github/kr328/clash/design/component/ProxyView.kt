@@ -9,6 +9,7 @@ import android.view.View
 import com.github.kr328.clash.common.compat.getDrawableCompat
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.custom.CheckMark
+import com.github.kr328.clash.design.custom.IpAddressText
 import com.github.kr328.clash.design.custom.IpTextFitPaint
 import com.github.kr328.clash.design.custom.ProxyIpCardCountry
 import com.github.kr328.clash.design.custom.ProxyIpTestButton
@@ -279,7 +280,8 @@ class ProxyView(
                     item.delay < 0 && item.country.isNotEmpty() -> ProxyIpCardCountry.text(item.country) // known from an earlier test
                     else -> ""
                 }
-                val base = if (flag.isEmpty()) item.ip else "$flag ${item.ip}"
+                val address = IpAddressText.of(item.ip, item.port) // CUSTOM #55
+                val base = if (flag.isEmpty()) address else "$flag $address"
                 val dotDiameter = state.config.textSize * 0.5f
                 val dotGap = state.config.textSize * 0.4f
                 val textX = left + if (item.inUse) dotDiameter + dotGap else 0f
@@ -298,8 +300,11 @@ class ProxyView(
                     canvas.drawCircle(left + dotDiameter / 2f, centerY, dotDiameter / 2f, inUseDotPaint)
                 }
 
-                if (item.ip.indexOf(':') >= 0) {
-                    val fitted = ipTextFitPaint.fit(base, available, state.config.textSize, state.config.textSize * 0.72f)
+                if (item.ip.indexOf(':') >= 0 || item.port.isNotEmpty()) {
+                    val size = state.config.textSize
+                    var fitted = ipTextFitPaint.fit(base, available, size, size * 0.72f)
+                    // CUSTOM #55: too narrow even when shrunk: drop the country so the address and port stay whole
+                    if (fitted.text != base) fitted = ipTextFitPaint.fit(address, available, size, size * 0.72f)
                     paint.textSize = fitted.textSize
                     canvas.drawText(fitted.text, textX, y, paint)
                     paint.textSize = state.config.textSize

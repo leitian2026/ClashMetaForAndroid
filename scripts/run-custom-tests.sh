@@ -91,6 +91,8 @@ fi
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/NotificationDisplayPolicy.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/IpTextFit.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/IpTestIpv6.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/IpAddressText.kt" \
+  "$ROOT/tests/custom/IpAddressTextTests.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/editor/EditorWrapStyle.kt" \
   "$ROOT/tests/custom/CarrierOperatorConsensusTests.kt" \
   "$ROOT/tests/custom/CarrierSwitchRenameTests.kt" \

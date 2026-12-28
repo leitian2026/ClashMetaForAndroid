@@ -14,4 +14,5 @@ data class IpDelay(
     val at: Long = 0, // CUSTOM.md #12: when the test finished (unix milliseconds), 0 if unknown
     val total: Int = 0, // CUSTOM.md #1 (r41): how many addresses the node has in all, 0 if unknown
     val inUse: Boolean = false, // CUSTOM.md #1 (r41): requests of the node went through this address lately
+    val port: String = "", // CUSTOM.md #55: the node's port (or port range), "" if unknown
 )

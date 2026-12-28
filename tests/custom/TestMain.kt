@@ -69,6 +69,7 @@ fun main() {
     StampedCacheTests.run()
     NotificationDisplayPolicyTests.run()
     IpTextFitTests.run()
+    IpAddressTextTests.run()
     IpTestIpv6Tests.run()
     EditorWrapStyleTests.run()
     println("Custom logic tests: $testPassed passed, $testFailed failed")

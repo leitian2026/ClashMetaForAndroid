@@ -53,6 +53,8 @@ type IPDelay struct {
 	// whether this one is an address requests went through lately. InUse is filled in by Get, not stored.
 	Total int  `json:"total,omitempty"`
 	InUse bool `json:"inUse,omitempty"`
+
+	Port string `json:"port,omitempty"` // CUSTOM (CUSTOM.md #55): the node's port, set for display only
 }
 
 const (
@@ -629,7 +631,7 @@ func GetForDisplay(name string) []IPDelay {
 		}
 	}
 
-	return out
+	return withDisplayPort(out, raw)
 }
 
 // PrepareDisplay resolves, once, the server domains of the given nodes that have no `hosts:` entry, so that
