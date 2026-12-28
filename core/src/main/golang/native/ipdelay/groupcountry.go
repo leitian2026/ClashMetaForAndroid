@@ -1,0 +1,117 @@
+package ipdelay
+
+// CUSTOM (CUSTOM.md #1, #11, not upstream): the exit country of the nodes testProxy asks nothing about: a server
+// written as one IP, and the nodes of a proxy provider. Only a user-tapped test calls this; nothing runs by itself.
+
+import (
+	"net/netip"
+	"time"
+
+	C "github.com/metacubex/mihomo/constant"
+)
+
+// countryParallel is the most exit country lookups running at the same time, over all tests.
+const countryParallel = 4
+
+var countrySlots = make(chan struct{}, countryParallel)
+
+// limitedCountry is lookupCountry with at most countryParallel lookups side by side.
+func limitedCountry(px C.Proxy) string {
+	countrySlots <- struct{}{}
+	defer func() { <-countrySlots }()
+
+	country, _ := lookupCountry(px)
+
+	return country
+}
+
+// cachedCountry returns the country of node/ip verified within countryTTL, "" when there is none.
+func cachedCountry(name, ip string) string {
+	lock.RLock()
+	defer lock.RUnlock()
+
+	return countryValueLocked(name + "|" + ip)
+}
+
+// countryOnlyIPs lists the addresses of a node that need their own country lookup: the server written as an IP, or
+// for a provider node with a domain the IPv4 addresses its card shows. Domains of the profile's own nodes give
+// nothing (testProxy asks for them). Nothing is resolved here.
+func countryOnlyIPs(name string, raw map[string]any) []string {
+	server, _ := raw["server"].(string)
+	if server == "" {
+		return nil
+	}
+
+	if a, err := netip.ParseAddr(server); err == nil {
+		return []string{a.Unmap().String()}
+	}
+
+	if v, _ := raw["ip-version"].(string); v == "ipv6" {
+		return nil
+	}
+
+	lock.RLock()
+	defer lock.RUnlock()
+
+	if proxies[name] != nil {
+		return nil
+	}
+
+	if entry, found := hosts[server]; found {
+		ips, _ := pickIPs(onlyIPv4(toStrings(entry)), inUseLocked(name), maxHostsIPs, false)
+
+		return ips
+	}
+
+	ips, _ := pickIPs(displayIPs[server], inUseLocked(name), maxResolvedIPs, true)
+
+	return ips
+}
+
+// lookupOnly asks the exit country of the node at each address and keeps it for the card. reuse: an address
+// with a country verified within countryTTL is not asked again. A failed fresh lookup drops the old answer.
+func lookupOnly(name string, raw map[string]any, ips []string, reuse bool) {
+	for _, ip := range ips {
+		if reuse {
+			if known := cachedCountry(name, ip); known != "" {
+				setResultCountry(name, ip, known)
+
+				continue
+			}
+		}
+
+		country := ""
+		if px := newVariant(raw, ip); px != nil {
+			country = limitedCountry(px)
+			closeProxy(px)
+		}
+
+		key := name + "|" + ip
+
+		lock.Lock()
+		if country != "" {
+			countries[key] = country
+			countryAt[key] = time.Now()
+			pending[key] = country // written to disk by the test's flushPending
+			delete(failedAt, key)
+		} else {
+			delete(countries, key)
+			delete(countryAt, key)
+		}
+		lock.Unlock()
+
+		setResultCountry(name, ip, country)
+	}
+}
+
+// setResultCountry puts the country into the address's last test result, which the card draws from.
+func setResultCountry(name, ip, country string) {
+	lock.Lock()
+	defer lock.Unlock()
+
+	for i := range results[name] {
+		if results[name][i].IP == ip {
+			results[name][i].Country = country
+		}
+	}
+}

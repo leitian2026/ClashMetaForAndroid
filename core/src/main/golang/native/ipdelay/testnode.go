@@ -51,7 +51,16 @@ func TestNode(name string) (handled bool) {
 	atomic.AddInt32(&selfDialing, 1)
 	defer atomic.AddInt32(&selfDialing, -1)
 
-	testProxy(name, raw, testURL)
+	testProxy(name, raw, testURL, false)
+
+	// CUSTOM (CUSTOM.md #1): a node of the profile written with one IP has nothing to compare, only its country is asked
+	lock.RLock()
+	inProfile := proxies[name] != nil
+	lock.RUnlock()
+
+	if inProfile {
+		lookupOnly(name, raw, countryOnlyIPs(name, raw), false)
+	}
 
 	return true
 }

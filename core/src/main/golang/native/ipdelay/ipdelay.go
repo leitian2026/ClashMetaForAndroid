@@ -769,9 +769,16 @@ func TestGroup(groupName string) {
 	atomic.AddInt32(&selfDialing, 1)
 	defer atomic.AddInt32(&selfDialing, -1)
 
+	members := g.Proxies()
+	memberNames := make([]string, 0, len(members))
+	for _, px := range members {
+		memberNames = append(memberNames, px.Name())
+	}
+	ensureProviderNodesFor(memberNames) // CUSTOM (CUSTOM.md #1): provider nodes get their country too
+
 	wg := &sync.WaitGroup{}
 
-	for _, px := range g.Proxies() {
+	for _, px := range members {
 		if _, isGroup := px.Adapter().(outboundgroup.ProxyGroup); isGroup {
 			continue
 		}
@@ -779,7 +786,8 @@ func TestGroup(groupName string) {
 		name := px.Name()
 
 		lock.RLock()
-		raw := proxies[name]
+		raw := rawNodeLocked(name)
+		inProfile := proxies[name] != nil
 		lock.RUnlock()
 
 		if raw == nil {
@@ -787,13 +795,24 @@ func TestGroup(groupName string) {
 		}
 
 		testURL := testURLOf(px)
+		passed := px.LastDelayForTestUrl(testURL) < 0xffff // the core's own latency test has just run
+
+		if !inProfile && !passed {
+			continue
+		}
 
 		wg.Add(1)
 
 		go func(name string, raw map[string]any, testURL string) {
 			defer wg.Done()
 
-			testProxy(name, raw, testURL)
+			if inProfile {
+				testProxy(name, raw, testURL, true)
+			}
+
+			if passed { // CUSTOM (CUSTOM.md #1): the addresses testProxy does not test
+				lookupOnly(name, raw, countryOnlyIPs(name, raw), true)
+			}
 		}(name, raw, testURL)
 	}
 
@@ -811,7 +830,9 @@ func testURLOf(px C.Proxy) string {
 	return defaultTestURL
 }
 
-func testProxy(name string, raw map[string]any, testURL string) {
+// testProxy tests the addresses of a node. reuse (the group button, CUSTOM.md #11): a country verified within
+// countryTTL is not asked again; the card button passes false and always asks.
+func testProxy(name string, raw map[string]any, testURL string, reuse bool) {
 	all, fromHosts := candidateIPs(raw)
 	if len(all) == 0 {
 		all, fromHosts = providerLiteralIP(name, raw) // CUSTOM (CUSTOM.md #1): a provider node written with one IPv4 is tested too
@@ -852,15 +873,10 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		ips, total = pickIPs(all, inUse, maxResolvedIPs, true)
 	}
 
-	// CUSTOM.md #1 (r44): a country is asked for every address that works when the user wrote them in `hosts:`; for
-	// a resolved domain only for the address in use
-	mainUse := ""
-	if v4 := inUseV4(inUse); len(v4) > 0 {
-		mainUse = v4[0]
-	}
 	lock.Unlock()
 
 	list := make([]IPDelay, len(ips))
+	asked := make([]bool, len(ips)) // CUSTOM.md #11: countries looked up now, not taken from the cache
 
 	// CUSTOM.md #1 (r44): one after the other, a random 1 to 3 seconds between two (the pause is not part of the
 	// measured delay). Different nodes still run side by side.
@@ -879,7 +895,12 @@ func testProxy(name string, raw map[string]any, testURL string) {
 				}
 			}()
 
-			list[i].Delay, list[i].Country = testIP(raw, ip, testURL, fromHosts || ip == mainUse)
+			known := ""
+			if reuse {
+				known = cachedCountry(name, ip)
+			}
+
+			list[i].Delay, list[i].Country, asked[i] = testIP(raw, ip, testURL, known)
 		}()
 	}
 
@@ -902,8 +923,8 @@ func testProxy(name string, raw map[string]any, testURL string) {
 		}
 	}
 
-	for _, item := range list {
-		if item.Country != "" {
+	for i, item := range list {
+		if asked[i] && item.Country != "" { // a cached answer keeps its old time
 			key := name + "|" + item.IP
 
 			// the same answer verified again must refresh its time on disk too; rememberCountries
@@ -1199,31 +1220,30 @@ func closeProxy(px C.Proxy) {
 	}
 }
 
-// testIP measures the delay through the node at `ip` and, when that works, refreshes the exit country
-// on every user-triggered group test (CUSTOM.md #11).
-func testIP(raw map[string]any, ip, rawURL string, wantCountry bool) (int, string) {
+// testIP measures the delay through the node at `ip` and, when that works, returns its exit country:
+// `known` when the caller already has it, else it is looked up (asked = true) (CUSTOM.md #1, #11).
+func testIP(raw map[string]any, ip, rawURL, known string) (delay int, country string, asked bool) {
 	px := newVariant(raw, ip)
 	if px == nil {
-		return 0, ""
+		return 0, "", false
 	}
 	defer closeProxy(px)
 
 	status, _, elapsed, err := requestVia(px, rawURL, testTimeout, false)
 	if err != nil || status < 200 || status >= 400 {
-		return 0, ""
+		return 0, "", false
 	}
 
-	delay := int(elapsed.Milliseconds())
+	delay = int(elapsed.Milliseconds())
 	if delay <= 0 {
 		delay = 1
 	}
 
-	if !wantCountry {
-		return delay, ""
+	if known != "" {
+		return delay, known, false
 	}
 
-	country, _ := lookupCountry(px)
-	return delay, country
+	return delay, limitedCountry(px), true
 }
 
 // geo services that answer with the country of the requester
