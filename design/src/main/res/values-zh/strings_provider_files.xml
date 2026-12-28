@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- changes.md #46 -->
+    <string name="provider_file_none">这个资源没有文件</string>
+    <string name="provider_file_missing">文件还没有下载</string>
+    <string name="provider_file_binary">这是二进制（mrs）文件，无法按文本查看</string>
+    <string name="provider_file_open_failed">打不开：%1$s</string>
+</resources>

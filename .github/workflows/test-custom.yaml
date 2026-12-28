@@ -142,6 +142,8 @@ on:
       - 'tests/custom/YamlLinkTests.kt'
       - 'tests/custom/YamlUuidSyncTests.kt'
       - 'tests/custom/YamlPairsTests.kt'
+      - 'app/src/main/java/com/github/kr328/clash/custom/ProviderFileName.kt'
+      - 'tests/custom/ProviderFileNameTests.kt'
       - 'scripts/run-custom-tests.sh'
       - '.github/workflows/test-custom.yaml'
 

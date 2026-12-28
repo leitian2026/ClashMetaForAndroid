@@ -9,7 +9,7 @@
 |`.github/workflows/build-pre-release.yaml`|#2 #3|中|以上游为底：只留 workflow_dispatch、预下载 Gradle|
 |`gradle.properties`|#175|低|保留 `kotlin.daemon.jvmargs=-Xmx3g`，无需 `-Xss`。|
 |`core/src/main/golang/native/tunnel.go`|#1 #7 #37 #147 #185|低|healthCheck 开头重加 ipdelay.TestNode(name) 分支（#1），重加 ipdelay.TestGroup(name) 和 queryTunnelState 里的 current 字段（CurrentSet()、currentNode / curre…|
-|`core/src/main/golang/native/connections.go`|#8 #15 #101|低|重加 queryCustomConnections 的自定义分派和 closeCustomConnection 的自定义关闭分支；#101 在 CANCEL_IPTEST 前加 CAN详见旧文档对应编号|
+|`core/src/main/golang/native/connections.go`|#8 #15 #46 #101|低|重加 queryCustomConnections 的自定义分派和 closeCustomConnection 的自定义关闭分支；#101 在 CANCEL_IPTEST 前加 CAN详见旧文档对应编号|
 |`core/src/main/golang/native/tunnel/proxies.go`|#1 #55|低|重加 IPDelays 字段和填充行|
 |`core/src/main/golang/native/config/load.go`|#1 #22|低|重加 ipdelay.CaptureConfig(...)（#1）、紧跟其后的 ipdelay.CaptureProviders(rawCfg.ProxyProvider)（#1），和后面的 ipdelay.CaptureDNS(rawCfg.DNS)（#22）|
 |`core/src/main/golang/native/delegate/init.go`|#7|低|重加 ipdelay.InstallSocketHook(home)（必须在上游给 DefaultSocketHook 赋值之后；home 是 Init 的第一个参数，用来定位 #10详见旧文档对应编号|
@@ -36,6 +36,7 @@
 |`app/src/main/java/com/github/kr328/clash/AccessControlActivity.kt`|#181|低|`.sortedWith` 前加 `.plus(CloneApps.load(...))`，加 import。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/AppListCacheModule.kt`|#181|低|`notifyInstalledAppsChanged` 前并入 `CrossUser.query()` 分身 uid；`run()` 改 `select`（包广播或 `CloneAppWatcher.changed`）并 try/finally 注销回调。以上游为底重加 CUSTOM 行。|
 |`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169 #180|中|详见下方“细节”。|
+|`app/src/main/java/com/github/kr328/clash/ProvidersActivity.kt`|#46|低|重加 attach 一行|
 |`app/src/main/java/com/github/kr328/clash/FilesActivity.kt`|#46 #50|低|OpenFile 分支：EditorActivity.canOpen(...) 为真就 startActivity(EditorActivity.intent(..., uuid, "详见旧文档对应编号|
 |`design/src/main/res/layout/adapter_profile.xml`|#47 #53 #55 #179|中|保留 edit、configSize；类型与大小分开，间距 14dp。|
 |`design/src/main/java/com/github/kr328/clash/design/adapter/ProfileAdapter.kt`|#47 #179|低|保留 #47 的 onEditClicked；绑定对应 config.yaml 大小，按 1024 进位及两位小数格式化后赋给 configSize。|
@@ -66,8 +67,6 @@
 仅 workflow_dispatch；预下载 Gradle/geo、签名、arm64、上传；保留补丁应用（#20）、产物命名（#40）、删除文件清理（#54）
 ### `core/src/main/golang/native/tunnel.go`
 重加 ipdelay.TestGroup、TestNode（#1）、current* 与 reach（#37）；#147 加 reachReason/reachAt
-### `design/src/main/java/com/github/kr328/clash/design/component/ProxyView.kt`
-以上游新版为底，按 #1 重做 IP 行高度和绘制，再按 #12 加最后一行，不要硬合
 ### `design/src/main/res/layout/design_main.xml`
 以上游新版为底，按 #7 重做：新增变量 customIp、包住 App 名字并加红字 custom_geosite_notice、代理卡片 subtext 改成带 customIp、删掉代理卡片的 visibility；#8 在"日志"标签前加"连接"标签，#20 在它后面再加"底层连接"标签（Request.OpenMux），#21 在"日志"标签前再加"错误与诊断"标签（Request.OpenErrors），#22 在"错误与诊断"标签前再加"配置检查"标签（Request.OpenConfigCheck）；#32 在顶部（logo + App 名字）那一行末尾加右上角的 ImageView（@+id/custom_more，三点图标，48dp）；同时把包住 App 名字的 LinearLayout（#7 加的那层）改成 layout_width=0dp + layout_weight=1（原来是 wrap_content）；#180 在问题卡片后加国家 IP 更新卡片（@+id/custom_proxy_ip_card，默认 gone，图标 ic_baseline_sync）
 ### `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`

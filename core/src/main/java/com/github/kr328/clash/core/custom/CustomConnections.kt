@@ -22,6 +22,8 @@ object CustomConnections {
 
     const val SORT_ISSUES = 10 // CUSTOM #53: not a list; the problems of the running config (see IssuesSnapshot); the filter is "" or a command ("sub|name|reason", "subok|name", "screen|1", "screen|0")
 
+    const val SORT_PROVIDER_FILES = 11 // CUSTOM #46: not a list; the filter is a profile folder, the answer says which file each provider keeps
+
     // ids that close() takes for the problems list (CUSTOM #53)
     const val ISSUE_IGNORE = "!issue-ignore:" // + id
     const val ISSUE_UNIGNORE = "!issue-unignore:" // + id

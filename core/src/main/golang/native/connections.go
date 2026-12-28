@@ -39,6 +39,10 @@ func queryCustomConnections(sortMode C.int, filter C.c_string) *C.char {
 		return marshalJson(config.Effective(C.GoString(filter)))
 	}
 
+	if int(sortMode) == config.SortProviderFiles { // CUSTOM.md #46: where the provider files of a profile are (the filter)
+		return marshalJson(config.ProviderFiles(C.GoString(filter)))
+	}
+
 	if int(sortMode) == config.SortLogLevel { // CUSTOM.md #31: change the core's log level now (the filter is the level)
 		return marshalJson(config.SetLogLevel(C.GoString(filter)))
 	}

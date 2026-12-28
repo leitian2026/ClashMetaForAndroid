@@ -17,6 +17,7 @@ class ProvidersActivity : BaseActivity<ProvidersDesign>() {
         val design = ProvidersDesign(this, providers)
 
         setContentDesign(design)
+        com.github.kr328.clash.custom.ProviderFileOpener.attach(this, this, design, providers) // CUSTOM (CUSTOM.md #46)
 
         val ticker = ticker(TimeUnit.MINUTES.toMillis(1))
 

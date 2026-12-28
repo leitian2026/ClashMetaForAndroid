@@ -156,6 +156,8 @@ fi
   "$ROOT/tests/custom/YamlLinkTests.kt" \
   "$ROOT/tests/custom/YamlUuidSyncTests.kt" \
   "$ROOT/tests/custom/YamlPairsTests.kt" \
+  "$ROOT/app/src/main/java/com/github/kr328/clash/custom/ProviderFileName.kt" \
+  "$ROOT/tests/custom/ProviderFileNameTests.kt" \
   -include-runtime -d "$OUT_DIR/custom-logic-tests.jar"
 
 java -jar "$OUT_DIR/custom-logic-tests.jar"

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- changes.md #46 -->
+    <string name="provider_file_none">No file for this resource</string>
+    <string name="provider_file_missing">The file has not been downloaded yet</string>
+    <string name="provider_file_binary">This is a binary (mrs) file and cannot be shown as text</string>
+    <string name="provider_file_open_failed">Cannot open: %1$s</string>
+</resources>
