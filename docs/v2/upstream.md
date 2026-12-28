@@ -87,7 +87,7 @@ queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConn
 ### `design/src/main/res/layout/adapter_profile.xml`
 以上游为底：<data> 加 edit；elapsed_view 右移并指向 edit_view；在其与 2dp 分隔线间加铅笔 FrameLayout（onClick="@{edit}"）。
 ### `core/src/main/golang/go.mod`
-将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls、golang.org/x/sys 提升为直接依赖，保持已核对版本（http v0.1.8、tls v0.1.9、x/sys v0.30.0、项目锁定的 quic-go）；上游更新时先核对 http3 API 和版本，再调整 go.sum。
+将 github.com/metacubex/http、github.com/metacubex/quic-go、github.com/metacubex/tls、golang.org/x/sys 提升为直接依赖，保持已核对版本（http v0.2.1、tls v0.1.10、x/sys v0.30.0、项目锁定的 quic-go）；上游更新时先核对 http3 API 和版本，再调整 go.sum。
 ### `service/src/main/java/com/github/kr328/clash/service/ProfileProcessor.kt`
 apply()：异常包装（#27）、File 历史（#28/#56）；#180 用 keepHistory/beforeApply 和不可变快照；#183 的 fetchSubscription 参数位于 beforeApply 之前，保留尾随回调兼容；delete() 清历史、快照、映射；release()/apply() 清 pending 后补跑 target。
 
