@@ -16,6 +16,8 @@ interface IClashManager {
     fun patchSelector(group: String, name: String): Boolean
     // CUSTOM (CUSTOM.md #169): apply the saved mapping to the cached current network.
     fun applyCarrierSwitch()
+    // CUSTOM (CUSTOM.md #168): identify the carrier again; force = false only after a failed lookup.
+    suspend fun retryNetworkIdentity(force: Boolean)
 
     suspend fun healthCheck(group: String)
     suspend fun updateProvider(type: Provider.Type, name: String)

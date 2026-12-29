@@ -14,6 +14,7 @@ import com.github.kr328.clash.common.custom.CustomIntents
 import com.github.kr328.clash.common.custom.NetworkIdentitySnapshot
 import com.github.kr328.clash.common.custom.NetworkIdentityStore
 import com.github.kr328.clash.common.custom.NetworkIpv6
+import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.service.StatusProvider
@@ -29,14 +30,20 @@ import kotlinx.coroutines.runBlocking
 object CarrierSwitch {
     private val applyLock = Any()
 
-    fun applyAsync(context: Context, identity: NetworkIdentitySnapshot) {
+    fun applyAsync(context: Context, identity: NetworkIdentitySnapshot, then: () -> Unit = {}) {
         thread(name = "carrier-switch") {
             val app = context.applicationContext
-            synchronized(applyLock) {
-                if (!CarrierSwitchTogglePolicy.shouldApply(CarrierSwitchEnabledStore.read(app))) return@synchronized
-                val latest = NetworkIdentityStore.read(app) ?: return@synchronized
-                if (!isCurrentIdentity(app, identity.signature) || latest.signature != identity.signature) return@synchronized
-                apply(app, latest)
+            try {
+                synchronized(applyLock) {
+                    if (!CarrierSwitchTogglePolicy.shouldApply(CarrierSwitchEnabledStore.read(app))) return@synchronized
+                    val latest = NetworkIdentityStore.read(app) ?: return@synchronized
+                    if (!isCurrentIdentity(app, identity.signature) || latest.signature != identity.signature) return@synchronized
+                    apply(app, latest)
+                }
+            } catch (e: Exception) {
+                Log.w("CarrierSwitch apply failed", e)
+            } finally {
+                then()
             }
         }
     }
@@ -54,12 +61,18 @@ object CarrierSwitch {
     fun applyAfterProfileLoaded(context: Context) {
         thread(name = "carrier-switch-profile-loaded") {
             val app = context.applicationContext
-            synchronized(applyLock) {
-                if (!CarrierSwitchTogglePolicy.shouldApply(CarrierSwitchEnabledStore.read(app))) return@synchronized
-                val latest = NetworkIdentityStore.read(app) ?: return@synchronized
-                if (!isCurrentIdentity(app, latest.signature)) return@synchronized
-                val identity = clearSwitchStatus(app, latest) ?: return@synchronized
-                apply(app, identity)
+            try {
+                synchronized(applyLock) {
+                    if (!CarrierSwitchTogglePolicy.shouldApply(CarrierSwitchEnabledStore.read(app))) return@synchronized
+                    val latest = NetworkIdentityStore.read(app) ?: return@synchronized
+                    if (!isCurrentIdentity(app, latest.signature)) return@synchronized
+                    val identity = clearSwitchStatus(app, latest) ?: return@synchronized
+                    apply(app, identity)
+                }
+            } catch (e: Exception) {
+                Log.w("CarrierSwitch apply after load failed", e)
+            } finally {
+                NetworkRetest.testAfterProfileLoaded(app) // CUSTOM #24: test the nodes in use after the switch
             }
         }
     }

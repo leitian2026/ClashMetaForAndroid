@@ -24,7 +24,7 @@
 #21｜错误与诊断页（r18，r23 加折叠，r24 修折叠和清除）
 #22｜配置检查页（r20，r22 改为同配置只测一次）
 #23｜没有 IPv6 的网络里，IPv6 节点的测速超时不算错误（r25）
-#24｜网络切换后自动重测一次，并标明结果新旧（r25；可达性重测息屏时推迟到亮屏补一次；测试：screen_test.go）
+#24｜换网络、载入配置后只测在用节点；连接失败先测该节点，不通才测整组（同组 5 分钟一次，用户选定）。不更新整体测速时间。见 details/24.md。测试：screen_test.go
 #25｜配置检查页的 DNS 检查（r25）
 #26｜DNS 检查的增强（r26，r32 重排显示）
 #27｜保存配置时说清是哪一行，以及"检查配置有没有错"（r26）
@@ -169,7 +169,7 @@
 #165｜表格横向滚动恢复：缓存 liveTableScrollX，同帧多次刷新合并为一次重建；新表布局完成后用一次性 OnLayoutChangeListener 恢复滚动位置
 #166｜测 IP 表与已保存 IP 表按综合指标标出前三名推荐 IP（橙色“推荐”标签
 #167｜配置检查页测 IP 表移除精简 / 完整显示列切换，始终显示完整列
-#168｜网络运营商识别：移动卡优先 MCC/MNC；其他网络绑定底层网络，并发查 IPIP/PConline，无共识再查 Bilibili；总超时，至少两接口一致才采信。跨进程保存三接口明细；设置页自定义运营商下 14sp 展示，首页仅显示总结果。识别缓存键不含 IPv6、测速签名含 IPv6；链路回调仅响应当前网络。查询失败时逐个接口记录具体原因（异常、HTTP 状态码、无法解析的内容），识别失败时错误与诊断页一并显示。测试：CarrierOperatorConsensusTests.kt、NetworkFailureReasonTests.kt
+#168｜网络运营商识别（移动卡优先 MCC/MNC，否则在线接口取共识），失败时写明原因。缓存策略（用户选定）：成功结果按网络缓存；失败结果在回到首页时重查一次，运营商页有“重新识别”按钮。细节见 docs/v2/details/168.md。测试：CarrierOperatorConsensusTests.kt、NetworkFailureReasonTests.kt
 #169｜按运营商自动切换：识别、配置载入/恢复、保存或开关开启时按当前运营商套用；全局开关默认开且跨进程持久化，任务串行校验网络签名。手动换节点/载入清旧记录，已选目标不重复写入，空组/空节点跳过；未配置的固定运营商仅提示、不计错。支持四大运营商及自定义关键词，映射页按需加载节点。运行前校验核心组和当前节点；目标不存在时首页、诊断页提示并计问题，映射页标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
 #170｜订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数
 #171｜纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch、恢复映射策略、开关策略、运营商关键词匹配（含无效映射跳过及后续有效规则）；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug。测试：YamlLintTests.kt、YamlPairsTests.kt、TextSearchTests.kt、RestoreCarrierSwitchTests.kt、CarrierSwitchMatcherTests.kt
@@ -186,4 +186,4 @@
 #182｜编辑器：用户改了 uuid 后，同一节点块里已有的 x-padding-header / x-padding-key 自动按 uuid 同步，一次撤销可回退，规则见 details/182.md。测试：YamlUuidSyncTests.kt。
 #183｜配置页保存不获取订阅（已保存过的配置）；新建、尚无已保存记录的订阅配置保存时仍下载一次；callback 保持尾随兼容，旧位置调用改为命名参数。
 #184｜覆写页加“自动测速间隔”：点开选 不修改/关闭/自定义（填 N 秒），加载配置时生效；关闭会让测速分组变手动选择，见 details/184.md。测试：autotest_test.go（Go，未纳入 CI）。
-#185｜自动测速组启动先用上次节点，测到后照常自动选；节点不在组内即作废，不按时间过期；组测速后立即重选（custom_repick.go）。补丁 0006-urltest-last-node.patch
+#185｜自动测速组启动先用上次节点，测到后照常自动选；节点不在组内即作废，不按时间过期；手动组测速后立即重选（custom_repick.go）。补丁 0006-urltest-last-node.patch

@@ -25,14 +25,14 @@
 |`design/src/main/java/com/github/kr328/clash/design/adapter/ProxyAdapter.kt`|#1|低|重加 ipTestClicked、ipTesting 和 onBind 里的 bindIpTest 一行。|
 |`app/src/main/java/com/github/kr328/clash/ProxyActivity.kt`|#1|低|重加 Request.IpTest 分支（healthCheck 节点名，再只刷新该卡片）。|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块）；四种导入项的说明入口也在此恢复|
-|`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #174 #180|低|详见下方“细节”。|
+|`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #168 #174 #180|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/DynamicNotificationModule.kt`|#7 #35 #176|低|恢复 `queryTrafficNow()` 的 #176 合并显示；保留 `NodeIpText`、`NodeIpNotifier`、`nodeIpChanged`，仅显示 IP 时订阅事件；流量刷新仅开关开且亮屏时每 5 秒。|
 |`service/src/main/java/com/github/kr328/clash/service/store/ServiceStore.kt`|#176|低|新增 `showIp` 布尔设置，默认开启。|
 |`service/src/main/java/com/github/kr328/clash/service/TunService.kt`|#176 #181|低|#176 选择条件改为 `dynamicNotification || showIp`；#181 两处 `accessControlPackages` 外包 `CloneAppKey.packages()`。|
 |`service/src/main/java/com/github/kr328/clash/service/ClashService.kt`|#176|低|选择条件改为 `dynamicNotification || showIp`。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`|#53|低|详见下方“细节”。|
-|`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #169 #180|低|详见下方“细节”。|
-|`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #169|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #168 #169 #180|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #168 #169|低|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/AccessControlActivity.kt`|#181|低|`.sortedWith` 前加 `.plus(CloneApps.load(...))`，加 import。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/AppListCacheModule.kt`|#181|低|`notifyInstalledAppsChanged` 前并入 `CrossUser.query()` 分身 uid；`run()` 改 `select`（包广播或 `CloneAppWatcher.changed`）并 try/finally 注销回调。|
 |`app/src/main/AndroidManifest.xml`|#8 #17 #20 #21 #22 #46 #156 #169 #180|中|详见下方“细节”。|
@@ -72,15 +72,15 @@
 ### `design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`
 重加 customCards/setCustomCards、customIssuesFeed 和 customMenu 挂钩；Request 保留 #8/#20/#21/#22 页面入口；#180 tickUptime 更新卡片年龄，开关经 Request.SetProxyIpEnabled 转发
 ### `app/src/main/java/com/github/kr328/clash/MainActivity.kt`
-重加 fetch() 的 setCustomCards(...)、customNodeIpEvents() 与 select 订阅；恢复 #8/#20/#21/#22 页面入口；#35 ticker 仅在前台运行；#180 首次 fetch 前经 ProxyIpSourceRemote 读开关，切换时 IPC 写入并回显
+重加 fetch() 的 setCustomCards(...)、customNodeIpEvents() 与 select 订阅；恢复 #8/#20/#21/#22 页面入口；#35 ticker 仅在前台运行；#180 首次 fetch 前经 ProxyIpSourceRemote 读开关，切换时 IPC 写入并回显；#168 ActivityStart 调 retryFailedNetworkIdentity()
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`
-标记 CoreLoadedState，触发 #180 补跑及恢复选择跟随；release/apply 清 pending 后补跑 target。
+标记 CoreLoadedState，触发 #180 补跑及恢复选择跟随；release/apply 后补跑 target。
 ### `service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`
-复用亮灭屏广播，在启动、屏幕状态变化和配置载入后经 SORT_ISSUES 推送 isInteractive
+启动、亮灭屏、配置载入后经 SORT_ISSUES 推送 isInteractive
 ### `service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`
-queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConnections(sort: Int, filter: String) / closeCustomConnection(id: String) 两个实现（#8 #15）；#158 通过现有 Clash.subscribeLogcat() 和 ILogObserver 转发下载进度事件；#169 增加 applyCarrierSwitch()，调用服务侧同一套运营商映射逻辑；#180 patchSelector 成功后调用 ProxyIpSourceRerun.onProxySelectionChanged（挂钩在服务进程，ProxyActivity 不再调用）。
+queryTunnelState() 开头加 NodeIpNotifier.start(context)；加 queryCustomConnections(sort: Int, filter: String) / closeCustomConnection(id: String) 两个实现（#8 #15）；#158 通过现有 Clash.subscribeLogcat() 和 ILogObserver 转发下载进度事件；#169 加 applyCarrierSwitch()（服务侧同一套映射）；#180 patchSelector 成功后调用 ProxyIpSourceRerun.onProxySelectionChanged（服务进程挂钩）。#168 加 retryNetworkIdentity()。
 ### `service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`
-重加 queryCustomConnections(sort: Int, filter: String): String 和 closeCustomConnection(id: String): Boolean；#158 增加带 ILogObserver 参数的下载进度请求，复用既有 logcat 事件接口；#169 增加设置保存后应用当前缓存映射的远程方法。
+重加 queryCustomConnections(sort: Int, filter: String): String 和 closeCustomConnection(id: String): Boolean；#158 加带 ILogObserver 的下载进度请求；#169 加应用缓存映射的远程方法。#168 加 retryNetworkIdentity()。
 ### `app/src/main/AndroidManifest.xml`
 在 LogsActivity 前登记 .custom.ConnectionsActivity、BackupActivity（必须带 BackupTranslucentTheme）、MuxActivity、ErrorsActivity、ConfigCheckActivity、SavedIpActivity（label=saved_ip_title）、EditorActivity（configChanges 含 orientation|screenSize|...）、CarrierSwitchActivity 和 ProxyIpSourceActivity（#180，configChanges 含 orientation|screenSize|...）
 ### `design/src/main/res/layout/adapter_profile.xml`
@@ -97,5 +97,6 @@ subtext 的 setter 里，binding.subtextView.text = value 改成 binding.subtext
 
 ## Mihomo 补丁
 
-`0004-lookup-fresh.patch` 新增 `dns/fresh.go`；依赖锁定 mihomo 的 `Resolver.exchangeWithoutCache`、`msgToIP`。升级子模块前核对接口并 dry-run。
+`0007-test-less.patch`（#24）须在 0006 后打。
+`0004-lookup-fresh.patch` 新增 `dns/fresh.go`；依赖锁定 mihomo 的 `Resolver.exchangeWithoutCache`、`msgToIP`。升级前 dry-run。
 

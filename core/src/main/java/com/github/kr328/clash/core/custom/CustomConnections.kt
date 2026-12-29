@@ -12,7 +12,7 @@ object CustomConnections {
 
     const val SORT_NODEINFO = 5 // CUSTOM #23 #24: not a list, IPv6-only nodes and the last test / network change times (see NodeInfo)
 
-    const val SORT_RETEST = 6 // CUSTOM #24: not a list; the filter is "changed" (network changed) or "run" (latency test of every group)
+    const val SORT_RETEST = 6 // CUSTOM #24: not a list; the filter is "changed" (network changed) or "run" (latency test of the nodes in use)
 
     const val SORT_VALIDATE = 7 // CUSTOM #27: not a list; the filter is a profile folder, the answer says whether its config.yaml parses
 

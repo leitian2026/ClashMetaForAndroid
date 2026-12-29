@@ -15,7 +15,7 @@ const (
 	SortNodeInfo = 5
 
 	// SortRetest is not an order either: the service process tells the core the network changed
-	// ("changed") or asks for a latency test of every group ("run"), see the main package's retest.go.
+	// ("changed") or asks for a latency test of the nodes in use ("run"), see the main package's retest.go.
 	SortRetest = 6
 )
 

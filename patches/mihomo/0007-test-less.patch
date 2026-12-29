@@ -1,0 +1,213 @@
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+new file mode 100644
+index 0000000..f35dedc
+--- /dev/null
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -0,0 +1,51 @@
++package outboundgroup
++
++// CUSTOM #24: after dial failures, test the node that failed first and the whole group only when it does not
++// answer, at most once per fullCheckCooldown. Nothing runs without a failed connection.
++
++import (
++	"context"
++	"time"
++
++	"github.com/metacubex/mihomo/common/utils"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++const fullCheckCooldown = 5 * time.Minute
++
++// afterFailure builds the function onDialFailed calls. switched (may be nil) drops a cached pick after the
++// node's new result; full tests the whole group.
++func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched, full func()) func() {
++	return func() {
++		if !gb.recoverMux.TryLock() {
++			return // a check of this group is running
++		}
++		defer gb.recoverMux.Unlock()
++
++		status, err := utils.NewUnsignedRanges[uint16](expected)
++		if err != nil {
++			status = nil
++		}
++
++		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(gb.testTimeout)*time.Millisecond)
++		defer cancel()
++
++		_, err = proxy.URLTest(ctx, url, status)
++		if switched != nil {
++			switched()
++		}
++
++		if err == nil && proxy.AliveForTestUrl(url) {
++			gb.failedTimes = 0
++			return
++		}
++
++		if !gb.lastFullCheck.IsZero() && time.Since(gb.lastFullCheck) < fullCheckCooldown {
++			gb.failedTimes = 0
++			return
++		}
++
++		gb.lastFullCheck = time.Now()
++		full()
++	}
++}
+diff --git a/adapter/outboundgroup/fallback.go b/adapter/outboundgroup/fallback.go
+index 98aaf20..bf73693 100644
+--- a/adapter/outboundgroup/fallback.go
++++ b/adapter/outboundgroup/fallback.go
+@@ -35,7 +35,7 @@ func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Con
+ 	if err == nil {
+ 		c.AppendToChains(f)
+ 	} else {
+-		f.onDialFailed(proxy.Type(), err, f.healthCheck)
++		f.onDialFailed(proxy.Type(), err, f.checkAfterFailure(proxy))
+ 	}
+ 
+ 	if N.NeedHandshake(c) {
+@@ -43,7 +43,7 @@ func (f *Fallback) DialContext(ctx context.Context, metadata *C.Metadata) (C.Con
+ 			if err == nil {
+ 				f.onDialSuccess()
+ 			} else {
+-				f.onDialFailed(proxy.Type(), err, f.healthCheck)
++				f.onDialFailed(proxy.Type(), err, f.checkAfterFailure(proxy))
+ 			}
+ 		})
+ 	}
+@@ -179,3 +179,13 @@ func NewFallback(option GroupCommonOption, fallbackOption FallbackOption, emptyF
+ 		expectedStatus: option.ExpectedStatus,
+ 	}, nil
+ }
++
++// CUSTOM #24
++func (f *Fallback) checkAfterFailure(proxy C.Proxy) func() {
++	return f.afterFailure(proxy, f.testUrl, f.expectedStatus, nil, f.healthCheck)
++}
++
++// TestURL CUSTOM #24: the URL whose results this group picks by
++func (f *Fallback) TestURL() string {
++	return f.testUrl
++}
+diff --git a/adapter/outboundgroup/groupbase.go b/adapter/outboundgroup/groupbase.go
+index eed45e0..2ca926c 100644
+--- a/adapter/outboundgroup/groupbase.go
++++ b/adapter/outboundgroup/groupbase.go
+@@ -31,6 +31,8 @@ type GroupBase struct {
+ 	failedTimes       int
+ 	failedTime        time.Time
+ 	failedTesting     atomic.Bool
++	recoverMux        sync.Mutex // CUSTOM #24
++	lastFullCheck     time.Time  // CUSTOM #24: guarded by recoverMux
+ 	testTimeout       int
+ 	maxFailedTimes    int
+ 	emptyFallback     C.Proxy
+diff --git a/adapter/outboundgroup/loadbalance.go b/adapter/outboundgroup/loadbalance.go
+index e643904..94037c7 100644
+--- a/adapter/outboundgroup/loadbalance.go
++++ b/adapter/outboundgroup/loadbalance.go
+@@ -126,7 +126,7 @@ func (lb *LoadBalance) DialContext(ctx context.Context, metadata *C.Metadata) (c
+ 	if err == nil {
+ 		c.AppendToChains(lb)
+ 	} else {
+-		lb.onDialFailed(proxy.Type(), err, lb.healthCheck)
++		lb.onDialFailed(proxy.Type(), err, lb.checkAfterFailure(proxy))
+ 	}
+ 
+ 	if N.NeedHandshake(c) {
+@@ -134,7 +134,7 @@ func (lb *LoadBalance) DialContext(ctx context.Context, metadata *C.Metadata) (c
+ 			if err == nil {
+ 				lb.onDialSuccess()
+ 			} else {
+-				lb.onDialFailed(proxy.Type(), err, lb.healthCheck)
++				lb.onDialFailed(proxy.Type(), err, lb.checkAfterFailure(proxy))
+ 			}
+ 		})
+ 	}
+@@ -326,3 +326,13 @@ func NewLoadBalance(option GroupCommonOption, loadBalanceOption LoadBalanceOptio
+ 		expectedStatus: option.ExpectedStatus,
+ 	}, nil
+ }
++
++// CUSTOM #24
++func (lb *LoadBalance) checkAfterFailure(proxy C.Proxy) func() {
++	return lb.afterFailure(proxy, lb.testUrl, lb.expectedStatus, nil, lb.healthCheck)
++}
++
++// TestURL CUSTOM #24: the URL whose results this group picks by
++func (lb *LoadBalance) TestURL() string {
++	return lb.testUrl
++}
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index 8a2d72d..fe2020d 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -62,7 +62,7 @@ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Co
+ 	if err == nil {
+ 		c.AppendToChains(u)
+ 	} else {
+-		u.onDialFailed(proxy.Type(), err, u.healthCheck)
++		u.onDialFailed(proxy.Type(), err, u.checkAfterFailure(proxy))
+ 	}
+ 
+ 	if N.NeedHandshake(c) {
+@@ -70,7 +70,7 @@ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Co
+ 			if err == nil {
+ 				u.onDialSuccess()
+ 			} else {
+-				u.onDialFailed(proxy.Type(), err, u.healthCheck)
++				u.onDialFailed(proxy.Type(), err, u.checkAfterFailure(proxy))
+ 			}
+ 		})
+ 	}
+@@ -85,7 +85,7 @@ func (u *URLTest) ListenPacketContext(ctx context.Context, metadata *C.Metadata)
+ 	if err == nil {
+ 		pc.AppendToChains(u)
+ 	} else {
+-		u.onDialFailed(proxy.Type(), err, u.healthCheck)
++		u.onDialFailed(proxy.Type(), err, u.checkAfterFailure(proxy))
+ 	}
+ 
+ 	return pc, err
+@@ -263,3 +263,13 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ 
+ 	return urlTest, nil
+ }
++
++// CUSTOM #24
++func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
++	return u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.healthCheck)
++}
++
++// TestURL CUSTOM #24: the URL whose results this group picks by
++func (u *URLTest) TestURL() string {
++	return u.testUrl
++}
+diff --git a/adapter/provider/healthcheck.go b/adapter/provider/healthcheck.go
+index 822a00d..9871acf 100644
+--- a/adapter/provider/healthcheck.go
++++ b/adapter/provider/healthcheck.go
+@@ -43,7 +43,7 @@ type HealthCheck struct {
+ 
+ func (hc *HealthCheck) process() {
+ 	ticker := time.NewTicker(hc.interval)
+-	go hc.check()
++	// CUSTOM #24: no test of the whole group at load; the app tests the nodes in use after the carrier switch
+ 	for {
+ 		select {
+ 		case <-ticker.C:
+diff --git a/adapter/provider/provider.go b/adapter/provider/provider.go
+index fa7d56b..bd235fa 100644
+--- a/adapter/provider/provider.go
++++ b/adapter/provider/provider.go
+@@ -106,7 +106,7 @@ func (bp *baseProvider) setProxies(proxies []C.Proxy) {
+ 	bp.proxies = proxies
+ 	bp.version += 1
+ 	bp.healthCheck.setProxies(proxies)
+-	if bp.healthCheck.auto() {
++	if bp.healthCheck.auto() && bp.version > 1 { // CUSTOM #24: not for the first load
+ 		go bp.healthCheck.check()
+ 	}
+ }

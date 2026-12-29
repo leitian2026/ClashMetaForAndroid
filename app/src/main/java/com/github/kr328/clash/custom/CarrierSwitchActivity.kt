@@ -17,6 +17,7 @@ import com.github.kr328.clash.util.withProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 
@@ -70,6 +71,22 @@ class CarrierSwitchActivity : BaseActivity<CarrierSwitchDesign>() {
                             } else {
                                 design.setAutomaticEnabled(automaticEnabled)
                                 design.showEnableSaveFailed()
+                            }
+                        }
+                        CarrierSwitchDesign.Request.Reidentify -> launch {
+                            try {
+                                withClash { retryNetworkIdentity(true) }
+                                design.showIdentity(
+                                    withContext(Dispatchers.IO) {
+                                        NetworkIdentityStore.read(this@CarrierSwitchActivity)?.diagnostic.orEmpty()
+                                    },
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // the old details stay on screen
+                            } finally {
+                                design.setReidentifying(false)
                             }
                         }
                         is CarrierSwitchDesign.Request.LoadNodes -> {

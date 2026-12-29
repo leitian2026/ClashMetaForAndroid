@@ -23,6 +23,7 @@ import com.github.kr328.clash.custom.ProxyIpSourceRemote // CUSTOM: changes.md #
 import com.github.kr328.clash.custom.customNodeIpEvents
 import com.github.kr328.clash.custom.refreshCustom
 import com.github.kr328.clash.custom.refreshIssues
+import com.github.kr328.clash.custom.retryFailedNetworkIdentity // CUSTOM: changes.md #168
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.util.startClashService
@@ -53,6 +54,7 @@ class MainActivity : BaseActivity<MainDesign>() {
         while (isActive) {
             select<Unit> {
                 events.onReceive {
+                    if (it == Event.ActivityStart) retryFailedNetworkIdentity() // CUSTOM: changes.md #168
                     when (it) {
                         Event.ActivityStart,
                         Event.ServiceRecreated,

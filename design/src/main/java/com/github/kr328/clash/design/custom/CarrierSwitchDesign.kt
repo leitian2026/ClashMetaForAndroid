@@ -34,6 +34,7 @@ class CarrierSwitchDesign(
 ) : Design<CarrierSwitchDesign.Request>(context) {
     sealed class Request {
         data class SetEnabled(val enabled: Boolean) : Request()
+        object Reidentify : Request()
         data class Save(val config: CarrierSwitchConfig) : Request()
         data class LoadNodes(val group: String, val selected: (String) -> Unit) : Request()
     }
@@ -42,6 +43,8 @@ class CarrierSwitchDesign(
     private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val customRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private var automaticSwitch: Switch? = null
+    private val identityView = TextView(context)
+    private val reidentifyButton = outlinedButton()
     private var automaticEnabled = initialAutomaticEnabled
     private val loadingGroups = mutableSetOf<String>()
     private val missingTargets = initialMissingTargets.toMutableSet()
@@ -117,12 +120,17 @@ class CarrierSwitchDesign(
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         body.addView(sectionTitle(R.string.carrier_switch_identity_section))
-        body.addView(TextView(context).apply {
-            text = identityDiagnostic.ifBlank { context.getString(R.string.carrier_switch_identity_empty) }
-            textSize = 14f
-            setTextIsSelectable(true)
-            setPadding(0, 0, 0, dp(8))
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        identityView.textSize = 14f
+        identityView.setTextIsSelectable(true)
+        identityView.setPadding(0, 0, 0, dp(8))
+        showIdentity(identityDiagnostic)
+        body.addView(identityView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        reidentifyButton.setText(R.string.carrier_switch_reidentify)
+        reidentifyButton.setOnClickListener {
+            setReidentifying(true)
+            requests.trySend(Request.Reidentify)
+        }
+        body.addView(reidentifyButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         content.addView(MaterialButton(context).apply {
             setText(R.string.carrier_switch_save)
@@ -133,6 +141,17 @@ class CarrierSwitchDesign(
         })
 
         renderCustomRows()
+    }
+
+    fun showIdentity(diagnostic: String) {
+        identityView.text = diagnostic.ifBlank { context.getString(R.string.carrier_switch_identity_empty) }
+    }
+
+    fun setReidentifying(running: Boolean) {
+        reidentifyButton.isEnabled = !running
+        reidentifyButton.setText(
+            if (running) R.string.carrier_switch_reidentifying else R.string.carrier_switch_reidentify,
+        )
     }
 
     fun setMissingTargets(missing: Set<String>) {

@@ -6,6 +6,7 @@ import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.service.custom.NodeIpNotifier
+import com.github.kr328.clash.service.custom.NetworkRetest // CUSTOM #168
 import com.github.kr328.clash.service.custom.CarrierSwitch // CUSTOM (CUSTOM.md #169)
 import com.github.kr328.clash.service.custom.ProxyIpSourceRerun // CUSTOM #180
 import com.github.kr328.clash.service.data.Selection
@@ -100,6 +101,13 @@ class ClashManager(private val context: Context) : IClashManager,
     // CUSTOM (CUSTOM.md #169): explicit save action; uses the same service-side matcher as network events.
     override fun applyCarrierSwitch() {
         CarrierSwitch.applyCurrent(context)
+    }
+
+    // CUSTOM (CUSTOM.md #168)
+    override suspend fun retryNetworkIdentity(force: Boolean) {
+        val done = CompletableDeferred<Unit>()
+        NetworkRetest.retryIdentity(context, force) { done.complete(Unit) }
+        done.await()
     }
 
     override fun patchSelector(group: String, name: String): Boolean {
