@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/component/testingstate"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
@@ -21,12 +22,14 @@ const ruleTargetTimeout = 5 * time.Second // the same as the core's own health c
 // the other nodes keep their old results.
 func TestRuleTargets() {
 	for _, target := range ruleTargets() {
-		go func(node C.Proxy, url string) {
+		go func(node C.Proxy, url, group string) {
 			defer func() {
 				if r := recover(); r != nil {
 					log.Warnln("Network retest `%s`: %v", node.Name(), r)
 				}
 			}()
+
+			defer testingstate.Begin(group)() // CUSTOM #185: shown under the group, or the node without one
 
 			ctx, cancel := context.WithTimeout(context.Background(), ruleTargetTimeout)
 			defer cancel()
@@ -36,13 +39,15 @@ func TestRuleTargets() {
 			}
 
 			_, _ = node.URLTest(ctx, url, nil)
-		}(target.node, target.url)
+		}(target.node, target.url, target.group)
 	}
 }
 
 type ruleTarget struct {
 	node C.Proxy
 	url  string // of the deepest auto group on the way; "" when there is none
+	// group is the deepest group on the way, the node's own name when a rule points straight at it
+	group string
 }
 
 // ruleTargets is the distinct nodes (per test URL) in use. A chain ending in DIRECT, REJECT, ... or in a group with nothing
@@ -74,12 +79,15 @@ func ruleTargets() []ruleTarget {
 		visited[start] = true
 
 		url := ""
+		shown := current.Name()
 
 		name := followSelection(start, func(string) (string, bool) {
 			group, ok := current.Adapter().(outboundgroup.ProxyGroup)
 			if !ok {
 				return "", false
 			}
+
+			shown = current.Name()
 
 			// url-test, fallback and load-balance groups (mihomo patch 0007)
 			if auto, ok := current.Adapter().(interface{ TestURL() string }); ok {
@@ -105,7 +113,7 @@ func ruleTargets() []ruleTarget {
 		}
 
 		found[key] = true
-		out = append(out, ruleTarget{current, url})
+		out = append(out, ruleTarget{current, url, shown})
 	}
 
 	return out

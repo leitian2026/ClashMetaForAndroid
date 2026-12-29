@@ -75,6 +75,8 @@ class ProxyDesign(
 
     private val autoPickTab = com.github.kr328.clash.design.custom.ProxyAutoPickTab(groupNames) // CUSTOM #185
 
+    fun isUrlTesting(position: Int): Boolean = adapter.states[position].urlTesting // CUSTOM #185
+
     suspend fun showAutoPick(status: com.github.kr328.clash.design.custom.AutoPickStatus?) { // CUSTOM #185
         withContext(Dispatchers.Main) {
             autoPickTab.show(context, binding.tabLayoutView, status)

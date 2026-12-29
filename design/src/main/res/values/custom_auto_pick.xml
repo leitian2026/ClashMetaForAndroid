@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="custom_auto_pick_testing">%1$s testing %2$ds</string>
+    <string name="custom_auto_pick_testing_more">%1$s and others (%2$d) testing %3$ds</string>
 </resources>

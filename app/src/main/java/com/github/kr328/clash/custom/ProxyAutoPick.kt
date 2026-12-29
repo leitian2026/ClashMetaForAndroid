@@ -9,7 +9,7 @@ import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.ticker
 import kotlinx.coroutines.selects.SelectBuilder
 
-// CUSTOM (CUSTOM.md #185): follows the automatic test on the proxy page. Re-read on the core's event; the
+// CUSTOM (CUSTOM.md #185): follows the running tests on the proxy page. Re-read on the core's event; the
 // 1 s ticker exists only while a test runs and is only taken while the page is started.
 class ProxyAutoPick(
     private val design: ProxyDesign,
@@ -21,7 +21,7 @@ class ProxyAutoPick(
 
     suspend fun refresh() {
         val next = AutoPickStatus.parse(withClash { queryCustomConnections(CustomConnections.SORT_AUTOPICK, "") })
-        val done = status?.group?.takeIf { it != next?.group }
+        val done = (status?.groups ?: emptySet()) - (next?.groups ?: emptySet())
 
         status = next
         design.showAutoPick(next)
@@ -33,9 +33,12 @@ class ProxyAutoPick(
             ticks = ticker(1000L)
         }
 
-        // the tested group has picked: read that page again
-        val index = done?.let { names.indexOf(it) } ?: -1
-        if (index >= 0) design.requests.trySend(ProxyDesign.Request.Reload(index))
+        // a finished group has new results: read that page again. A manual test reloads by itself when all of it
+        // is done; reloading here would stop its spinner early.
+        done.forEach {
+            val index = names.indexOf(it)
+            if (index >= 0 && !design.isUrlTesting(index)) design.requests.trySend(ProxyDesign.Request.Reload(index))
+        }
     }
 
     fun register(select: SelectBuilder<Unit>, started: Boolean) {

@@ -10,9 +10,9 @@ import (
 	"context"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/component/testingstate"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
@@ -30,31 +30,6 @@ type namedPicker struct {
 
 var pickMux sync.Mutex
 
-// SortAutoPick is the query that answers with Picking().
-const SortAutoPick = 12
-
-type PickState struct {
-	Group string `json:"group"` // "" when nothing is being tested
-	Since int64  `json:"since"` // unix milliseconds
-}
-
-var picking atomic.Pointer[PickState]
-
-func Picking() PickState {
-	if state := picking.Load(); state != nil {
-		return *state
-	}
-
-	return PickState{}
-}
-
-// setPicking tells the app at once when a test starts or ends.
-func setPicking(state *PickState) {
-	if picking.Swap(state) != state {
-		notifyNow()
-	}
-}
-
 // PickMissing blocks until the tests are done; a failed one is not repeated.
 func PickMissing() {
 	pickMux.Lock()
@@ -65,8 +40,6 @@ func PickMissing() {
 		}
 	}()
 
-	defer setPicking(nil)
-
 	for _, group := range autoGroupsInUse() {
 		// the selections may have moved on while an earlier group was tested
 		if !inUseNow(group.name) || !group.NeedsPick() {
@@ -75,8 +48,9 @@ func PickMissing() {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		active.Store(&activePick{name: group.name, cancel: cancel})
-		setPicking(&PickState{Group: group.name, Since: time.Now().UnixMilli()})
+		done := testingstate.Begin(group.name)
 		group.PickStoppable(ctx)
+		done()
 		active.Store(nil)
 		cancel()
 	}

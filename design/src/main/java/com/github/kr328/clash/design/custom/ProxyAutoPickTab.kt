@@ -3,15 +3,20 @@ package com.github.kr328.clash.design.custom
 import android.content.Context
 import com.google.android.material.tabs.TabLayout
 
-// CUSTOM (CUSTOM.md #185): the tab of the group being tested says so; its name comes back afterwards.
+// CUSTOM (CUSTOM.md #185): the tabs of the groups being tested say so; their names come back afterwards.
 class ProxyAutoPickTab(private val names: List<String>) {
-    private var marked = -1
+    private var marked = emptyMap<Int, String>() // tab index -> text now shown
 
     fun show(context: Context, tabs: TabLayout, status: AutoPickStatus?) {
-        val index = status?.let { names.indexOf(it.group) } ?: -1
+        val next = HashMap<Int, String>()
 
-        if (marked >= 0 && marked != index) tabs.getTabAt(marked)?.text = names[marked]
-        marked = index
-        if (status != null && index >= 0) tabs.getTabAt(index)?.text = status.text(context)
+        status?.items?.forEach {
+            val index = names.indexOf(it.group)
+            if (index >= 0) next[index] = it.text(context)
+        }
+
+        marked.keys.forEach { if (it !in next) tabs.getTabAt(it)?.text = names[it] }
+        next.forEach { (index, text) -> if (marked[index] != text) tabs.getTabAt(index)?.text = text }
+        marked = next
     }
 }

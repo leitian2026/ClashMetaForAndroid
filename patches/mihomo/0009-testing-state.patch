@@ -1,0 +1,194 @@
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+index f35dedc..273f07c 100644
+--- a/adapter/outboundgroup/custom_recover.go
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -8,6 +8,7 @@ import (
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/common/utils"
++	"github.com/metacubex/mihomo/component/testingstate"
+ 	C "github.com/metacubex/mihomo/constant"
+ )
+ 
+@@ -21,6 +22,7 @@ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched,
+ 			return // a check of this group is running
+ 		}
+ 		defer gb.recoverMux.Unlock()
++		defer testingstate.Begin(gb.Name())() // CUSTOM #185: the node, then the whole group
+ 
+ 		status, err := utils.NewUnsignedRanges[uint16](expected)
+ 		if err != nil {
+diff --git a/adapter/outboundgroup/fallback.go b/adapter/outboundgroup/fallback.go
+index bf73693..8368720 100644
+--- a/adapter/outboundgroup/fallback.go
++++ b/adapter/outboundgroup/fallback.go
+@@ -9,6 +9,7 @@ import (
+ 	"github.com/metacubex/mihomo/common/callback"
+ 	N "github.com/metacubex/mihomo/common/net"
+ 	"github.com/metacubex/mihomo/common/utils"
++	"github.com/metacubex/mihomo/component/testingstate" // CUSTOM #185
+ 	C "github.com/metacubex/mihomo/constant"
+ 	P "github.com/metacubex/mihomo/constant/provider"
+ )
+@@ -138,6 +139,7 @@ func (f *Fallback) Set(name string) error {
+ 
+ 	f.selected = name
+ 	if !p.AliveForTestUrl(f.testUrl) {
++		defer testingstate.Begin(f.Name())() // CUSTOM #185
+ 		ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond*time.Duration(5000))
+ 		defer cancel()
+ 		expectedStatus, _ := utils.NewUnsignedRanges[uint16](f.expectedStatus)
+diff --git a/adapter/provider/healthcheck.go b/adapter/provider/healthcheck.go
+index 9871acf..f31d51b 100644
+--- a/adapter/provider/healthcheck.go
++++ b/adapter/provider/healthcheck.go
+@@ -9,6 +9,7 @@ import (
+ 	"github.com/metacubex/mihomo/common/atomic"
+ 	"github.com/metacubex/mihomo/common/singledo"
+ 	"github.com/metacubex/mihomo/common/utils"
++	"github.com/metacubex/mihomo/component/testingstate" // CUSTOM #185
+ 	C "github.com/metacubex/mihomo/constant"
+ 	"github.com/metacubex/mihomo/log"
+ 
+@@ -38,6 +39,7 @@ type HealthCheck struct {
+ 	expectedStatus utils.IntRanges[uint16]
+ 	lastTouch      atomic.TypedValue[time.Time]
+ 	singleDo       *singledo.Single[struct{}]
++	name           string // CUSTOM #185: the provider, shown while its test runs
+ 	timeout        time.Duration
+ }
+ 
+@@ -126,6 +128,8 @@ func (hc *HealthCheck) check() {
+ 	}
+ 
+ 	_, _, _ = hc.singleDo.Do(func() (struct{}, error) {
++		defer testingstate.Begin(hc.name)() // CUSTOM #185
++
+ 		id := utils.NewUUIDV4().String()
+ 		log.Debugln("Start New Health Checking {%s}", id)
+ 		b := new(errgroup.Group)
+diff --git a/adapter/provider/provider.go b/adapter/provider/provider.go
+index bd235fa..5a8c198 100644
+--- a/adapter/provider/provider.go
++++ b/adapter/provider/provider.go
+@@ -182,6 +182,8 @@ func (pp *proxySetProvider) Close() error {
+ }
+ 
+ func NewProxySetProvider(name string, interval time.Duration, payload []map[string]any, parser resource.Parser[[]C.Proxy], vehicle P.Vehicle, hc *HealthCheck) (*ProxySetProvider, error) {
++	hc.name = name // CUSTOM #185
++
+ 	pd := &proxySetProvider{
+ 		baseProvider: baseProvider{
+ 			name:        name,
+@@ -259,6 +261,8 @@ func (ip *inlineProvider) Update() error {
+ }
+ 
+ func NewInlineProvider(name string, payload []map[string]any, parser resource.Parser[[]C.Proxy], hc *HealthCheck) (*InlineProvider, error) {
++	hc.name = name // CUSTOM #185
++
+ 	ps := ProxySchema{Proxies: payload}
+ 	buf, err := yaml.Marshal(ps)
+ 	if err != nil {
+@@ -318,6 +322,8 @@ func (cp *compatibleProvider) VehicleType() P.VehicleType {
+ }
+ 
+ func NewCompatibleProvider(name string, proxies []C.Proxy, hc *HealthCheck) (*CompatibleProvider, error) {
++	hc.name = name // CUSTOM #185
++
+ 	if len(proxies) == 0 {
+ 		return nil, errors.New("provider need one proxy at least")
+ 	}
+diff --git a/component/testingstate/state.go b/component/testingstate/state.go
+new file mode 100644
+index 0000000..d7b2ea4
+--- /dev/null
++++ b/component/testingstate/state.go
+@@ -0,0 +1,88 @@
++// Package testingstate CUSTOM #185: the latency tests running right now, by group, provider or node name, so that
++// the app can show them. Nothing runs by itself: Begin is called by the code that tests.
++package testingstate
++
++import (
++	"sort"
++	"sync"
++	"time"
++)
++
++type Item struct {
++	Name  string
++	Since int64 // unix milliseconds of the oldest test still running under this name
++}
++
++type entry struct {
++	count int
++	since int64
++}
++
++var (
++	mux    sync.Mutex
++	active = map[string]*entry{}
++
++	// OnChange is set once by the app at start up; it is called when a name appears or goes away.
++	OnChange func()
++)
++
++// Begin records a test under name; the returned function ends it and must be called once.
++func Begin(name string) func() {
++	if name == "" {
++		return func() {}
++	}
++
++	mux.Lock()
++	e := active[name]
++	added := e == nil
++	if added {
++		e = &entry{since: time.Now().UnixMilli()}
++		active[name] = e
++	}
++	e.count++
++	mux.Unlock()
++
++	if added {
++		changed()
++	}
++
++	return func() {
++		mux.Lock()
++		e.count--
++		removed := e.count == 0
++		if removed {
++			delete(active, name)
++		}
++		mux.Unlock()
++
++		if removed {
++			changed()
++		}
++	}
++}
++
++// Active is sorted by start time, then name.
++func Active() []Item {
++	mux.Lock()
++	out := make([]Item, 0, len(active))
++	for name, e := range active {
++		out = append(out, Item{name, e.since})
++	}
++	mux.Unlock()
++
++	sort.Slice(out, func(i, j int) bool {
++		if out[i].Since != out[j].Since {
++			return out[i].Since < out[j].Since
++		}
++
++		return out[i].Name < out[j].Name
++	})
++
++	return out
++}
++
++func changed() {
++	if f := OnChange; f != nil {
++		f()
++	}
++}
