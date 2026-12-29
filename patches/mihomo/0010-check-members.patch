@@ -1,0 +1,50 @@
+--- /dev/null
++++ b/adapter/provider/custom_members.go
+@@ -0,0 +1,47 @@
++package provider
++
++// CUSTOM #185: a manual test of a group covers its own members only, not the whole provider behind it.
++
++import (
++	C "github.com/metacubex/mihomo/constant"
++
++	"golang.org/x/sync/errgroup"
++)
++
++// HealthCheckOnly is HealthCheck limited to the given proxies: same URLs, filters, timeout and 10 side by side.
++// Proxies of other providers are ignored.
++func (bp *baseProvider) HealthCheckOnly(members []C.Proxy) {
++	hc := bp.healthCheck
++
++	want := make(map[C.Proxy]bool, len(members))
++	for _, p := range members {
++		want[p] = true
++	}
++
++	var proxies []C.Proxy
++	for _, p := range bp.Proxies() {
++		if want[p] {
++			proxies = append(proxies, p)
++		}
++	}
++	if len(proxies) == 0 {
++		return
++	}
++
++	only := &HealthCheck{ctx: hc.ctx, proxies: proxies, timeout: hc.timeout}
++
++	hc.mu.Lock()
++	extra := make(map[string]*extraOption, len(hc.extra))
++	for url, option := range hc.extra {
++		extra[url] = option
++	}
++	hc.mu.Unlock()
++
++	b := new(errgroup.Group)
++	b.SetLimit(10)
++	only.execute(b, hc.url, "manual", &extraOption{expectedStatus: hc.expectedStatus})
++	for url, option := range extra {
++		only.execute(b, url, "manual", option)
++	}
++	_ = b.Wait()
++}
