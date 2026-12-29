@@ -55,6 +55,8 @@ type IPDelay struct {
 	InUse bool `json:"inUse,omitempty"`
 
 	Port string `json:"port,omitempty"` // CUSTOM (CUSTOM.md #55): the node's port, set for display only
+
+	Skipped bool `json:"skipped,omitempty"` // CUSTOM #1: the country was not asked (not the selected node)
 }
 
 const (
@@ -776,6 +778,9 @@ func TestGroup(groupName string) {
 	}
 	ensureProviderNodesFor(memberNames) // CUSTOM (CUSTOM.md #1): provider nodes get their country too
 
+	top, selected := selectedChain(p) // CUSTOM #1: only the selected node is asked for its country
+	tested := false
+
 	wg := &sync.WaitGroup{}
 
 	for _, px := range members {
@@ -801,22 +806,28 @@ func TestGroup(groupName string) {
 			continue
 		}
 
+		tested = tested || name == selected
+
 		wg.Add(1)
 
 		go func(name string, raw map[string]any, testURL string) {
 			defer wg.Done()
 
 			if inProfile {
-				testProxy(name, raw, testURL, true)
+				testProxy(name, raw, testURL, true, name == selected)
 			}
 
-			if passed { // CUSTOM (CUSTOM.md #1): the addresses testProxy does not test
+			if passed && name == selected { // CUSTOM (CUSTOM.md #1): the addresses testProxy does not test
 				lookupOnly(name, raw, countryOnlyIPs(name, raw), true)
 			}
 		}(name, raw, testURL)
 	}
 
 	wg.Wait()
+
+	if !tested { // the selected node sits behind a nested group
+		lookupNested(top, selected)
+	}
 }
 
 func testURLOf(px C.Proxy) string {
@@ -831,8 +842,8 @@ func testURLOf(px C.Proxy) string {
 }
 
 // testProxy tests the addresses of a node. reuse (the group button, CUSTOM.md #11): a country verified within
-// countryTTL is not asked again; the card button passes false and always asks.
-func testProxy(name string, raw map[string]any, testURL string, reuse bool) {
+// countryTTL is not asked again; the card button passes false and always asks. ask: false tests the delay only.
+func testProxy(name string, raw map[string]any, testURL string, reuse, ask bool) {
 	all, fromHosts := candidateIPs(raw)
 	if len(all) == 0 {
 		all, fromHosts = providerLiteralIP(name, raw) // CUSTOM (CUSTOM.md #1): a provider node written with one IPv4 is tested too
@@ -900,7 +911,8 @@ func testProxy(name string, raw map[string]any, testURL string, reuse bool) {
 				known = cachedCountry(name, ip)
 			}
 
-			list[i].Delay, list[i].Country, asked[i] = testIP(raw, ip, testURL, known)
+			list[i].Delay, list[i].Country, asked[i] = testIP(raw, ip, testURL, known, ask)
+			list[i].Skipped = !ask && list[i].Country == ""
 		}()
 	}
 
@@ -1222,7 +1234,7 @@ func closeProxy(px C.Proxy) {
 
 // testIP measures the delay through the node at `ip` and, when that works, returns its exit country:
 // `known` when the caller already has it, else it is looked up (asked = true) (CUSTOM.md #1, #11).
-func testIP(raw map[string]any, ip, rawURL, known string) (delay int, country string, asked bool) {
+func testIP(raw map[string]any, ip, rawURL, known string, ask bool) (delay int, country string, asked bool) {
 	px := newVariant(raw, ip)
 	if px == nil {
 		return 0, "", false
@@ -1239,7 +1251,7 @@ func testIP(raw map[string]any, ip, rawURL, known string) (delay int, country st
 		delay = 1
 	}
 
-	if known != "" {
+	if known != "" || !ask {
 		return delay, known, false
 	}
 

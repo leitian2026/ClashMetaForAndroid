@@ -276,7 +276,7 @@ class ProxyView(
 
                 // flag of the exit country in front of the address; "？" when it could not be found
                 val flag = when { // CUSTOM (CUSTOM.md #1, #55): flag and the country's name
-                    item.delay > 0 -> ProxyIpCardCountry.text(item.country).ifEmpty { "？" }
+                    item.delay > 0 -> ProxyIpCardCountry.text(item.country).ifEmpty { if (item.skipped) "" else "？" }
                     item.delay < 0 && item.country.isNotEmpty() -> ProxyIpCardCountry.text(item.country) // known from an earlier test
                     else -> ""
                 }
