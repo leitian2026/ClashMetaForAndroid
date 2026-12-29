@@ -1,8 +1,16 @@
 diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
-index fe2020d..42f18a2 100644
+index fe2020d..4179381 100644
 --- a/adapter/outboundgroup/urltest.go
 +++ b/adapter/outboundgroup/urltest.go
-@@ -117,7 +117,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+@@ -29,6 +29,7 @@ type URLTest struct {
+ 	fastNode       C.Proxy
+ 	fastSingle     *singledo.Single[C.Proxy]
+ 	savedFast      string // CUSTOM #185: the name last read from or written to the cache file
++	holdSave       bool   // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
+ }
+ 
+ func (u *URLTest) Now() string {
+@@ -117,7 +118,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
  			}
  		}
  
@@ -11,7 +19,7 @@ index fe2020d..42f18a2 100644
  			u.restoreFast(proxies) // CUSTOM #185
  		}
  
-@@ -141,6 +141,14 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+@@ -141,6 +142,14 @@ func (u *URLTest) fast(touch bool) C.Proxy {
  			}
  
  		}
@@ -26,14 +34,31 @@ index fe2020d..42f18a2 100644
  		// CUSTOM #185: keep the restored node until its own first result (a failed test makes it not alive)
  		if u.fastNode != nil && u.fastNode.Name() == u.savedFast && (!fastNotExist || proxies[0].Name() == u.savedFast) &&
  			u.fastNode.AliveForTestUrl(u.testUrl) && u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
-@@ -264,9 +272,35 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+@@ -162,6 +171,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 
+ // CUSTOM #185: pick again right after a latency test instead of serving the cached pick for up to 10 s
+ func (u *URLTest) Repick() {
++	u.holdSave = false
+ 	u.fastSingle.Reset()
+ 	u.fast(false)
+ }
+@@ -185,7 +195,7 @@ func (u *URLTest) restoreFast(proxies []C.Proxy) {
+ // CUSTOM #185: written only when the pick changes and has a real delay; off the dialing goroutine.
+ func (u *URLTest) saveFast() {
+ 	name := u.fastNode.Name()
+-	if name == u.savedFast || u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
++	if u.holdSave || name == u.savedFast || u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
+ 		return
+ 	}
+ 	u.savedFast = name
+@@ -264,9 +274,65 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
  	return urlTest, nil
  }
  
 -// CUSTOM #24
 -func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
 -	return u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.healthCheck)
-+// CUSTOM #24 #185: a url-test group is not tested after failed connections, only by hand or by PickOnce.
++// CUSTOM #24 #185: a url-test group is not tested after failed connections, only by hand or when a pick is needed.
 +func (u *URLTest) checkAfterFailure(C.Proxy) func() {
 +	return func() {}
 +}
@@ -53,10 +78,40 @@ index fe2020d..42f18a2 100644
 +	return true
 +}
 +
-+// PickOnce CUSTOM #185: tests the members of this group only, then picks.
-+func (u *URLTest) PickOnce(ctx context.Context) {
-+	_, _ = u.URLTest(ctx, u.testUrl, nil)
-+	u.Repick()
++// PickStoppable CUSTOM #185: tests the members like the core's health check (10 side by side, a timeout each, none
++// for the group) and picks. Once ctx is done no new test starts; those already sent are left to finish, so that
++// they are not recorded as timeouts, and nothing is picked.
++func (u *URLTest) PickStoppable(ctx context.Context) {
++	u.holdSave = true
++	status, _ := utils.NewUnsignedRanges[uint16](u.expectedStatus)
++	timeout := time.Duration(u.testTimeout) * time.Millisecond
++	slots := make(chan struct{}, 10)
++
++	for _, proxy := range u.GetProxies(false) {
++		slots <- struct{}{}
++
++		if ctx.Err() != nil {
++			<-slots
++			break
++		}
++
++		go func(p C.Proxy) {
++			defer func() { <-slots }()
++
++			one, cancel := context.WithTimeout(context.Background(), timeout)
++			defer cancel()
++
++			_, _ = p.URLTest(one, u.testUrl, status)
++		}(proxy)
++	}
++
++	for i := 0; i < cap(slots); i++ { // wait for the ones already sent
++		slots <- struct{}{}
++	}
++
++	if ctx.Err() == nil {
++		u.Repick()
++	}
 +}
 +
 +// Unpin CUSTOM #185: a manual test of the group drops the node tapped earlier.

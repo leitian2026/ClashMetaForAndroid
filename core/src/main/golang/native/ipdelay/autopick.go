@@ -20,7 +20,7 @@ import (
 
 type autoPicker interface {
 	NeedsPick() bool
-	PickOnce(context.Context)
+	PickStoppable(context.Context)
 }
 
 type namedPicker struct {
@@ -68,14 +68,47 @@ func PickMissing() {
 	defer setPicking(nil)
 
 	for _, group := range autoGroupsInUse() {
-		if !group.NeedsPick() {
+		// the selections may have moved on while an earlier group was tested
+		if !inUseNow(group.name) || !group.NeedsPick() {
 			continue
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), ruleTargetTimeout)
+		ctx, cancel := context.WithCancel(context.Background())
+		active.Store(&activePick{name: group.name, cancel: cancel})
 		setPicking(&PickState{Group: group.name, Since: time.Now().UnixMilli()})
-		group.PickOnce(ctx)
+		group.PickStoppable(ctx)
+		active.Store(nil)
 		cancel()
+	}
+}
+
+type activePick struct {
+	name   string
+	cancel context.CancelFunc
+}
+
+var active atomic.Pointer[activePick]
+
+func inUseNow(name string) bool {
+	for _, group := range autoGroupsInUse() {
+		if group.name == name {
+			return true
+		}
+	}
+
+	return false
+}
+
+// StopUnusedPick stops the running test when its group is no longer used. Called after a tapped node.
+func StopUnusedPick() {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Warnln("Auto pick stop: %v", r)
+		}
+	}()
+
+	if running := active.Load(); running != nil && !inUseNow(running.name) {
+		running.cancel()
 	}
 }
 

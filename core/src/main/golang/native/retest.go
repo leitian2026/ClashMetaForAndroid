@@ -20,7 +20,10 @@ func retest(mode string) map[string]any {
 	case "run":
 		go runRetest()
 	case "pick":
-		go ipdelay.PickMissing()
+		go func() {
+			ipdelay.StopUnusedPick()
+			ipdelay.PickMissing()
+		}()
 	}
 
 	return map[string]any{"ok": true}
