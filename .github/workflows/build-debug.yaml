@@ -1,6 +1,23 @@
 name: Build Debug
 on:
-  workflow_dispatch: # CUSTOM: manual only (push / pull_request triggers removed)
+  workflow_dispatch:
+  # CUSTOM (CUSTOM.md #2): the custom branch builds on push; pushes of only docs / tests / scripts do not.
+  # CUSTOM.md stays in: the version the build is named after is in it (the last match wins).
+  push:
+    branches:
+      - custom
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!tests/**'
+      - '!scripts/**'
+      - '!**.md'
+      - 'CUSTOM.md'
+
+# CUSTOM (CUSTOM.md #2): a newer push cancels the build of the older one
+concurrency:
+  group: build-debug-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   BuildDebug:

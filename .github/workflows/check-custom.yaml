@@ -5,7 +5,7 @@
 #      scripts/check-custom.sh
 #   2. a patch for the mihomo core (patches/mihomo/*.patch) does not apply to the commit of the core
 #      that the branch points at (the core was updated)
-# The real build stays manual (CUSTOM.md #2): Build Debug.
+# The real build is Build Debug (CUSTOM.md #2).
 name: Check Custom
 on:
   workflow_dispatch:

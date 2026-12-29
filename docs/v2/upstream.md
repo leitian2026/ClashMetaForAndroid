@@ -64,7 +64,7 @@
 
 ## 细节
 ### `.github/workflows/build-debug.yaml`
-仅 workflow_dispatch；预下载 Gradle/geo、签名、arm64、上传；保留补丁应用（#20）、产物命名（#40）、删除文件清理（#54）
+custom推送+手动，取消旧构建；预下载 Gradle/geo、签名、arm64、上传；保留补丁（#20）、命名（#40）、删除清理（#54）
 ### `core/src/main/golang/native/tunnel.go`
 重加 ipdelay.TestGroup、TestNode（#1）、current* 与 reach（#37）；#147 加 reachReason/reachAt
 ### `design/src/main/res/layout/design_main.xml`

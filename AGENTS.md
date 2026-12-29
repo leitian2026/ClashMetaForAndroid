@@ -27,11 +27,11 @@
    - `grep -rn CUSTOM` 找到的挂钩数量和总表一致，没有丢；
    - `docs/v2/upstream.md` 总表里每个"依赖的上游接口"（mihomo API、`dialer.DefaultSocketHook`、`statistic`、`PreferenceScreen` 等）在新版本里还在；
    - 子模块提交号变了以后，`patches/mihomo/*.patch` 要还能打上（Actions 里 `Apply mihomo patches` 步骤通过）；打不上就对照 `docs/v2/changes.md` 的 #20 在新内核上重做补丁，不要删掉步骤；
-   - 手动触发一次 Actions 的 Build Debug，构建成功再认为同步完成（这里无法本地编译，只能靠它验证）。
+   - 推送后 Actions 的 Build Debug 自动运行，构建成功再认为同步完成（这里无法本地编译，只能靠它验证）。
 6. 同步后更新 `CUSTOM.md` 开头的基线提交号和版本号。
 
 ## 构建事实（别误判）
-- 日常构建用 `build-debug.yaml`，实际跑的是 `app:assembleAlphaRelease`（**R8 已开**），只构建 arm64-v8a，固定签名。只能手动触发（`workflow_dispatch`）。
+- 日常构建用 `build-debug.yaml`，实际跑的是 `app:assembleAlphaRelease`（**R8 已开**），只构建 arm64-v8a，固定签名。推送到 `custom` 自动构建（只改文档、`tests/`、`scripts/` 不构建，`CUSTOM.md` 除外），也可手动触发；新的推送会取消旧的构建。合并上游后保留这套触发设置，不要改回上游的。
 - `build-release.yaml`、`update-dependencies.yaml` 没有改动。
 - `IpTestDialog.ask` 曾因 suspend 函数过长触发 Kotlin 2.1.0 编译器 `StackOverflowError`；#175 已拆分该函数及相关长函数。当前 Build Debug 已在 `kotlin.daemon.jvmargs=-Xmx3g`（未设置 `-Xss`）下成功。
 - 后续如再次出现编译器栈溢出，优先拆分导致问题的长函数；不得仅凭历史问题恢复 `-Xss256m`，是否需要额外栈设置以当前 Build Debug 实测结果为准。
@@ -42,7 +42,7 @@
   - 构建失败时先回退新加的，再查拆的。这类运行时错误编译不一定报，要在手机上实测。
 
 ## 提交方式（直接在仓库里改的 AI 照这个做）
-- 默认：直接提交到 `custom` 分支，用户自己手动构建。不开分支、不开 PR、不 force push，不打包、不发增量包。
+- 默认：直接提交到 `custom` 分支，推送后自动构建。不开分支、不开 PR、不 force push，不打包、不发增量包。
 - 不要因为工具拿不到 Git tree SHA、没有“一次提交多个文件”的接口，就停下来或向用户要 tree SHA。工具一次只能提交一个文件时，就逐文件提交：每个文件一个提交，每次先读该文件在 `custom` 上的最新内容再改，不要覆盖别人的改动。
 - 开工前先告诉用户：要改哪些文件、提交总数。提交信息写 `custom #N：简述（第 k/总数）`。每完成一个回复“第 k/总数 个提交完成”并附提交号。超过总数还没完就说明卡住了，要停下来说明卡在哪。
 - 同一个功能的提交连续做完，`docs/v2/` 登记文件放在最后。`CUSTOM.md` 开头的 `当前版本：` 只在这次任务的最后一个提交里加 1（先读现在是多少）；只改文档、不影响构建的任务不加。
