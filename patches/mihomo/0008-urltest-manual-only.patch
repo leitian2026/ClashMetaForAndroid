@@ -1,5 +1,5 @@
 diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
-index fe2020d..4179381 100644
+index fe2020d..ffe87d3 100644
 --- a/adapter/outboundgroup/urltest.go
 +++ b/adapter/outboundgroup/urltest.go
 @@ -29,6 +29,7 @@ type URLTest struct {
@@ -51,16 +51,19 @@ index fe2020d..4179381 100644
  		return
  	}
  	u.savedFast = name
-@@ -264,9 +274,65 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+@@ -264,9 +274,69 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
  	return urlTest, nil
  }
  
 -// CUSTOM #24
--func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
++// CUSTOM #24 #185: after failed connections test the node that failed; only when it does not answer test the whole
++// group (at most once per fullCheckCooldown) and pick the fastest right away.
+ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
 -	return u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.healthCheck)
-+// CUSTOM #24 #185: a url-test group is not tested after failed connections, only by hand or when a pick is needed.
-+func (u *URLTest) checkAfterFailure(C.Proxy) func() {
-+	return func() {}
++	return u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, func() {
++		u.healthCheck()
++		u.Repick()
++	})
 +}
 +
 +// NeedsPick CUSTOM #185: the nodes are loaded and neither the pin nor the saved pick is one of them.
