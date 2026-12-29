@@ -73,6 +73,7 @@ fun main() {
     IpTestIpv6Tests.run()
     EditorWrapStyleTests.run()
     ProviderFileNameTests.run()
+    NetworkFailureReasonTests.run()
     println("Custom logic tests: $testPassed passed, $testFailed failed")
     if (testFailed > 0) kotlin.system.exitProcess(1)
 }

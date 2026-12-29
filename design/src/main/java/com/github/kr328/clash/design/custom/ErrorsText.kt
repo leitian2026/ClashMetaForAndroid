@@ -23,6 +23,7 @@ object ErrorsText {
             if (identity.error.isNotEmpty()) lines += context.getString(
                 R.string.network_identity_error_label, NetworkIdentityText.error(context, identity.error),
             )
+            if (identity.error.isNotEmpty()) identity.diagnostic.lines().filter { it.isNotBlank() }.mapTo(lines) { "    $it" }
             if (identity.switchError.isNotEmpty()) lines += context.getString(
                 R.string.network_identity_error_switch, identity.switchError,
             )

@@ -169,7 +169,7 @@
 #165｜表格横向滚动恢复：缓存 liveTableScrollX，同帧多次刷新合并为一次重建；新表布局完成后用一次性 OnLayoutChangeListener 恢复滚动位置
 #166｜测 IP 表与已保存 IP 表按综合指标标出前三名推荐 IP（橙色“推荐”标签
 #167｜配置检查页测 IP 表移除精简 / 完整显示列切换，始终显示完整列
-#168｜网络运营商识别：移动卡优先 MCC/MNC；其他网络绑定底层网络，并发查 IPIP/PConline，无共识再查 Bilibili；总超时，至少两接口一致才采信。跨进程保存三接口明细；设置页自定义运营商下 14sp 展示，首页仅显示总结果。识别缓存键不含 IPv6、测速签名含 IPv6；链路回调仅响应当前网络。测试：CarrierOperatorConsensusTests.kt
+#168｜网络运营商识别：移动卡优先 MCC/MNC；其他网络绑定底层网络，并发查 IPIP/PConline，无共识再查 Bilibili；总超时，至少两接口一致才采信。跨进程保存三接口明细；设置页自定义运营商下 14sp 展示，首页仅显示总结果。识别缓存键不含 IPv6、测速签名含 IPv6；链路回调仅响应当前网络。查询失败时逐个接口记录具体原因（异常、HTTP 状态码、无法解析的内容），识别失败时错误与诊断页一并显示。测试：CarrierOperatorConsensusTests.kt、NetworkFailureReasonTests.kt
 #169｜按运营商自动切换：识别、配置载入/恢复、保存或开关开启时按当前运营商套用；全局开关默认开且跨进程持久化，任务串行校验网络签名。手动换节点/载入清旧记录，已选目标不重复写入，空组/空节点跳过；未配置的固定运营商仅提示、不计错。支持四大运营商及自定义关键词，映射页按需加载节点。运行前校验核心组和当前节点；目标不存在时首页、诊断页提示并计问题，映射页标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
 #170｜订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数
 #171｜纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch、恢复映射策略、开关策略、运营商关键词匹配（含无效映射跳过及后续有效规则）；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug。测试：YamlLintTests.kt、YamlPairsTests.kt、TextSearchTests.kt、RestoreCarrierSwitchTests.kt、CarrierSwitchMatcherTests.kt

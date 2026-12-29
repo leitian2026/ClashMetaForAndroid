@@ -165,7 +165,12 @@ object NetworkRetest {
                 NetworkIdentity.identify(app, signature)
             } catch (e: Exception) {
                 Log.w("Network identity lookup failed", e)
-                NetworkIdentitySnapshot(signature = signature, error = "all_failed", checkedAt = System.currentTimeMillis())
+                NetworkIdentitySnapshot(
+                    signature = signature,
+                    error = "all_failed",
+                    diagnostic = "识别过程出错：${NetworkFailureReason.of(e)}",
+                    checkedAt = System.currentTimeMillis(),
+                )
             }
 
             handler.post {

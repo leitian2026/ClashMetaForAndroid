@@ -38,7 +38,12 @@ object NetworkIdentity {
         val source: String,
         val rawOperator: String = "",
     )
-    private data class RequestResult(val answer: Answer?, val timedOut: Boolean, val bindFailed: Boolean = false)
+    private data class RequestResult(
+        val answer: Answer?,
+        val timedOut: Boolean,
+        val bindFailed: Boolean = false,
+        val reason: String = "",
+    )
 
     fun identify(context: Context, signature: String): NetworkIdentitySnapshot {
         val network = NetworkIpv6.bestNetwork(context)
@@ -102,11 +107,7 @@ object NetworkIdentity {
                         if (answer.ip.isNotEmpty()) append(" · ").append(answer.ip)
                         if (answer.rawOperator.isNotEmpty()) append("（").append(answer.rawOperator).append("）")
                     }
-                } ?: when {
-                    result.timedOut -> "超时"
-                    result.bindFailed -> "网络绑定失败"
-                    else -> "无有效结果"
-                }
+                } ?: NetworkFailureReason.outcome(result.reason, result.timedOut, result.bindFailed)
                 "${sourceNames[index]}：$outcome"
             }
         }.joinToString("\n")
@@ -141,9 +142,9 @@ object NetworkIdentity {
     private fun awaitResult(future: Future<RequestResult>): RequestResult = try {
         future.get(TIMEOUT_MS * 2L + 1000L, TimeUnit.MILLISECONDS)
     } catch (_: TimeoutException) {
-        RequestResult(null, true)
-    } catch (_: ExecutionException) {
-        RequestResult(null, false)
+        RequestResult(null, true, reason = "超过总时限仍无结果")
+    } catch (e: ExecutionException) {
+        RequestResult(null, false, reason = NetworkFailureReason.of(e.cause ?: e))
     }
 
     private fun readMobileOperator(context: Context): String? {
@@ -176,8 +177,8 @@ object NetworkIdentity {
         return try {
             val opened = try {
                 network.openConnection(URL(address))
-            } catch (_: Exception) {
-                return RequestResult(null, false, true)
+            } catch (e: Exception) {
+                return RequestResult(null, false, true, NetworkFailureReason.of(e))
             }
             val http = opened as? HttpURLConnection ?: return RequestResult(null, false, true)
             connection = http
@@ -187,7 +188,10 @@ object NetworkIdentity {
             http.setRequestProperty("User-Agent", USER_AGENT)
             http.setRequestProperty("Accept", "text/plain,application/json")
             http.connect()
-            if (http.responseCode !in 200..299) return RequestResult(null, false)
+            val code = http.responseCode
+            if (code !in 200..299) {
+                return RequestResult(null, false, reason = NetworkFailureReason.http(code, http.getHeaderField("Location")))
+            }
             val body = http.inputStream.use { input ->
                 val out = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(1024)
@@ -196,16 +200,17 @@ object NetworkIdentity {
                     val count = input.read(buffer)
                     if (count < 0) break
                     total += count
-                    if (total > MAX_BODY) return RequestResult(null, false)
+                    if (total > MAX_BODY) return RequestResult(null, false, reason = "返回内容超过 $MAX_BODY 字节")
                     out.write(buffer, 0, count)
                 }
                 decode(out.toByteArray(), http.contentType)
             }
-            RequestResult(parse(body), false)
-        } catch (_: SocketTimeoutException) {
-            RequestResult(null, true)
-        } catch (_: Exception) {
-            RequestResult(null, false)
+            val answer = parse(body)
+            RequestResult(answer, false, reason = if (answer == null) NetworkFailureReason.unparsed(body) else "")
+        } catch (e: SocketTimeoutException) {
+            RequestResult(null, true, reason = NetworkFailureReason.of(e))
+        } catch (e: Exception) {
+            RequestResult(null, false, reason = NetworkFailureReason.of(e))
         } finally {
             connection?.disconnect()
         }

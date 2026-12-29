@@ -134,6 +134,8 @@ on:
       - 'tests/custom/IpTextFitTests.kt'
       - 'tests/custom/IpTestIpv6Tests.kt'
       - 'tests/custom/EditorWrapStyleTests.kt'
+      - 'service/src/main/java/com/github/kr328/clash/service/custom/NetworkFailureReason.kt'
+      - 'tests/custom/NetworkFailureReasonTests.kt'
       - 'tests/custom/TextSearchTests.kt'
       - 'tests/custom/YamlHighlighterTests.kt'
       - 'tests/custom/YamlLintTests.kt'
