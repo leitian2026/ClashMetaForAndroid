@@ -13,3 +13,15 @@ func Repick(name string) {
 		g.Repick()
 	}
 }
+
+// Unpin CUSTOM #185: called before a group's manual latency test.
+func Unpin(name string) {
+	p := tunnel.Proxies()[name]
+	if p == nil {
+		return
+	}
+
+	if g, ok := p.Adapter().(interface{ Unpin() }); ok {
+		g.Unpin()
+	}
+}

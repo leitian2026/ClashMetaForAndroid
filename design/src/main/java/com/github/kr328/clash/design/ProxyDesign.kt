@@ -73,6 +73,14 @@ class ProxyDesign(
 
     override val root: View = binding.root
 
+    private val autoPickTab = com.github.kr328.clash.design.custom.ProxyAutoPickTab(groupNames) // CUSTOM #185
+
+    suspend fun showAutoPick(status: com.github.kr328.clash.design.custom.AutoPickStatus?) { // CUSTOM #185
+        withContext(Dispatchers.Main) {
+            autoPickTab.show(context, binding.tabLayoutView, status)
+        }
+    }
+
     suspend fun updateGroup(
         position: Int,
         proxies: List<Proxy>,

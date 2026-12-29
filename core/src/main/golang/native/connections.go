@@ -60,6 +60,10 @@ func queryCustomConnections(sortMode C.int, filter C.c_string) *C.char {
 		return marshalJson(issues.Command(command))
 	}
 
+	if int(sortMode) == ipdelay.SortAutoPick { // CUSTOM.md #185: the url-test group being tested
+		return marshalJson(ipdelay.Picking())
+	}
+
 	if int(sortMode) == ipdelay.SortNodeInfo { // CUSTOM.md #23 #24: IPv6-only nodes, last test time, last network change
 		return marshalJson(ipdelay.NodeInfo())
 	}

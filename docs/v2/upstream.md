@@ -20,10 +20,10 @@
 |`design/src/main/res/layout/design_proxy.xml`|#169 #180|低|顶部工具栏新增 carrier_switch_view，位于 ⚡ 左侧；#180 在它左侧新增 proxy_ip_source_view；返回栏的 layout_toStartOf 指向最左侧入口；底部悬浮测速按钮不变。|
 |`service/src/main/java/com/github/kr328/clash/service/StatusProvider.kt`|#174 #180|低|保留 #174 的 import、call()、serviceRunning setter 挂钩；#180 停止分支清 CoreLoadedState，call() 加 proxyIpSource 分支。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/ConfigurationModule.kt`|#180|低|详见下方“细节”。|
-|`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #35 #53 #146 #174 #180|低|详见下方“细节”。|
-|`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#1 #169 #180|低|carrier_switch_view 和 proxy_ip_source_view 点击分别打开对应配置页；保留既有长按提示；#1：Request.IpTest、ipTest 字段、ipTest.add 包住 ProxyAdapter、updateTestedNode、endNodeIpTest。|
+|`design/src/main/java/com/github/kr328/clash/design/MainDesign.kt`|#7 #8 #20 #21 #22 #32 #35 #53 #146 #174 #180 #185|低|详见下方“细节”。|
+|`design/src/main/java/com/github/kr328/clash/design/ProxyDesign.kt`|#1 #169 #180 #185|低|carrier_switch_view 和 proxy_ip_source_view 分别打开对应配置页；保留长按提示；#1：Request.IpTest、ipTest 字段、ipTest.add 包住 ProxyAdapter、updateTestedNode、endNodeIpTest。|
 |`design/src/main/java/com/github/kr328/clash/design/adapter/ProxyAdapter.kt`|#1|低|重加 ipTestClicked、ipTesting 和 onBind 里的 bindIpTest 一行。|
-|`app/src/main/java/com/github/kr328/clash/ProxyActivity.kt`|#1|低|重加 Request.IpTest 分支（healthCheck 节点名，再只刷新该卡片）。|
+|`app/src/main/java/com/github/kr328/clash/ProxyActivity.kt`|#1 #185|低|重加 Request.IpTest 分支（healthCheck 节点名，再只刷新该卡片）。|
 |`design/src/main/java/com/github/kr328/clash/design/MetaFeatureSettingsDesign.kt`|#6 #16|低|重加 geoSiteDownload() 一行（#16 起它一次加 GeoSite / GeoIP / ASN 三块）；四种导入项的说明入口也在此恢复|
 |`app/src/main/java/com/github/kr328/clash/MainActivity.kt`|#6 #7 #8 #20 #21 #22 #35 #53 #168 #174 #180|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/DynamicNotificationModule.kt`|#7 #35 #176|低|恢复 `queryTrafficNow()` 的 #176 合并显示；保留 `NodeIpText`、`NodeIpNotifier`、`nodeIpChanged`，仅显示 IP 时订阅事件；流量刷新仅开关开且亮屏时每 5 秒。|
@@ -31,7 +31,7 @@
 |`service/src/main/java/com/github/kr328/clash/service/TunService.kt`|#176 #181|低|#176 选择条件改为 `dynamicNotification || showIp`；#181 两处 `accessControlPackages` 外包 `CloneAppKey.packages()`。|
 |`service/src/main/java/com/github/kr328/clash/service/ClashService.kt`|#176|低|选择条件改为 `dynamicNotification || showIp`。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/SuspendModule.kt`|#53|低|详见下方“细节”。|
-|`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #168 #169 #180|低|详见下方“细节”。|
+|`service/src/main/java/com/github/kr328/clash/service/ClashManager.kt`|#7 #8 #15 #158 #168 #169 #180 #185|低|详见下方“细节”。|
 |`service/src/main/java/com/github/kr328/clash/service/remote/IClashManager.kt`|#8 #15 #158 #168 #169|低|详见下方“细节”。|
 |`app/src/main/java/com/github/kr328/clash/AccessControlActivity.kt`|#181|低|`.sortedWith` 前加 `.plus(CloneApps.load(...))`，加 import。|
 |`service/src/main/java/com/github/kr328/clash/service/clash/module/AppListCacheModule.kt`|#181|低|`notifyInstalledAppsChanged` 前并入 `CrossUser.query()` 分身 uid；`run()` 改 `select`（包广播或 `CloneAppWatcher.changed`）并 try/finally 注销回调。|

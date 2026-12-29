@@ -1,0 +1,67 @@
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index fe2020d..42f18a2 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -117,7 +117,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 			}
+ 		}
+ 
+-		if u.fastNode == nil {
++		if u.savedFast == "" { // CUSTOM #185: retried, the first call may come before the providers are loaded
+ 			u.restoreFast(proxies) // CUSTOM #185
+ 		}
+ 
+@@ -141,6 +141,14 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 			}
+ 
+ 		}
++		// CUSTOM #185: the first node is a member like the others (the loop above starts at the second one). And
++		// without a real result to switch to, stay on the current node instead of falling back to the first card.
++		if u.fastNode != nil && proxies[0].Name() == u.fastNode.Name() {
++			fastNotExist = false
++		}
++		if u.fastNode != nil && !fastNotExist && (!fast.AliveForTestUrl(u.testUrl) || fast.LastDelayForTestUrl(u.testUrl) == 0xffff) {
++			return u.fastNode, nil
++		}
+ 		// CUSTOM #185: keep the restored node until its own first result (a failed test makes it not alive)
+ 		if u.fastNode != nil && u.fastNode.Name() == u.savedFast && (!fastNotExist || proxies[0].Name() == u.savedFast) &&
+ 			u.fastNode.AliveForTestUrl(u.testUrl) && u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
+@@ -264,9 +272,35 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ 	return urlTest, nil
+ }
+ 
+-// CUSTOM #24
+-func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+-	return u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.healthCheck)
++// CUSTOM #24 #185: a url-test group is not tested after failed connections, only by hand or by PickOnce.
++func (u *URLTest) checkAfterFailure(C.Proxy) func() {
++	return func() {}
++}
++
++// NeedsPick CUSTOM #185: the nodes are loaded and neither the pin nor the saved pick is one of them.
++func (u *URLTest) NeedsPick() bool {
++	proxies := u.GetProxies(false)
++	if len(proxies) == 0 || proxies[0].Type() == C.Compatible {
++		return false
++	}
++	saved := cachefile.Cache().LastFast(u.Name())
++	for _, proxy := range proxies {
++		if proxy.Name() == u.selected || proxy.Name() == saved {
++			return false
++		}
++	}
++	return true
++}
++
++// PickOnce CUSTOM #185: tests the members of this group only, then picks.
++func (u *URLTest) PickOnce(ctx context.Context) {
++	_, _ = u.URLTest(ctx, u.testUrl, nil)
++	u.Repick()
++}
++
++// Unpin CUSTOM #185: a manual test of the group drops the node tapped earlier.
++func (u *URLTest) Unpin() {
++	u.ForceSet("")
+ }
+ 
+ // TestURL CUSTOM #24: the URL whose results this group picks by

@@ -1,6 +1,7 @@
 package com.github.kr328.clash.custom
 
 import com.github.kr328.clash.core.custom.CustomConnections
+import com.github.kr328.clash.design.custom.AutoPickStatus
 import com.github.kr328.clash.design.custom.IssuesDisplayState
 import com.github.kr328.clash.design.MainDesign
 import kotlinx.coroutines.CancellationException
@@ -15,6 +16,7 @@ suspend fun MainDesign.refreshCustom(running: Boolean) {
     val state = withClash { queryTunnelState() }
 
     setCustomCards(running, state)
+    refreshAutoPick(running) // CUSTOM.md #185
     val issues = queryIssues(running) // CUSTOM.md #53 (not refreshIssues: an event here does not mean the active profile changed, changes.md #38)
 
     // CUSTOM.md #147: only mark a reachable node when the issues snapshot confirms no active problems
@@ -29,7 +31,14 @@ suspend fun MainDesign.refreshCustom(running: Boolean) {
 // small files, parsing, and redrawing only when an input changed are done by MainIssuesFeed (off the main thread).
 suspend fun MainDesign.refreshIssues(running: Boolean): IssuesDisplayState {
     ConfigVerified.invalidate() // changes.md #38: fetch() path, the active profile / loaded config may have changed
+    refreshAutoPick(running) // CUSTOM.md #185
     return queryIssues(running)
+}
+
+private suspend fun MainDesign.refreshAutoPick(running: Boolean) {
+    setAutoPick(
+        if (running) AutoPickStatus.parse(withClash { queryCustomConnections(CustomConnections.SORT_AUTOPICK, "") }) else null,
+    )
 }
 
 private suspend fun MainDesign.queryIssues(running: Boolean): IssuesDisplayState {

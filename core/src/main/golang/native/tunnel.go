@@ -93,6 +93,7 @@ func healthCheck(completable unsafe.Pointer, name C.c_string) {
 			return
 		}
 
+		tunnel.Unpin(name) // CUSTOM #185
 		tunnel.HealthCheck(name)
 		tunnel.Repick(name) // CUSTOM #185: before the per-IP test, which takes longer
 		ipdelay.TestGroup(name) // CUSTOM: per-IP delay, only on user-triggered test
@@ -126,7 +127,12 @@ func queryProviders() *C.char {
 //export updateProvider
 func updateProvider(completable unsafe.Pointer, pType C.c_string, name C.c_string) {
 	go func(pType, name string) {
-		C.complete(completable, marshalString(tunnel.UpdateProvider(pType, name)))
+		err := tunnel.UpdateProvider(pType, name)
+		if err == nil && pType == "Proxy" {
+			go ipdelay.PickMissing() // CUSTOM #185: a saved node may be gone
+		}
+
+		C.complete(completable, marshalString(err))
 
 		C.release_object(completable)
 	}(C.GoString(pType), C.GoString(name))

@@ -3,6 +3,7 @@ package com.github.kr328.clash
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.custom.customNodeIpEvents // CUSTOM #185
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.util.withClash
@@ -31,8 +32,13 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
 
         design.requests.send(ProxyDesign.Request.ReloadAll)
 
+        // CUSTOM #185: show a running automatic test
+        val autoPick = com.github.kr328.clash.custom.ProxyAutoPick(design, names, customNodeIpEvents())
+        autoPick.refresh()
+
         while (isActive) {
             select<Unit> {
+                autoPick.register(this, activityStarted) // CUSTOM #185
                 events.onReceive {
                     when (it) {
                         Event.ProfileLoaded -> {
@@ -46,6 +52,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 finish()
                             }
                         }
+                        Event.ActivityStart -> autoPick.refresh() // CUSTOM #185
                         else -> Unit
                     }
                 }

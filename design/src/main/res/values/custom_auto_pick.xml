@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="custom_auto_pick_testing">%1$s testing %2$ds</string>
+</resources>

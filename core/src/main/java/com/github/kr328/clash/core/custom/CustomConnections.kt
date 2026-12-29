@@ -24,6 +24,8 @@ object CustomConnections {
 
     const val SORT_PROVIDER_FILES = 11 // CUSTOM #46: not a list; the filter is a profile folder, the answer says which file each provider keeps
 
+    const val SORT_AUTOPICK = 12 // CUSTOM #185: not a list; the url-test group being tested and since when
+
     // ids that close() takes for the problems list (CUSTOM #53)
     const val ISSUE_IGNORE = "!issue-ignore:" // + id
     const val ISSUE_UNIGNORE = "!issue-unignore:" // + id
