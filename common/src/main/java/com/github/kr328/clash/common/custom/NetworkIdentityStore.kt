@@ -54,11 +54,14 @@ object NetworkIdentityStore {
                 switchError = json.optString("switchError", ""),
                 switchNotice = json.optString("switchNotice", ""),
                 switchMissing = json.optString("switchMissing", ""),
+                switchAt = json.optLong("switchAt"),
             )
         } catch (_: Exception) { null }
     }
 
     private fun writeUnlocked(context: Context, value: NetworkIdentitySnapshot) {
+        val previous = if (value.hasSwitchText) readUnlocked(context) else null
+        val switchAt = value.stampSwitch(previous, System.currentTimeMillis()).switchAt
         val atomic = file(context)
         var stream: java.io.FileOutputStream? = null
         try {
@@ -78,6 +81,7 @@ object NetworkIdentityStore {
                 .put("switchError", value.switchError)
                 .put("switchNotice", value.switchNotice)
                 .put("switchMissing", value.switchMissing)
+                .put("switchAt", switchAt)
             output.write(json.toString().toByteArray(Charsets.UTF_8))
             atomic.finishWrite(output)
             stream = null

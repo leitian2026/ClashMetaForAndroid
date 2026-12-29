@@ -124,5 +124,11 @@ object CarrierSwitchMatcherTests {
             CarrierSwitchMatcher.needsSwitch(null, "目标节点"),
             "missing selection triggers a switch",
         )
+
+        val failed = identity().copy(switchError = "x").stampSwitch(null, 100)
+        check(failed.switchAt == 100L, "a new switch text gets the current time")
+        check(failed.stampSwitch(failed, 200).switchAt == 100L, "an unchanged switch text keeps its time")
+        check(failed.copy(switchError = "y").stampSwitch(failed, 200).switchAt == 200L, "a changed text is new")
+        check(failed.copy(switchError = "").stampSwitch(failed, 200).switchAt == 0L, "no text, no time")
     }
 }

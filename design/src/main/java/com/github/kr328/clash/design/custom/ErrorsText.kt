@@ -20,19 +20,23 @@ object ErrorsText {
         // CUSTOM (CUSTOM.md #168): the last network identity result and any lookup error, available even when Clash is stopped.
         report.networkIdentity?.let { identity ->
             val lines = ArrayList<String>()
-            if (identity.error.isNotEmpty()) lines += context.getString(
+            // CUSTOM.md #21: every line says when it happened
+            val checked = stamp(time, identity.checkedAt)
+            val switched = stamp(time, identity.switchAt.takeIf { it > 0 } ?: identity.checkedAt)
+
+            if (identity.error.isNotEmpty()) lines += checked + context.getString(
                 R.string.network_identity_error_label, NetworkIdentityText.error(context, identity.error),
             )
             if (identity.error.isNotEmpty()) identity.diagnostic.lines().filter { it.isNotBlank() }.mapTo(lines) { "    $it" }
-            if (identity.switchError.isNotEmpty()) lines += context.getString(
+            if (identity.switchError.isNotEmpty()) lines += switched + context.getString(
                 R.string.network_identity_error_switch, identity.switchError,
             )
-            if (identity.switchMissing.isNotEmpty()) lines += identity.switchMissing
-            if (identity.switchResult.isNotEmpty()) lines += context.getString(
+            if (identity.switchMissing.isNotEmpty()) lines += switched + identity.switchMissing
+            if (identity.switchResult.isNotEmpty()) lines += switched + context.getString(
                 R.string.network_identity_switch_success, identity.switchResult,
             )
-            if (identity.switchNotice.isNotEmpty()) lines += identity.switchNotice
-            if (identity.hasIdentity) lines += context.getString(
+            if (identity.switchNotice.isNotEmpty()) lines += switched + identity.switchNotice
+            if (identity.hasIdentity) lines += checked + context.getString(
                 R.string.network_identity_current, NetworkIdentityText.location(identity),
             )
             if (lines.isNotEmpty()) blocks += section(context.getString(R.string.network_identity_section), lines)
@@ -75,7 +79,9 @@ object ErrorsText {
         report.timeouts?.takeIf { it.isNotEmpty() }?.let { names ->
             val lines = ArrayList<String>()
 
-            names.mapTo(lines) { context.getString(R.string.errors_timeout_item, it) }
+            names.mapTo(lines) {
+                stamp(time, report.timeoutAt[it] ?: 0L) + context.getString(R.string.errors_timeout_item, it)
+            }
 
             // CUSTOM.md #24: how old the result is, and whether the network changed after it
             if (report.testedAt > 0) {
@@ -123,7 +129,7 @@ object ErrorsText {
         // CUSTOM.md #23: IPv6-only nodes cannot pass a speed test on a network without IPv6
         if (report.ipv6Skipped.isNotEmpty()) {
             foldedLines += context.getString(
-                R.string.errors_fold_ipv6_nodes, report.ipv6Skipped.size, report.ipv6Skipped.joinToString("、"),
+                R.string.errors_fold_ipv6_nodes, report.ipv6Skipped.size, report.ipv6Skipped.joinToString("、") { stamp(time, report.timeoutAt[it] ?: 0L) + it },
             )
         }
 
@@ -150,6 +156,9 @@ object ErrorsText {
 
         return blocks.joinToString("\n\n")
     }
+
+    /** "MM-dd HH:mm:ss  " before a line, nothing when the time is unknown. */
+    private fun stamp(time: SimpleDateFormat, at: Long): String = if (at > 0) time.format(Date(at)) + "  " else ""
 
     private fun section(title: String, lines: List<String>): String {
         return "■ $title\n" + lines.joinToString("\n")

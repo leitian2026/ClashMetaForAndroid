@@ -21,7 +21,7 @@
 #18｜构建时的下载：缓存和重试（仅 build-debug）
 #19｜自检脚本 scripts/check-custom.sh：检查 CUSTOM 登记、文档引用与大小限制；告警超大 Kotlin 文件（默认 2500 行，可用 BIG_FILE_LINES 调整）；检查测试源文件列表与 test-custom.yaml 触发路径双向一致。
 #20｜底层连接页：每个节点的底层连接数（多路复用有没有生效）（r16，r27 加每个 IP 的开始时间，r156 完善说明与截断提示，r211 改成分组布局并限宽，r3…；数据未变化时跳过解析）
-#21｜错误与诊断页（r18，r23 加折叠，r24 修折叠和清除）
+#21｜错误与诊断页（r18，r23 加折叠，r24 修折叠和清除）；各条错误带时间（custom_delayat.go）。测试：CarrierSwitchMatcherTests.kt
 #22｜配置检查页（r20，r22 改为同配置只测一次）
 #23｜没有 IPv6 的网络里，IPv6 节点的测速超时不算错误（r25）
 #24｜换网络、载入配置后只测在用节点；连接失败先测该节点，不通才测整组（同组 5 分钟一次，用户选定）。不更新整体测速时间。见 details/24.md。测试：screen_test.go
@@ -170,7 +170,7 @@
 #166｜测 IP 表与已保存 IP 表按综合指标标出前三名推荐 IP（橙色“推荐”标签
 #167｜配置检查页测 IP 表移除精简 / 完整显示列切换，始终显示完整列
 #168｜网络运营商识别（移动卡优先 MCC/MNC，否则在线接口取共识），失败时写明原因。缓存策略（用户选定）：成功结果按网络缓存；失败结果在回到首页时重查一次，运营商页有“重新识别”按钮。细节见 docs/v2/details/168.md。测试：CarrierOperatorConsensusTests.kt、NetworkFailureReasonTests.kt
-#169｜按运营商自动切换：识别、配置载入/恢复、保存或开关开启时按当前运营商套用；全局开关默认开且跨进程持久化，任务串行校验网络签名。手动换节点/载入清旧记录，已选目标不重复写入，空组/空节点跳过；未配置的固定运营商仅提示、不计错。支持四大运营商及自定义关键词，映射页按需加载节点。运行前校验核心组和当前节点；目标不存在时首页、诊断页提示并计问题，映射页标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
+#169｜按运营商自动切换：识别、配置载入/恢复、保存或开关开启时按当前运营商套用；全局开关默认开且跨进程持久化，任务串行校验网络签名。手动换节点/载入清旧记录（节点不在组内也删），已选目标不重复写入，空组/空节点跳过；未配置的固定运营商仅提示、不计错。支持四大运营商及自定义关键词，映射页按需加载节点。运行前校验核心组和当前节点；目标不存在时首页、诊断页提示并计问题，映射页标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
 #170｜订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数
 #171｜纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch、恢复映射策略、开关策略、运营商关键词匹配（含无效映射跳过及后续有效规则）；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug。测试：YamlLintTests.kt、YamlPairsTests.kt、TextSearchTests.kt、RestoreCarrierSwitchTests.kt、CarrierSwitchMatcherTests.kt
 #172｜编辑器重命名：按 YAML 结构同步代理组 / 节点定义及 proxy / policy 引用；应用成功后更新运营商映射。renamedName、decodeYamlDoubleQuoted 拆至 EditorRenameNames.kt。测试：YamlRenameTests.kt、CarrierSwitchRenameTests.kt

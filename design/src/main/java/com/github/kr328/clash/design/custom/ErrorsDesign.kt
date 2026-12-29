@@ -20,6 +20,9 @@ import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.root
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 // CUSTOM (CUSTOM.md #21): the "errors and diagnostics" page. Only shows data that already exists.
 class ErrorsDesign(context: Context) : Design<ErrorsDesign.Request>(context) {
@@ -78,7 +81,13 @@ class ErrorsDesign(context: Context) : Design<ErrorsDesign.Request>(context) {
             }
             row.addView(
                 TextView(context).apply {
-                    text = context.getString(R.string.update_guard_summary, warning.oldCount, warning.newCount)
+                    // CUSTOM.md #21: with the time it happened
+                    val at = if (warning.time > 0) {
+                        SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(warning.time)) + "  "
+                    } else {
+                        ""
+                    }
+                    text = at + context.getString(R.string.update_guard_summary, warning.oldCount, warning.newCount)
                     textSize = 14f
                     setTextColor(context.resolveThemedColor(android.R.attr.textColorPrimary))
                     setPadding(0, 0, dp(8), 0)

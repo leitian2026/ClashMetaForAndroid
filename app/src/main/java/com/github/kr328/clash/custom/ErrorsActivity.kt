@@ -115,6 +115,7 @@ class ErrorsActivity : BaseActivity<ErrorsDesign>() {
 
         var snapshot: ErrorSnapshot? = null
         var timeouts: List<String>? = null
+        val timeoutAt = HashMap<String, Long>() // CUSTOM #21
         var skipped: List<String> = emptyList() // CUSTOM.md #23
         var info: NodeInfo? = null // CUSTOM.md #23 #24
         var issues: IssuesSnapshot? = null // CUSTOM.md #53
@@ -145,7 +146,10 @@ class ErrorsActivity : BaseActivity<ErrorsDesign>() {
                     for (group in queryProxyGroupNames(false)) {
                         for (p in queryProxyGroup(group, ProxySort.Default).proxies) {
                             // 0 = never tested; a value above Short.MAX_VALUE is how the core reports a timeout
-                            if (!p.isGroup && p.delay > Short.MAX_VALUE) names += p.name
+                            if (!p.isGroup && p.delay > Short.MAX_VALUE) {
+                                names += p.name
+                                timeoutAt[p.name] = maxOf(p.delayAt, timeoutAt[p.name] ?: 0L)
+                            }
                         }
                     }
 
@@ -190,6 +194,7 @@ class ErrorsActivity : BaseActivity<ErrorsDesign>() {
             ErrorsReport(
                 running, snapshot, timeouts, crashes, exits,
                 ipv6Skipped = skipped,
+                timeoutAt = timeoutAt,
                 testedAt = info?.testedAt ?: 0,
                 networkChangedAt = info?.networkChangedAt ?: 0,
                 issues = issues,

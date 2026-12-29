@@ -27,4 +27,5 @@ data class ErrorsReport(
     val issues: com.github.kr328.clash.core.custom.IssuesSnapshot? = null, // CUSTOM.md #53
     val networkIdentity: NetworkIdentitySnapshot? = null, // CUSTOM.md #168
     val subscriptionUpdate: SubscriptionUpdateDiff? = null, // CUSTOM.md #170
+    val timeoutAt: Map<String, Long> = emptyMap(), // CUSTOM.md #21: node name to the time of its timed out test
 )

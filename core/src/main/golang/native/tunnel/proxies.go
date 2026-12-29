@@ -32,6 +32,7 @@ type Proxy struct {
 	IsGroup  bool   `json:"isGroup"`
 
 	IPDelays []ipdelay.IPDelay `json:"ipDelays,omitempty"` // CUSTOM
+	DelayAt  int64             `json:"delayAt,omitempty"`  // CUSTOM #21: when the timed out test ran
 }
 
 type ProxyGroup struct {
@@ -170,6 +171,8 @@ func PatchSelector(selector, name string) bool {
 
 	if err := s.Set(name); err != nil {
 		log.Warnln("Patch selector `%s`: %s", selector, err.Error())
+
+		return false // CUSTOM #169: so the stale stored selection is removed
 	}
 
 	log.Infoln("Patch selector %s -> %s", selector, name)
@@ -214,6 +217,7 @@ func convertProxies(proxies []C.Proxy, uiSubtitlePattern *regexp2.Regexp) []*Pro
 			Delay:    int(p.LastDelayForTestUrl(testURL)),
 			IsGroup:  isGroup,
 			IPDelays: ipdelay.GetForDisplay(name), // CUSTOM (CUSTOM.md #55): also the not yet tested `hosts:` addresses
+			DelayAt:  timeoutAt(p, testURL),       // CUSTOM #21
 		})
 	}
 	return result
