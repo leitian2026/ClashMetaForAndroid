@@ -1,10 +1,8 @@
 # CUSTOM (CUSTOM.md #34): a quick check of the custom branch, no Gradle build. It runs when the custom branch
-# is pushed (after a rebase onto the upstream main, or any change) and can be started by hand. It finds the
-# two things a sync with upstream breaks most often, in about a minute instead of a failed build:
-#   1. CUSTOM.md and the code disagree (a hook was lost in a merge, a new hook is not registered):
-#      scripts/check-custom.sh
-#   2. a patch for the mihomo core (patches/mihomo/*.patch) does not apply to the commit of the core
-#      that the branch points at (the core was updated)
+# is pushed and can be started by hand. It checks:
+#   1. documents, sizes and references: scripts/check-custom.sh
+#   2. every patch for the mihomo core (patches/mihomo/*.patch) applies to the commit of the core
+#      that the branch points at
 # The real build is Build Debug (CUSTOM.md #2).
 name: Check Custom
 on:
@@ -19,17 +17,9 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
-        with:
-          fetch-depth: 0 # the "main" branch (the upstream mirror) is needed to tell upstream files from new ones
 
-      - name: CUSTOM.md and the code agree
-        run: |
-          if git rev-parse --verify -q origin/main >/dev/null; then
-            export UPSTREAM_REF=origin/main
-          else
-            echo "no origin/main: loose check"
-          fi
-          bash scripts/check-custom.sh
+      - name: Documents, sizes and references
+        run: bash scripts/check-custom.sh
 
       # only the core's git data of the pinned commit, as the build does (with retries when GitHub is busy)
       - name: Checkout the core (submodule)

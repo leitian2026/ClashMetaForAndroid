@@ -1,38 +1,23 @@
 # AGENTS.md — 给所有在本仓库工作的 AI / 开发者
 
-这是 `MetaCubeX/ClashMetaForAndroid` 的 fork，带少量自定义功能。**最高目标：以后能轻松合并上游更新。**
+这是 `MetaCubeX/ClashMetaForAndroid` 的 fork，独立维护，不再整体合并上游；上游有用的修复单独手动移植。
 
 ## 动手前清单（必须照做，每次任务开头先做完）
 1. 读本文件和 `docs/v2/rules.md`。
 2. 修改持久化数据/备份功能时先读 `docs/v2/backup-inventory.md`，同步登记及导出/导入标记。
-2. 改代码、写文档：只看 `docs/v2/rules.md`、`docs/v2/upstream.md`、`docs/v2/changes.md`，不看旧文档，不照着旧文档做。
-3. 合并上游：先看 `docs/v2/upstream.md`；新文档没写清、或冲突解决不了时，可以去 `docs/custom/` 查对应编号的旧文档，查到的事实补回 `docs/v2/upstream.md`（只补事实，写短）。找不到编号先问用户。
+3. 改代码、写文档：只看 `docs/v2/rules.md`、`docs/v2/changes.md`，不看旧文档，不照着旧文档做。
 4. 要改某个功能时，读 `docs/v2/changes.md` 对应编号；找不到编号先问用户，不要自行编编号。
 5. 回复开头写明已读的规范文档和本次要改的功能编号。
 
 ## 分支规则
-- `main`：只跟随官方上游，**不放任何自定义内容**。
 - `custom`：唯一的功能开发分支，也是默认分支。所有改动只提交到这里。
 - 子模块（`core/src/foss/golang/clash`，即 mihomo）只同步，**不要擅自修改**。确实要改内核时，只能写成 `patches/mihomo/*.patch`，由 `build-debug.yaml` 的 `Apply mihomo patches` 步骤在构建时应用（见 `docs/v2/changes.md` #20）；不要往 `.github/patch/` 放（那里的补丁是打到 Go 工具链上的）。
 
 ## 修改规范
-合并友好、功耗、缓存及文档登记统一遵守 `docs/v2/rules.md`，不要在本文件另行维护重复规则。
-
-## 同步上游的步骤
-1. 一次性设置：`git config rerere.enabled true`（记住冲突解法，下次自动套用）。
-2. 把 `main` 快进到 `upstream/main`（`main` 不允许出现自定义提交）。
-3. 把 `custom` rebase（或 merge）到 `main`。推送 rebase 后的分支只用 `--force-with-lease`，不要用裸 `--force`。
-4. 冲突只会出现在 `docs/v2/upstream.md` 列出的上游文件里。处理方法：**以上游新版本为底**，再按 `docs/v2/upstream.md` 对应行重新加上挂钩和 `CUSTOM` 注释；不要为了保留旧改动而丢掉上游的新内容。
-5. 合并后检查：
-   - `grep -rn CUSTOM` 找到的挂钩数量和总表一致，没有丢；
-   - `docs/v2/upstream.md` 总表里每个"依赖的上游接口"（mihomo API、`dialer.DefaultSocketHook`、`statistic`、`PreferenceScreen` 等）在新版本里还在；
-   - 子模块提交号变了以后，`patches/mihomo/*.patch` 要还能打上（Actions 里 `Apply mihomo patches` 步骤通过）；打不上就对照 `docs/v2/changes.md` 的 #20 在新内核上重做补丁，不要删掉步骤；
-   - 推送后 Actions 的 Build Debug 自动运行，构建成功再认为同步完成（这里无法本地编译，只能靠它验证）。
-6. 同步后更新 `CUSTOM.md` 开头的基线提交号和版本号。
+改动范围、功耗、缓存及文档登记统一遵守 `docs/v2/rules.md`，不要在本文件另行维护重复规则。
 
 ## 构建事实（别误判）
-- 日常构建用 `build-debug.yaml`，实际跑的是 `app:assembleAlphaRelease`（**R8 已开**），只构建 arm64-v8a，固定签名。推送到 `custom` 自动构建（只改文档、`tests/`、`scripts/` 不构建，`CUSTOM.md` 除外），也可手动触发；新的推送会取消旧的构建。合并上游后保留这套触发设置，不要改回上游的。
-- `build-release.yaml`、`update-dependencies.yaml` 没有改动。
+- 日常构建用 `build-debug.yaml`，实际跑的是 `app:assembleAlphaRelease`（**R8 已开**），只构建 arm64-v8a，固定签名。推送到 `custom` 自动构建（只改文档、`tests/`、`scripts/` 不构建，`CUSTOM.md` 除外），也可手动触发；新的推送会取消旧的构建。
 - `IpTestDialog.ask` 曾因 suspend 函数过长触发 Kotlin 2.1.0 编译器 `StackOverflowError`；#175 已拆分该函数及相关长函数。当前 Build Debug 已在 `kotlin.daemon.jvmargs=-Xmx3g`（未设置 `-Xss`）下成功。
 - 后续如再次出现编译器栈溢出，优先拆分导致问题的长函数；不得仅凭历史问题恢复 `-Xss256m`，是否需要额外栈设置以当前 Build Debug 实测结果为准。
 - **文件和函数大小只降不升。** `scripts/size-limits.txt` 里记录的文件和函数不得超过记录值；新文件超过 800 行、新函数超过 150 行，CI（check-custom）会报错。规则全文见 docs/v2/rules.md “文件和函数大小”。
