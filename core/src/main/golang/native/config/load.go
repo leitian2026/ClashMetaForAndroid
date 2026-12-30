@@ -10,6 +10,7 @@ import (
 	"cfa/native/ipdelay"
 
 	"github.com/metacubex/mihomo/common/yaml"
+	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/log"
@@ -68,6 +69,9 @@ func Load(path string) error {
 	}
 
 	logDns(rawCfg)
+
+	// CUSTOM #185: before Parse, the groups take it when they are built. The folder is named by the profile UUID.
+	cachefile.SetLastFastScope(P.Base(path))
 
 	cfg, err := Parse(rawCfg)
 	if err != nil {

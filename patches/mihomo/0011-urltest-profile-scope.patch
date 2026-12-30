@@ -1,0 +1,135 @@
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index ffe87d3..e2323cf 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -30,6 +30,7 @@ type URLTest struct {
+ 	fastSingle     *singledo.Single[C.Proxy]
+ 	savedFast      string // CUSTOM #185: the name last read from or written to the cache file
+ 	holdSave       bool   // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
++	lastFastScope  string // CUSTOM #185: the profile this group was built from
+ }
+ 
+ func (u *URLTest) Now() string {
+@@ -113,6 +114,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 				}
+ 				if proxy.Name() == u.selected {
+ 					u.fastNode = proxy
++					u.writeFast() // CUSTOM #185: a tapped node is remembered too
+ 					return proxy, nil
+ 				}
+ 			}
+@@ -179,7 +181,7 @@ func (u *URLTest) Repick() {
+ // CUSTOM #185: start from the node picked before the restart, if the group still has it. Not a pin (selected
+ // stays empty), so the next test results switch away from it as usual.
+ func (u *URLTest) restoreFast(proxies []C.Proxy) {
+-	name := cachefile.Cache().LastFast(u.Name())
++	name := cachefile.Cache().LastFast(u.lastFastScope, u.Name())
+ 	if name == "" {
+ 		return
+ 	}
+@@ -194,12 +196,20 @@ func (u *URLTest) restoreFast(proxies []C.Proxy) {
+ 
+ // CUSTOM #185: written only when the pick changes and has a real delay; off the dialing goroutine.
+ func (u *URLTest) saveFast() {
++	if u.holdSave {
++		return
++	}
++	u.writeFast()
++}
++
++// CUSTOM #185: a tapped node comes here directly, it does not depend on a test that is running or was dropped.
++func (u *URLTest) writeFast() {
+ 	name := u.fastNode.Name()
+-	if u.holdSave || name == u.savedFast || u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
++	if name == u.savedFast || u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
+ 		return
+ 	}
+ 	u.savedFast = name
+-	go cachefile.Cache().SetLastFast(u.Name(), name)
++	go cachefile.Cache().SetLastFast(u.lastFastScope, u.Name(), name)
+ }
+ 
+ // SupportUDP implements C.ProxyAdapter
+@@ -269,6 +279,7 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ 		testUrl:        option.URL,
+ 		expectedStatus: option.ExpectedStatus,
+ 		tolerance:      urlTestOption.Tolerance,
++		lastFastScope:  cachefile.LastFastScope(), // CUSTOM #185
+ 	}
+ 
+ 	return urlTest, nil
+@@ -289,7 +300,7 @@ func (u *URLTest) NeedsPick() bool {
+ 	if len(proxies) == 0 || proxies[0].Type() == C.Compatible {
+ 		return false
+ 	}
+-	saved := cachefile.Cache().LastFast(u.Name())
++	saved := cachefile.Cache().LastFast(u.lastFastScope, u.Name())
+ 	for _, proxy := range proxies {
+ 		if proxy.Name() == u.selected || proxy.Name() == saved {
+ 			return false
+diff --git a/component/profile/cachefile/lastfast.go b/component/profile/cachefile/lastfast.go
+index 0433090..9e5c86b 100644
+--- a/component/profile/cachefile/lastfast.go
++++ b/component/profile/cachefile/lastfast.go
+@@ -1,6 +1,7 @@
+ package cachefile
+ 
+ import (
++	"github.com/metacubex/mihomo/common/atomic"
+ 	"github.com/metacubex/mihomo/log"
+ 
+ 	"github.com/metacubex/bbolt"
+@@ -9,7 +10,22 @@ import (
+ // CUSTOM #185: the node a url-test group last picked from real test results, used to start with after a restart.
+ var bucketLastFast = []byte("custom_lastfast")
+ 
+-func (c *CacheFile) SetLastFast(group, node string) {
++// CUSTOM #185: the profile being loaded, so that groups of the same name in two profiles keep their own node.
++var lastFastScope = atomic.NewTypedValue("")
++
++func SetLastFastScope(scope string) {
++	lastFastScope.Store(scope)
++}
++
++func LastFastScope() string {
++	return lastFastScope.Load()
++}
++
++func lastFastKey(scope, group string) []byte {
++	return []byte(scope + "\x00" + group)
++}
++
++func (c *CacheFile) SetLastFast(scope, group, node string) {
+ 	if c.DB == nil {
+ 		return
+ 	}
+@@ -19,21 +35,26 @@ func (c *CacheFile) SetLastFast(group, node string) {
+ 		if err != nil {
+ 			return err
+ 		}
+-		return bucket.Put([]byte(group), []byte(node))
++		return bucket.Put(lastFastKey(scope, group), []byte(node))
+ 	})
+ 	if err != nil {
+ 		log.Warnln("[CacheFile] write cache to %s failed: %s", c.DB.Path(), err.Error())
+ 	}
+ }
+ 
+-func (c *CacheFile) LastFast(group string) (node string) {
++// LastFast falls back to the key by group name alone, written before profiles were told apart.
++func (c *CacheFile) LastFast(scope, group string) (node string) {
+ 	if c.DB == nil {
+ 		return ""
+ 	}
+ 
+ 	_ = c.DB.View(func(t *bbolt.Tx) error {
+ 		if bucket := t.Bucket(bucketLastFast); bucket != nil {
+-			node = string(bucket.Get([]byte(group)))
++			value := bucket.Get(lastFastKey(scope, group))
++			if value == nil {
++				value = bucket.Get([]byte(group))
++			}
++			node = string(value)
+ 		}
+ 		return nil
+ 	})

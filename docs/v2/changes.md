@@ -185,4 +185,4 @@
 #182｜编辑器：用户改了 uuid 后，同一节点块里已有的 x-padding-header / x-padding-key 自动按 uuid 同步，一次撤销可回退，规则见 details/182.md。测试：YamlUuidSyncTests.kt。
 #183｜配置页保存不获取订阅（已保存过的配置）；新建、尚无已保存记录的订阅配置保存时仍下载一次；callback 保持尾随兼容，旧位置调用改为命名参数。
 #184｜覆写页加“自动测速间隔”：点开选 不修改/关闭/自定义（填 N 秒），加载配置时生效；关闭会让测速分组变手动选择，见 details/184.md。测试：autotest_test.go（Go，未纳入 CI）。
-#185｜url-test 组的启动选点、手动测速解锁、在用组补测、节点失效整组测选最快、测速都显示（用户选定），见 details/185.md。custom_repick.go；补丁 0006-urltest-last-node.patch、0008、0009、0010
+#185｜url-test 组的启动选点、手动测速解锁、在用组补测、节点失效整组测选最快、测速都显示（用户选定），见 details/185.md。custom_repick.go；补丁 0006-urltest-last-node.patch、0008、0009、0010、0011
