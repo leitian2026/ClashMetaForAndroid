@@ -1,0 +1,294 @@
+diff --git a/adapter/outboundgroup/groupbase.go b/adapter/outboundgroup/groupbase.go
+index 89c75e1..2c5940b 100644
+--- a/adapter/outboundgroup/groupbase.go
++++ b/adapter/outboundgroup/groupbase.go
+@@ -285,13 +285,18 @@ func (gb *GroupBase) healthCheck() {
+ 	}
+ 
+ 	gb.failedTesting.Store(true)
++	members := gb.GetProxies(false) // CUSTOM #185: this group's nodes, not the whole providers
+ 	wg := sync.WaitGroup{}
+ 	for _, proxyProvider := range gb.providers {
+ 		wg.Add(1)
+ 		proxyProvider := proxyProvider
+ 		go func() {
+ 			defer wg.Done()
+-			proxyProvider.HealthCheck()
++			if only, ok := proxyProvider.(interface{ HealthCheckOnly([]C.Proxy) }); ok {
++				only.HealthCheckOnly(members)
++			} else {
++				proxyProvider.HealthCheck()
++			}
+ 		}()
+ 	}
+ 
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index bf00600..8066784 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -6,6 +6,7 @@ import (
+ 	"errors"
+ 	"time"
+ 
++	"github.com/metacubex/mihomo/adapter/provider" // CUSTOM #185
+ 	"github.com/metacubex/mihomo/common/callback"
+ 	N "github.com/metacubex/mihomo/common/net"
+ 	"github.com/metacubex/mihomo/common/singledo"
+@@ -61,8 +62,8 @@ func (u *URLTest) Set(name string) error {
+ 		_, _ = p.URLTest(ctx, u.testUrl, status)
+ 	}
+ 	u.ForceSet(name)
+-	u.fast(false) // CUSTOM #185: remembered right away
+-	if !p.AliveForTestUrl(u.testUrl) {
++	u.fast(false)                                                       // CUSTOM #185: remembered right away
++	if !p.AliveForTestUrl(u.testUrl) && provider.GroupInUse(u.Name()) { // CUSTOM #185: in use only
+ 		go u.RecoverAll() // CUSTOM #24: the tapped node does not answer
+ 	}
+ 	return nil
+@@ -378,10 +379,12 @@ func (u *URLTest) PickStoppable(ctx context.Context) {
+ 		go func(p C.Proxy) {
+ 			defer func() { <-slots }()
+ 
+-			one, cancel := context.WithTimeout(context.Background(), timeout)
+-			defer cancel()
++			provider.TestOnce(p, u.testUrl, status, func() {
++				one, cancel := context.WithTimeout(context.Background(), timeout)
++				defer cancel()
+ 
+-			_, _ = p.URLTest(one, u.testUrl, status)
++				_, _ = p.URLTest(one, u.testUrl, status)
++			})
+ 		}(proxy)
+ 	}
+ 
+diff --git a/adapter/provider/custom_members.go b/adapter/provider/custom_members.go
+index cf047e1..b5bc3e5 100644
+--- a/adapter/provider/custom_members.go
++++ b/adapter/provider/custom_members.go
+@@ -4,15 +4,11 @@ package provider
+ 
+ import (
+ 	C "github.com/metacubex/mihomo/constant"
+-
+-	"golang.org/x/sync/errgroup"
+ )
+ 
+ // HealthCheckOnly is HealthCheck limited to the given proxies: same URLs, filters, timeout and 10 side by side.
+ // Proxies of other providers are ignored.
+ func (bp *baseProvider) HealthCheckOnly(members []C.Proxy) {
+-	hc := bp.healthCheck
+-
+ 	want := make(map[C.Proxy]bool, len(members))
+ 	for _, p := range members {
+ 		want[p] = true
+@@ -28,20 +24,5 @@ func (bp *baseProvider) HealthCheckOnly(members []C.Proxy) {
+ 		return
+ 	}
+ 
+-	only := &HealthCheck{ctx: hc.ctx, proxies: proxies, timeout: hc.timeout}
+-
+-	hc.mu.Lock()
+-	extra := make(map[string]*extraOption, len(hc.extra))
+-	for url, option := range hc.extra {
+-		extra[url] = option
+-	}
+-	hc.mu.Unlock()
+-
+-	b := new(errgroup.Group)
+-	b.SetLimit(10)
+-	only.execute(b, hc.url, "manual", &extraOption{expectedStatus: hc.expectedStatus})
+-	for url, option := range extra {
+-		only.execute(b, url, "manual", option)
+-	}
+-	_ = b.Wait()
++	bp.healthCheck.run(proxies, "manual")
+ }
+diff --git a/adapter/provider/custom_scope.go b/adapter/provider/custom_scope.go
+new file mode 100644
+index 0000000..e721352
+--- /dev/null
++++ b/adapter/provider/custom_scope.go
+@@ -0,0 +1,91 @@
++package provider
++
++// CUSTOM #185 #24: an automatic group test only covers the groups the rules are going through, and a node
++// that is already being tested is not tested a second time.
++
++import (
++	"sync"
++
++	"github.com/metacubex/mihomo/common/utils"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++// Scope is one auto group in use.
++type Scope struct {
++	Group   string
++	Members []C.Proxy
++}
++
++// InUse is set once by the app before any config is loaded. nil: everything is tested.
++var InUse func() []Scope
++
++// GroupInUse tells whether the rules are going through this auto group.
++func GroupInUse(name string) bool {
++	if InUse == nil {
++		return true
++	}
++	for _, scope := range InUse() {
++		if scope.Group == name {
++			return true
++		}
++	}
++	return false
++}
++
++// inScope narrows proxies to the members of the groups in use and names the groups that have some of them.
++func inScope(proxies []C.Proxy, provider string) ([]C.Proxy, []string) {
++	if InUse == nil {
++		return proxies, []string{provider}
++	}
++
++	own := make(map[C.Proxy]bool, len(proxies))
++	for _, p := range proxies {
++		own[p] = true
++	}
++
++	want := map[C.Proxy]bool{}
++	var groups []string
++	for _, scope := range InUse() {
++		found := false
++		for _, p := range scope.Members {
++			if own[p] {
++				want[p] = true
++				found = true
++			}
++		}
++		if found {
++			groups = append(groups, scope.Group)
++		}
++	}
++
++	var out []C.Proxy
++	for _, p := range proxies {
++		if want[p] {
++			out = append(out, p)
++		}
++	}
++	return out, groups
++}
++
++type flightKey struct {
++	proxy    C.Proxy
++	url      string
++	expected string
++}
++
++var flights sync.Map // flightKey -> chan struct{}, closed when that test ends
++
++// TestOnce runs test, unless the same test of this node is running: then it only waits for that one.
++func TestOnce(p C.Proxy, url string, expected utils.IntRanges[uint16], test func()) {
++	key := flightKey{p, url, expected.String()}
++	done := make(chan struct{})
++	if running, loaded := flights.LoadOrStore(key, done); loaded {
++		<-running.(chan struct{})
++		return
++	}
++	defer func() {
++		flights.Delete(key)
++		close(done)
++	}()
++	test()
++}
+diff --git a/adapter/provider/healthcheck.go b/adapter/provider/healthcheck.go
+index f31d51b..21c5ed6 100644
+--- a/adapter/provider/healthcheck.go
++++ b/adapter/provider/healthcheck.go
+@@ -128,29 +128,47 @@ func (hc *HealthCheck) check() {
+ 	}
+ 
+ 	_, _, _ = hc.singleDo.Do(func() (struct{}, error) {
+-		defer testingstate.Begin(hc.name)() // CUSTOM #185
++		// CUSTOM #185: the timed test and the one after an update only cover the groups in use
++		proxies, groups := inScope(hc.proxies, hc.name)
++		if len(proxies) == 0 {
++			return struct{}{}, nil
++		}
++		for _, group := range groups {
++			defer testingstate.Begin(group)()
++		}
+ 
+ 		id := utils.NewUUIDV4().String()
+ 		log.Debugln("Start New Health Checking {%s}", id)
+-		b := new(errgroup.Group)
+-		b.SetLimit(10)
+-
+-		// execute default health check
+-		option := &extraOption{filters: nil, expectedStatus: hc.expectedStatus}
+-		hc.execute(b, hc.url, id, option)
+-
+-		// execute extra health check
+-		if len(hc.extra) != 0 {
+-			for url, option := range hc.extra {
+-				hc.execute(b, url, id, option)
+-			}
+-		}
+-		_ = b.Wait()
++		hc.run(proxies, id)
+ 		log.Debugln("Finish A Health Checking {%s}", id)
+ 		return struct{}{}, nil
+ 	})
+ }
+ 
++// run CUSTOM #185: tests these proxies with every URL of this health check, 10 side by side.
++func (hc *HealthCheck) run(proxies []C.Proxy, id string) {
++	only := &HealthCheck{ctx: hc.ctx, proxies: proxies, timeout: hc.timeout}
++
++	hc.mu.Lock()
++	extra := make(map[string]*extraOption, len(hc.extra))
++	for url, option := range hc.extra {
++		extra[url] = option
++	}
++	hc.mu.Unlock()
++
++	b := new(errgroup.Group)
++	b.SetLimit(10)
++
++	// execute default health check
++	only.execute(b, hc.url, id, &extraOption{filters: nil, expectedStatus: hc.expectedStatus})
++
++	// execute extra health check
++	for url, option := range extra {
++		only.execute(b, url, id, option)
++	}
++	_ = b.Wait()
++}
++
+ func (hc *HealthCheck) execute(b *errgroup.Group, url, uid string, option *extraOption) {
+ 	url = strings.TrimSpace(url)
+ 	if len(url) == 0 {
+@@ -185,7 +203,7 @@ func (hc *HealthCheck) execute(b *errgroup.Group, url, uid string, option *extra
+ 			ctx, cancel := context.WithTimeout(hc.ctx, hc.timeout)
+ 			defer cancel()
+ 			log.Debugln("Health Checking, proxy: %s, url: %s, id: {%s}", p.Name(), url, uid)
+-			_, _ = p.URLTest(ctx, url, expectedStatus)
++			TestOnce(p, url, expectedStatus, func() { _, _ = p.URLTest(ctx, url, expectedStatus) }) // CUSTOM #185
+ 			log.Debugln("Health Checked, proxy: %s, url: %s, alive: %t, delay: %d ms uid: {%s}", p.Name(), url, p.AliveForTestUrl(url), p.LastDelayForTestUrl(url), uid)
+ 			return nil
+ 		})
+diff --git a/tunnel/tunnel.go b/tunnel/tunnel.go
+index 9821fe5..a5fd045 100644
+--- a/tunnel/tunnel.go
++++ b/tunnel/tunnel.go
+@@ -198,6 +198,11 @@ func Rules() []C.Rule {
+ 	return rules
+ }
+ 
++// SubRules CUSTOM #185
++func SubRules() map[string][]C.Rule {
++	return subRules
++}
++
+ func Listeners() map[string]C.InboundListener {
+ 	return listeners
+ }
