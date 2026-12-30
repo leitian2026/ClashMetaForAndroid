@@ -1,0 +1,166 @@
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+index 273f07c..1fde7d3 100644
+--- a/adapter/outboundgroup/custom_recover.go
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -1,10 +1,12 @@
+ package outboundgroup
+ 
+-// CUSTOM #24: after dial failures, test the node that failed first and the whole group only when it does not
+-// answer, at most once per fullCheckCooldown. Nothing runs without a failed connection.
++// CUSTOM #24: after a failed connection, test the node that failed and the whole group when it does not answer.
++// When no member answers either, the group is left alone for deadPause. Nothing runs without a failed connection
++// or a failed card test.
+ 
+ import (
+ 	"context"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/common/utils"
+@@ -12,7 +14,24 @@ import (
+ 	C "github.com/metacubex/mihomo/constant"
+ )
+ 
+-const fullCheckCooldown = 5 * time.Minute
++const deadPause = 5 * time.Minute
++
++// revived counts the events that end every pause: a network change, a manual test.
++var revived atomic.Uint32
++
++// ReviveGroups CUSTOM #24: ends the pause of every group whose members all failed.
++func ReviveGroups() {
++	revived.Add(1)
++}
++
++func (gb *GroupBase) anyAlive(url string) bool {
++	for _, proxy := range gb.GetProxies(false) {
++		if proxy.AliveForTestUrl(url) {
++			return true
++		}
++	}
++	return false
++}
+ 
+ // afterFailure builds the function onDialFailed calls. switched (may be nil) drops a cached pick after the
+ // node's new result; full tests the whole group.
+@@ -22,6 +41,13 @@ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched,
+ 			return // a check of this group is running
+ 		}
+ 		defer gb.recoverMux.Unlock()
++
++		// read before testing: a network change during the test must not be followed by a pause
++		epoch := revived.Load()
++		if gb.deadEpoch == epoch && time.Now().Before(gb.deadUntil) && !gb.anyAlive(url) {
++			return
++		}
++
+ 		defer testingstate.Begin(gb.Name())() // CUSTOM #185: the node, then the whole group
+ 
+ 		status, err := utils.NewUnsignedRanges[uint16](expected)
+@@ -38,16 +64,15 @@ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched,
+ 		}
+ 
+ 		if err == nil && proxy.AliveForTestUrl(url) {
+-			gb.failedTimes = 0
+-			return
+-		}
+-
+-		if !gb.lastFullCheck.IsZero() && time.Since(gb.lastFullCheck) < fullCheckCooldown {
+-			gb.failedTimes = 0
+ 			return
+ 		}
+ 
+-		gb.lastFullCheck = time.Now()
+ 		full()
++
++		if !gb.anyAlive(url) {
++			gb.deadEpoch = epoch
++			// Round(0): wall clock, the monotonic one stops while the phone sleeps
++			gb.deadUntil = time.Now().Add(deadPause).Round(0)
++		}
+ 	}
+ }
+diff --git a/adapter/outboundgroup/groupbase.go b/adapter/outboundgroup/groupbase.go
+index 2ca926c..89c75e1 100644
+--- a/adapter/outboundgroup/groupbase.go
++++ b/adapter/outboundgroup/groupbase.go
+@@ -32,7 +32,8 @@ type GroupBase struct {
+ 	failedTime        time.Time
+ 	failedTesting     atomic.Bool
+ 	recoverMux        sync.Mutex // CUSTOM #24
+-	lastFullCheck     time.Time  // CUSTOM #24: guarded by recoverMux
++	deadUntil         time.Time  // CUSTOM #24: guarded by recoverMux, set when no member answered
++	deadEpoch         uint32     // CUSTOM #24: guarded by recoverMux
+ 	testTimeout       int
+ 	maxFailedTimes    int
+ 	emptyFallback     C.Proxy
+@@ -273,32 +274,9 @@ func (gb *GroupBase) onDialFailed(adapterType C.AdapterType, err error, fn func(
+ 		return
+ 	}
+ 
+-	go func() {
+-		if strings.Contains(err.Error(), "connection refused") {
+-			fn()
+-			return
+-		}
+-
+-		gb.failedTestMux.Lock()
+-		defer gb.failedTestMux.Unlock()
+-
+-		gb.failedTimes++
+-		if gb.failedTimes == 1 {
+-			log.Debugln("ProxyGroup: %s first failed", gb.Name())
+-			gb.failedTime = time.Now()
+-		} else {
+-			if time.Since(gb.failedTime) > time.Duration(gb.testTimeout)*time.Millisecond {
+-				gb.failedTimes = 0
+-				return
+-			}
+-
+-			log.Debugln("ProxyGroup: %s failed count: %d", gb.Name(), gb.failedTimes)
+-			if gb.failedTimes >= gb.maxFailedTimes {
+-				log.Warnln("because %s failed multiple times, activate health check", gb.Name())
+-				fn()
+-			}
+-		}
+-	}()
++	// CUSTOM #24: every failed connection is checked, without counting; fn (afterFailure) runs one check at a time
++	log.Debugln("ProxyGroup: %s dial failed", gb.Name())
++	go fn()
+ }
+ 
+ func (gb *GroupBase) healthCheck() {
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index c0f6ba3..81b9c32 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -305,13 +305,26 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ 	return urlTest, nil
+ }
+ 
+-// CUSTOM #24 #185: after failed connections test the node that failed; only when it does not answer test the whole
+-// group (at most once per fullCheckCooldown) and pick the fastest right away.
++// CUSTOM #24 #185: after a failed connection test the node that failed; when it does not answer test the whole
++// group and pick the fastest right away.
+ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+-	return u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, func() {
++	check := u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, func() {
+ 		u.healthCheck()
+ 		u.Repick()
+ 	})
++	return func() {
++		// a late failure of a node the group has already left starts nothing
++		if u.fast(false).Name() == proxy.Name() {
++			check()
++		}
++	}
++}
++
++// CheckNode CUSTOM #24: a card test of this node failed; nothing happens unless the group is using it.
++func (u *URLTest) CheckNode(name string) {
++	if proxy := u.fast(false); proxy.Name() == name {
++		u.checkAfterFailure(proxy)()
++	}
+ }
+ 
+ // NeedsPick CUSTOM #185: the nodes are loaded and neither the pin nor the saved pick is one of them.

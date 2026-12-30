@@ -1,6 +1,10 @@
 package main
 
-import "cfa/native/ipdelay"
+import (
+	"cfa/native/ipdelay"
+
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
+)
 
 // CUSTOM (CUSTOM.md #24): what the service process tells the core about the network.
 //
@@ -17,6 +21,7 @@ func retest(mode string) map[string]any {
 	switch mode {
 	case "changed":
 		ipdelay.MarkNetworkChanged()
+		outboundgroup.ReviveGroups() // the new network may reach what the old one did not
 	case "run":
 		go runRetest()
 	case "pick":

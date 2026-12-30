@@ -9,6 +9,8 @@ import (
 	"cfa/native/app"
 	"cfa/native/ipdelay"
 	"cfa/native/tunnel"
+
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
 )
 
 //export queryTunnelState
@@ -87,7 +89,11 @@ func queryGroup(name C.c_string, sortMode C.c_string) *C.char {
 //export healthCheck
 func healthCheck(completable unsafe.Pointer, name C.c_string) {
 	go func(name string) {
+		outboundgroup.ReviveGroups() // CUSTOM #24: a manual test ends the pause of groups that found no node
+
 		if ipdelay.TestNode(name) { // CUSTOM #1: a card's lightning button passes a node name: test only its addresses
+			ipdelay.CheckFailedCard(name) // CUSTOM #24
+
 			C.complete(completable, nil)
 
 			return
