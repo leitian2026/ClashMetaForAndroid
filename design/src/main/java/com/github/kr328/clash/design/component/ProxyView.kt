@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.github.kr328.clash.common.compat.getDrawableCompat
 import com.github.kr328.clash.design.R
+import com.github.kr328.clash.design.custom.AgeText
 import com.github.kr328.clash.design.custom.CheckMark
 import com.github.kr328.clash.design.custom.IpAddressText
 import com.github.kr328.clash.design.custom.IpTextFitPaint
@@ -22,6 +23,10 @@ class ProxyView(
 
     init {
         background = context.getDrawableCompat(config.clickableBackground)
+    }
+
+    private companion object {
+        const val AGE_SCALE = 0.85f // CUSTOM.md #12
     }
 
     // CUSTOM: re-measure when a new state (possibly with per-IP rows) is bound
@@ -56,20 +61,10 @@ class ProxyView(
         ipTestButton.detach()
     }
 
-    // CUSTOM (CUSTOM.md #12): when the per-IP delays were measured (0 = unknown). The text under the
-    // IP rows is computed when the view is drawn; nothing ticks to keep it up to date.
-    private fun testedAt(): Long = state?.proxy?.ipDelays?.maxOfOrNull { it.at } ?: 0L
+    private fun hasUntested(): Boolean {
+        val ipDelays = state?.proxy?.ipDelays ?: return false
 
-    private fun ageText(at: Long): String {
-        val seconds = ((System.currentTimeMillis() - at) / 1000).coerceAtLeast(0)
-
-        return when {
-            seconds < 10 -> context.getString(R.string.ip_delay_age_now)
-            seconds < 60 -> context.getString(R.string.ip_delay_age_seconds, seconds.toInt())
-            seconds < 3600 -> context.getString(R.string.ip_delay_age_minutes, (seconds / 60).toInt())
-            seconds < 86400 -> context.getString(R.string.ip_delay_age_hours, (seconds / 3600).toInt())
-            else -> context.getString(R.string.ip_delay_age_days, (seconds / 86400).toInt())
-        }
+        return ipDelays.isNotEmpty() && ipDelays.maxOf { it.total } > ipDelays.size
     }
 
     constructor(context: Context) : this(context, ProxyViewConfig(context, 2))
@@ -94,9 +89,9 @@ class ProxyView(
         }
 
         val textHeight = state.rect.height()
-        // CUSTOM: one extra row per tested IP, plus one row for "tested N min ago"
+        // CUSTOM: one extra row per tested IP, plus one row for "N in all, only M tested"
         val ipCount = state.proxy.ipDelays.size
-        val ipRows = if (ipCount > 0 && testedAt() > 0) ipCount + 1 else ipCount
+        val ipRows = if (hasUntested()) ipCount + 1 else ipCount
         ipRowStep = textHeight + state.config.textMargin * 0.6f
         ipExtraHeight = if (ipRows > 0) (ipRowStep * ipRows).toInt() else 0
 
@@ -210,11 +205,17 @@ class ProxyView(
             null,
         )
 
+        // CUSTOM.md #12: the time of the last speed test, under the delay; computed when drawn, nothing ticks
+        val age = if (state.testedAt > 0) AgeText.reachAgo(context, state.testedAt) else ""
+        paint.textSize = state.config.textSize * AGE_SCALE
+        val ageWidth = paint.measureText(age)
+        paint.textSize = state.config.textSize
+
         // measure subtitle text bounds
         val subtitleCount = paint.breakText(
             state.subtitle,
             false,
-            mainTextWidth,
+            (mainTextWidth - (ageWidth - delayWidth).coerceAtLeast(0f)).coerceAtLeast(0f),
             null,
         )
 
@@ -251,6 +252,15 @@ class ProxyView(
                     (height - state.config.layoutPadding * 2) / 3f * 2 - textOffset
 
             drawText(state.subtitle, 0, subtitleCount, x, y, paint)
+
+            // CUSTOM.md #12: same colour as the card's text, right aligned on the subtitle line
+            if (age.isNotEmpty()) {
+                val right = width - state.config.layoutPadding - state.config.contentPadding
+
+                paint.textSize = state.config.textSize * AGE_SCALE
+                drawText(age, right - ageWidth, y, paint)
+                paint.textSize = state.config.textSize
+            }
         }
 
         // CUSTOM: draw one row per tested IP: "ip ........ delay"
@@ -314,35 +324,18 @@ class ProxyView(
                 canvas.drawText(text, right - textWidth, y, paint)
             }
 
-            // CUSTOM (CUSTOM.md #12): when these delays were measured
-            val at = testedAt()
-
-            if (at > 0) {
-                val age = ageText(at)
-                val ageSize = state.config.textSize * 0.85f
+            // CUSTOM.md #1 (r41): more addresses than were tested -> "N in all, only M tested"
+            if (hasUntested()) {
+                val total = ipDelays.maxOf { it.total }
+                val note = context.getString(R.string.ip_delay_total, total, ipDelays.size)
                 val y = subtitleY + ipRowStep * (ipDelays.size + 1) - textOffset
 
-                paint.textSize = ageSize
+                paint.textSize = state.config.textSize * 0.85f
                 paint.alpha = 0x80
 
-                val ageWidth = paint.measureText(age)
+                val noteCount = paint.breakText(note, false, (right - left).coerceAtLeast(0f), null)
 
-                canvas.drawText(age, right - ageWidth, y, paint)
-
-                // CUSTOM.md #1 (r41): more addresses than were tested -> "N in all, only M tested"
-                val total = ipDelays.maxOf { it.total }
-
-                if (total > ipDelays.size) {
-                    val note = context.getString(R.string.ip_delay_total, total, ipDelays.size)
-                    val noteCount = paint.breakText(
-                        note,
-                        false,
-                        (right - left - ageWidth - state.config.textMargin).coerceAtLeast(0f),
-                        null,
-                    )
-
-                    canvas.drawText(note, 0, noteCount, left, y, paint)
-                }
+                canvas.drawText(note, 0, noteCount, left, y, paint)
             }
         }
 

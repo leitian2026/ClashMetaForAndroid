@@ -17,6 +17,7 @@ fun main() {
     YamlHighlighterTests.run()
     YamlPairsTests.run()
     TextSearchTests.run()
+    TestTimeTests.run()
     YamlLintTests.run()
     RestoreCarrierSwitchTests.run()
     BackupExtrasRestoreTests.run()

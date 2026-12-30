@@ -127,6 +127,8 @@ on:
       - 'design/src/main/java/com/github/kr328/clash/design/custom/CountryName.kt'
       - 'design/src/main/java/com/github/kr328/clash/design/custom/ProxyIpCardCountry.kt'
       - 'tests/custom/ProxyIpCardCountryTests.kt'
+      - 'design/src/main/java/com/github/kr328/clash/design/custom/TestTime.kt'
+      - 'tests/custom/TestTimeTests.kt'
       - 'design/src/main/java/com/github/kr328/clash/design/custom/ConnectionFormat.kt'
       - 'tests/custom/ConnectionFormatTests.kt'
       - 'tests/custom/StampedCacheTests.kt'

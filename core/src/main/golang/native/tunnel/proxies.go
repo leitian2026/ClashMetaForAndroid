@@ -33,6 +33,7 @@ type Proxy struct {
 
 	IPDelays []ipdelay.IPDelay `json:"ipDelays,omitempty"` // CUSTOM
 	DelayAt  int64             `json:"delayAt,omitempty"`  // CUSTOM #21: when the timed out test ran
+	TestedAt int64             `json:"testedAt,omitempty"` // CUSTOM #12: when the latest test ran
 }
 
 type ProxyGroup struct {
@@ -201,11 +202,16 @@ func convertProxies(proxies []C.Proxy, uiSubtitlePattern *regexp2.Regexp) []*Pro
 			}
 		}
 		testURL := "https://www.gstatic.com/generate_204"
-		for k := range p.ExtraDelayHistories() {
+		histories := p.ExtraDelayHistories() // CUSTOM #12: copied once, also gives the test time below
+		for k := range histories {
 			if len(k) > 0 {
 				testURL = k
 				break
 			}
+		}
+		var testedAt int64 // CUSTOM #12: when the latest test of testURL ran, passed or not
+		if history := histories[testURL].History; len(history) > 0 {
+			testedAt = history[len(history)-1].Time.UnixMilli()
 		}
 		_, isGroup := p.Adapter().(outboundgroup.ProxyGroup)
 
@@ -218,6 +224,7 @@ func convertProxies(proxies []C.Proxy, uiSubtitlePattern *regexp2.Regexp) []*Pro
 			IsGroup:  isGroup,
 			IPDelays: ipdelay.GetForDisplay(name), // CUSTOM (CUSTOM.md #55): also the not yet tested `hosts:` addresses
 			DelayAt:  timeoutAt(p, testURL),       // CUSTOM #21
+			TestedAt: testedAt,                      // CUSTOM #12
 		})
 	}
 	return result

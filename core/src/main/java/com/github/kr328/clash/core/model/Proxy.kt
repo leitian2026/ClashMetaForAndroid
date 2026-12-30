@@ -15,6 +15,7 @@ data class Proxy(
     var isGroup: Boolean,
     val ipDelays: List<IpDelay> = emptyList(), // CUSTOM
     val delayAt: Long = 0, // CUSTOM #21: when a timed out speed test ran (unix milliseconds)
+    val testedAt: Long = 0, // CUSTOM #12: when the latest speed test ran (unix milliseconds), 0 = never
 ) : Parcelable {
     override fun writeToParcel(parcel: Parcel, flags: Int) {
         Parcelizer.encodeToParcel(serializer(), parcel, this)

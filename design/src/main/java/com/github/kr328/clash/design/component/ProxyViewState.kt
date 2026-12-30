@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.custom.TestTime
 import com.github.kr328.clash.design.model.ProxyState
 import kotlin.math.absoluteValue
 import kotlin.math.max
@@ -22,6 +23,8 @@ class ProxyViewState(
     var title: String = ""
     var subtitle: String = ""
     var delayText: String = ""
+    // CUSTOM #12: when this node was last tested by any speed test
+    val testedAt: Long = TestTime.latest(proxy.testedAt, proxy.ipDelays.map { it.at })
     var background: Int = config.unselectedBackground
     var controls: Int = config.unselectedControl
 

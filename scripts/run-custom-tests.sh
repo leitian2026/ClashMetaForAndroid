@@ -160,6 +160,8 @@ fi
   "$ROOT/tests/custom/ProviderFileNameTests.kt" \
   "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/NetworkFailureReason.kt" \
   "$ROOT/tests/custom/NetworkFailureReasonTests.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/TestTime.kt" \
+  "$ROOT/tests/custom/TestTimeTests.kt" \
   -include-runtime -d "$OUT_DIR/custom-logic-tests.jar"
 
 java -jar "$OUT_DIR/custom-logic-tests.jar"
