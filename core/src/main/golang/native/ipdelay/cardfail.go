@@ -6,7 +6,8 @@ package ipdelay
 type nodeChecker interface {
 	Now() string
 	CheckNode(string) // tests the node again, then the group
-	RecoverAll()      // tests the group
+	// HoldNode keeps the group on the node while it is tested; call the result once. nil: nothing to hold
+	HoldNode(string) func(failed bool)
 }
 
 // groupsUsing are the auto groups the rules go through whose node in use is this one.

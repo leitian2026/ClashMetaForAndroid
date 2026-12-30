@@ -16,7 +16,10 @@ import (
 	"github.com/metacubex/mihomo/tunnel"
 )
 
-const ruleTargetTimeout = 5 * time.Second // the same as the core's own health check
+const (
+	ruleTargetTimeout = 5 * time.Second // the same as the core's own health check
+	heldTargetTimeout = 3 * time.Second // the first of the tests of a node an auto group holds (mihomo patch 0016)
+)
 
 // TestRuleTargets starts one latency test per node found and returns at once. It does not call MarkTested:
 // the other nodes keep their old results.
@@ -31,20 +34,32 @@ func TestRuleTargets() {
 
 			defer testingstate.Begin(group)() // CUSTOM #185: shown under the group, or the node without one
 
-			ctx, cancel := context.WithTimeout(context.Background(), ruleTargetTimeout)
-			defer cancel()
-
 			if url == "" {
 				url = testURLOf(node)
 			}
 
-			users := groupsUsing(node.Name()) // read before the test: a failed node is left at the next pick
-
-			if _, err := node.URLTest(ctx, url, nil); err != nil {
-				for _, user := range users {
-					go user.RecoverAll()
+			// held before the test: a failed node would be left at the next pick
+			timeout := ruleTargetTimeout
+			var holds []func(bool)
+			for _, user := range groupsUsing(node.Name()) {
+				if done := user.HoldNode(node.Name()); done != nil {
+					holds = append(holds, done)
+					timeout = heldTargetTimeout
 				}
 			}
+
+			failed := false
+			defer func() {
+				for _, done := range holds {
+					done(failed)
+				}
+			}()
+
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			defer cancel()
+
+			_, err := node.URLTest(ctx, url, nil)
+			failed = err != nil
 		}(target.node, target.url, target.group)
 	}
 }

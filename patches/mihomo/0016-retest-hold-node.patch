@@ -1,0 +1,458 @@
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+index 0ccbced..ce62f71 100644
+--- a/adapter/outboundgroup/custom_recover.go
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -14,7 +14,20 @@ import (
+ 	C "github.com/metacubex/mihomo/constant"
+ )
+ 
+-const deadPause = 5 * time.Minute
++const (
++	deadPause    = 5 * time.Minute
++	retries      = 3               // tests of the failed node before the whole group is tested
++	retryGap     = 2 * time.Second // between two of them
++	retryTimeout = 3 * time.Second // of each, when there is more than one
++)
++
++type retestResult int
++
++const (
++	retestPassed retestResult = iota
++	retestFailed
++	retestAborted
++)
+ 
+ // revived counts the events that end every pause: a network change, a manual test.
+ var revived atomic.Uint32
+@@ -34,13 +47,13 @@ func (gb *GroupBase) anyAlive(url string) bool {
+ }
+ 
+ // answers tests the node that failed on its own.
+-func (gb *GroupBase) answers(proxy C.Proxy, url, expected string, switched func()) bool {
++func (gb *GroupBase) answers(proxy C.Proxy, url, expected string, timeout time.Duration, switched func()) bool {
+ 	status, err := utils.NewUnsignedRanges[uint16](expected)
+ 	if err != nil {
+ 		status = nil
+ 	}
+ 
+-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(gb.testTimeout)*time.Millisecond)
++	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+ 	defer cancel()
+ 
+ 	_, err = proxy.URLTest(ctx, url, status)
+@@ -51,33 +64,86 @@ func (gb *GroupBase) answers(proxy C.Proxy, url, expected string, switched func(
+ 	return err == nil && proxy.AliveForTestUrl(url)
+ }
+ 
++// retest tests the failed node until it answers, at most tries times. waitFirst: a test has just failed, wait
++// before the first one. A network change during the round starts the count again, once. It sleeps only between
++// two tests of one round.
++func (gb *GroupBase) retest(proxy C.Proxy, url, expected string, tries int, waitFirst bool, epoch *uint32,
++	switched func(), stopped func() bool) retestResult {
++	timeout := time.Duration(gb.testTimeout) * time.Millisecond
++	if (tries > 1 || waitFirst) && timeout > retryTimeout {
++		timeout = retryTimeout
++	}
++
++	restarted := false
++	for i := 0; i < tries; i++ {
++		if i > 0 || waitFirst {
++			time.Sleep(retryGap)
++		}
++		if stopped() {
++			return retestAborted
++		}
++
++		ok := gb.answers(proxy, url, expected, timeout, switched)
++		if stopped() {
++			return retestAborted
++		}
++		if ok {
++			return retestPassed
++		}
++
++		if now := revived.Load(); now != *epoch && !restarted {
++			restarted = true
++			*epoch = now
++			i = -1 // those failures were the old network's
++		}
++	}
++
++	return retestFailed
++}
++
++// lockRecover takes the one round a group may run; false when one is running or the group is paused.
++func (gb *GroupBase) lockRecover(url string) (uint32, bool) {
++	if !gb.recoverMux.TryLock() {
++		return 0, false
++	}
++
++	// read before testing: a network change during the test must not be followed by a pause
++	epoch := revived.Load()
++	if gb.deadEpoch == epoch && time.Now().Before(gb.deadUntil) && !gb.anyAlive(url) {
++		gb.recoverMux.Unlock()
++		return 0, false
++	}
++
++	return epoch, true
++}
++
++// pauseIfDead is called after the whole group was tested, with the round still locked.
++func (gb *GroupBase) pauseIfDead(url string, epoch uint32) {
++	if !gb.anyAlive(url) {
++		gb.deadEpoch = epoch
++		// Round(0): wall clock, the monotonic one stops while the phone sleeps
++		gb.deadUntil = time.Now().Add(deadPause).Round(0)
++	}
++}
++
+ // afterFailure builds the function onDialFailed calls; proxy nil: the node is already known to fail. switched (may be nil) drops a cached pick after the
+ // node's new result; full tests the whole group.
+ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched, full func()) func() {
+ 	return func() {
+-		if !gb.recoverMux.TryLock() {
+-			return // a check of this group is running
+-		}
+-		defer gb.recoverMux.Unlock()
+-
+-		// read before testing: a network change during the test must not be followed by a pause
+-		epoch := revived.Load()
+-		if gb.deadEpoch == epoch && time.Now().Before(gb.deadUntil) && !gb.anyAlive(url) {
++		epoch, ok := gb.lockRecover(url)
++		if !ok {
+ 			return
+ 		}
++		defer gb.recoverMux.Unlock()
+ 
+ 		defer testingstate.Begin(gb.Name())() // CUSTOM #185: the node, then the whole group
+ 
+-		if proxy != nil && gb.answers(proxy, url, expected, switched) {
++		never := func() bool { return false }
++		if proxy != nil && gb.retest(proxy, url, expected, retries, false, &epoch, switched, never) == retestPassed {
+ 			return
+ 		}
+ 
+ 		full()
+-
+-		if !gb.anyAlive(url) {
+-			gb.deadEpoch = epoch
+-			// Round(0): wall clock, the monotonic one stops while the phone sleeps
+-			gb.deadUntil = time.Now().Add(deadPause).Round(0)
+-		}
++		gb.pauseIfDead(url, epoch)
+ 	}
+ }
+diff --git a/adapter/outboundgroup/custom_reply.go b/adapter/outboundgroup/custom_reply.go
+index 3f7105f..879fa1f 100644
+--- a/adapter/outboundgroup/custom_reply.go
++++ b/adapter/outboundgroup/custom_reply.go
+@@ -30,7 +30,7 @@ type replyQueue struct {
+ type replyConn struct {
+ 	C.Conn
+ 	queue *replyQueue
+-	check func() // tests the node, then the group when it does not answer
++	check func(tries int) // tests the node, then the group when it does not answer
+ 
+ 	written  atomic.Bool
+ 	got      atomic.Bool
+@@ -41,12 +41,12 @@ type replyConn struct {
+ 	since   int64         // guarded by queue.mux, unix nanoseconds: wall clock, it goes on while the phone sleeps
+ }
+ 
+-func (q *replyQueue) watch(c C.Conn, proxy C.Proxy, check func(C.Proxy) func()) C.Conn {
++func (q *replyQueue) watch(c C.Conn, proxy C.Proxy, check func(name string, tries int)) C.Conn {
+ 	switch proxy.Type() {
+ 	case C.Direct, C.Compatible, C.Reject, C.Pass, C.RejectDrop:
+ 		return c
+ 	}
+-	return &replyConn{Conn: c, queue: q, check: func() { check(proxy)() }}
++	return &replyConn{Conn: c, queue: q, check: func(tries int) { check(proxy.Name(), tries) }}
+ }
+ 
+ // checkOverdue is called before a new connection is dialed.
+@@ -62,7 +62,7 @@ func (q *replyQueue) checkOverdue() {
+ 		}
+ 		q.waiting.Remove(front)
+ 		c.element = nil
+-		c.report()
++		c.report(1) // it has waited long enough
+ 	}
+ }
+ 
+@@ -89,9 +89,9 @@ func (c *replyConn) done() (overdue bool) {
+ }
+ 
+ // report checks at most once per connection; the check runs on its own goroutine.
+-func (c *replyConn) report() {
++func (c *replyConn) report(tries int) {
+ 	if !c.reported.Swap(true) {
+-		go c.check()
++		go c.check(tries)
+ 	}
+ }
+ 
+@@ -109,8 +109,11 @@ func (c *replyConn) afterRead(n int, err error) {
+ 		errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled) {
+ 		return
+ 	}
+-	c.done()
+-	c.report()
++	if c.done() {
++		c.report(1) // failed only after the whole wait
++	} else {
++		c.report(retries)
++	}
+ }
+ 
+ func (c *replyConn) Read(b []byte) (int, error) {
+@@ -147,7 +150,7 @@ func (c *replyConn) WriteBuffer(buffer *buf.Buffer) error {
+ 
+ func (c *replyConn) Close() error {
+ 	if !c.closed.Swap(true) && c.done() && !c.got.Load() {
+-		c.report()
++		c.report(1)
+ 	}
+ 	return c.Conn.Close()
+ }
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+new file mode 100644
+index 0000000..41325ef
+--- /dev/null
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -0,0 +1,130 @@
++package outboundgroup
++
++// CUSTOM #24: the round of a url-test (or fallback) group after its node in use failed. The node is held while
++// it is retested. When all tests fail the whole group is tested; meanwhile new connections may leave the node,
++// but nothing is saved, and the group goes back to it when it answers. A tap or a manual test ends the round.
++
++import (
++	"github.com/metacubex/mihomo/component/testingstate"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++type heldNode struct {
++	name      string
++	retesting bool // new connections stay on the node; false: the whole group is being tested
++}
++
++type heldRound struct {
++	proxy   C.Proxy
++	epoch   uint32
++	touched uint32
++	pinned  bool // the node was tapped
++}
++
++func (u *URLTest) member(name string) C.Proxy {
++	for _, proxy := range u.GetProxies(false) {
++		if proxy.Name() == name {
++			return proxy
++		}
++	}
++	return nil
++}
++
++// hold locks the round and keeps the group on the node; nil when the group is not using it or is busy.
++func (u *URLTest) hold(name string) *heldRound {
++	epoch, ok := u.lockRecover(u.testUrl)
++	if !ok {
++		return nil
++	}
++
++	proxy := u.fast(false)
++	if proxy.Name() != name {
++		u.recoverMux.Unlock()
++		return nil
++	}
++
++	round := &heldRound{proxy: proxy, epoch: epoch, touched: u.touched.Load(), pinned: u.selected == name}
++	u.held.Store(&heldNode{name: name, retesting: true})
++	u.fastSingle.Reset()
++
++	return round
++}
++
++func (u *URLTest) release() {
++	u.held.Store(nil)
++	u.fastSingle.Reset()
++	u.recoverMux.Unlock()
++}
++
++// run retests the held node, then the group when it does not answer, and releases the round.
++func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
++	defer u.release()
++	defer testingstate.Begin(u.Name())() // CUSTOM #185: the node, then the whole group
++
++	name := round.proxy.Name()
++	stopped := func() bool { return u.touched.Load() != round.touched || u.member(name) == nil }
++
++	if u.retest(round.proxy, u.testUrl, u.expectedStatus, tries, waitFirst, &round.epoch, u.fastSingle.Reset,
++		stopped) != retestFailed {
++		return
++	}
++
++	u.held.Store(&heldNode{name: name})
++	u.healthCheck()
++	defer u.pauseIfDead(u.testUrl, round.epoch)
++
++	if stopped() {
++		return // the user has chosen, or the node is gone
++	}
++
++	old := u.member(name)
++	if old == nil {
++		return
++	}
++
++	alive := old.AliveForTestUrl(u.testUrl)
++	u.held.Store(nil)
++
++	if !alive && u.anyAlive(u.testUrl) {
++		u.Repick()
++		return
++	}
++
++	// the old node answers, or nothing does: stay on it
++	u.fastNode = old
++	u.holdSave = false
++	u.forceFastest = false
++	if round.pinned {
++		u.selected = name
++	}
++	if alive {
++		u.writeFast()
++	}
++	u.fastSingle.Reset()
++	u.fast(false)
++}
++
++// recheck starts a round for a node in use that has just failed.
++func (u *URLTest) recheck(name string, tries int) {
++	if round := u.hold(name); round != nil {
++		u.run(round, tries, false)
++	}
++}
++
++// HoldNode CUSTOM #24: the node in use is about to be tested from outside (after a network change). The caller
++// must call the returned function once with the result; a failure counts as the first of the tests. nil: the
++// group is not using the node, or a round is running.
++func (u *URLTest) HoldNode(name string) func(failed bool) {
++	round := u.hold(name)
++	if round == nil {
++		return nil
++	}
++
++	return func(failed bool) {
++		if !failed {
++			u.release()
++			return
++		}
++		go u.run(round, retries-1, true)
++	}
++}
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index 8066784..12a47cf 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -4,6 +4,7 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"errors"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/adapter/provider" // CUSTOM #185
+@@ -31,11 +32,13 @@ type URLTest struct {
+ 	disableUDP     bool
+ 	fastNode       C.Proxy
+ 	fastSingle     *singledo.Single[C.Proxy]
+-	savedFast      string     // CUSTOM #185: the name last read from or written to the cache file
+-	holdSave       bool       // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
+-	lastFastScope  string     // CUSTOM #185: the profile this group was built from
+-	forceFastest   bool       // CUSTOM #185: the next pick drops the current node and takes the fastest
+-	replies        replyQueue // CUSTOM #24
++	savedFast      string                   // CUSTOM #185: the name last read from or written to the cache file
++	holdSave       bool                     // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
++	lastFastScope  string                   // CUSTOM #185: the profile this group was built from
++	forceFastest   bool                     // CUSTOM #185: the next pick drops the current node and takes the fastest
++	replies        replyQueue               // CUSTOM #24
++	held           atomic.Pointer[heldNode] // CUSTOM #24: the node of the running round
++	touched        atomic.Uint32            // CUSTOM #24: taps and manual tests, they end a round
+ }
+ 
+ func (u *URLTest) Now() string {
+@@ -70,6 +73,8 @@ func (u *URLTest) Set(name string) error {
+ }
+ 
+ func (u *URLTest) ForceSet(name string) {
++	u.touched.Add(1) // CUSTOM #24
++	u.held.Store(nil)
+ 	u.selected = name
+ 	u.fastSingle.Reset()
+ }
+@@ -96,7 +101,7 @@ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Co
+ 	}
+ 
+ 	if err == nil { // CUSTOM #24: nothing coming back checks the node too
+-		c = u.replies.watch(c, proxy, u.checkAfterFailure)
++		c = u.replies.watch(c, proxy, u.recheck)
+ 	}
+ 
+ 	return c, err
+@@ -129,6 +134,16 @@ func (u *URLTest) healthCheck() {
+ func (u *URLTest) fast(touch bool) C.Proxy {
+ 	elm, _, shared := u.fastSingle.Do(func() (C.Proxy, error) {
+ 		proxies := u.GetProxies(touch)
++		// CUSTOM #24: while its node is being retested the group does not leave it
++		if held := u.held.Load(); held != nil && held.retesting {
++			for _, proxy := range proxies {
++				if proxy.Name() == held.name {
++					u.fastNode = proxy
++					return proxy, nil
++				}
++			}
++		}
++
+ 		// CUSTOM #185: the current node is kept until it fails; order and speed of the others do not matter
+ 		force := u.forceFastest
+ 		u.forceFastest = false
+@@ -215,7 +230,7 @@ func (u *URLTest) restoreFast(proxies []C.Proxy) {
+ 
+ // CUSTOM #185: an automatic pick is written only when it changes and has a real delay.
+ func (u *URLTest) saveFast() {
+-	if u.holdSave {
++	if u.holdSave || u.held.Load() != nil { // CUSTOM #24: a node used meanwhile is not saved
+ 		return
+ 	}
+ 	u.writeFast()
+@@ -315,16 +330,10 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ 	return urlTest, nil
+ }
+ 
+-// CUSTOM #24 #185: after a failed connection test the node that failed; when it does not answer test the whole
+-// group and pick the fastest right away.
++// CUSTOM #24 #185: a failed connection retests the node (custom_retest.go). A late failure of a node the group
++// has already left starts nothing.
+ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+-	check := u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.testAndRepick)
+-	return func() {
+-		// a late failure of a node the group has already left starts nothing
+-		if u.fast(false).Name() == proxy.Name() {
+-			check()
+-		}
+-	}
++	return func() { u.recheck(proxy.Name(), retries) }
+ }
+ 
+ func (u *URLTest) testAndRepick() {
+@@ -339,9 +348,7 @@ func (u *URLTest) RecoverAll() {
+ 
+ // CheckNode CUSTOM #24: a card test or the home page probe of this node failed; nothing happens unless the group is using it.
+ func (u *URLTest) CheckNode(name string) {
+-	if proxy := u.fast(false); proxy.Name() == name {
+-		u.checkAfterFailure(proxy)()
+-	}
++	u.recheck(name, retries)
+ }
+ 
+ // NeedsPick CUSTOM #185: the nodes are loaded and neither the pin nor the saved pick is one of them.
