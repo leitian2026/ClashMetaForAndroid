@@ -5,11 +5,11 @@ import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.core.model.*
+import com.github.kr328.clash.service.custom.AutoGroupSelection // CUSTOM #185
 import com.github.kr328.clash.service.custom.NodeIpNotifier
 import com.github.kr328.clash.service.custom.NetworkRetest // CUSTOM #168
 import com.github.kr328.clash.service.custom.CarrierSwitch // CUSTOM (CUSTOM.md #169)
 import com.github.kr328.clash.service.custom.ProxyIpSourceRerun // CUSTOM #180
-import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
@@ -115,22 +115,13 @@ class ClashManager(private val context: Context) : IClashManager,
             val current = store.activeProfile ?: return@also
 
             if (it) {
-                SelectionDao().setSelected(Selection(current, group, name))
+                AutoGroupSelection.store(current, group, name) // CUSTOM #185
                 CarrierSwitch.clearSwitchResult(context) // CUSTOM #169: manual selection invalidates the old auto result
                 ProxyIpSourceRerun.onProxySelectionChanged(context, group, name) // CUSTOM #180: runs here in :background, where the core is
                 CustomConnections.query(CustomConnections.SORT_RETEST, "pick") // CUSTOM #185: the choice may bring a group into use
             } else {
                 SelectionDao().removeSelected(current, group)
             }
-        }
-    }
-
-    // CUSTOM (CUSTOM.md #185): a manual test of a url-test group also drops the stored tap, or a reload would pin it again.
-    private suspend fun forgetAutoPin(group: String) {
-        val current = store.activeProfile ?: return
-        if (SelectionDao().querySelections(current).none { it.proxy == group }) return
-        if (Clash.queryGroup(group, ProxySort.Default).type == "URLTest") {
-            SelectionDao().removeSelected(current, group)
         }
     }
 
@@ -145,7 +136,6 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override suspend fun healthCheck(group: String) {
-        forgetAutoPin(group) // CUSTOM #185
         return Clash.healthCheck(group).await()
     }
 

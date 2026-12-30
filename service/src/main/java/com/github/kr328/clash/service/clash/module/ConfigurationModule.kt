@@ -5,6 +5,7 @@ import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.service.StatusProvider
+import com.github.kr328.clash.service.custom.AutoGroupSelection // CUSTOM #185
 import com.github.kr328.clash.service.custom.ProxyIpSourceRerun // CUSTOM #180
 import com.github.kr328.clash.service.custom.CoreLoadedState // CUSTOM #180
 import com.github.kr328.clash.service.data.ImportedDao
@@ -61,11 +62,12 @@ class ConfigurationModule(service: Service) : Module<ConfigurationModule.LoadExc
 
                 Clash.load(service.importedDir.resolve(active.uuid.toString())).await()
 
-                val remove = SelectionDao().querySelections(active.uuid)
-                    .filterNot { Clash.patchSelector(it.proxy, it.selected) }
-                    .map { it.proxy }
+                val (restored, failed) = SelectionDao().querySelections(active.uuid)
+                    .partition { Clash.patchSelector(it.proxy, it.selected) }
+                // CUSTOM #185: applied once, from here on the core remembers the node of an automatic group
+                val handedOver = restored.filter { AutoGroupSelection.isAuto(it.proxy) }
 
-                SelectionDao().removeSelections(active.uuid, remove)
+                SelectionDao().removeSelections(active.uuid, (failed + handedOver).map { it.proxy })
 
                 StatusProvider.currentProfile = active.name
                 CoreLoadedState.markLoaded() // CUSTOM #180: Clash.load completed successfully

@@ -1,0 +1,221 @@
+diff --git a/adapter/outboundgroup/parser.go b/adapter/outboundgroup/parser.go
+index e97f8da..28cdbfe 100644
+--- a/adapter/outboundgroup/parser.go
++++ b/adapter/outboundgroup/parser.go
+@@ -200,12 +200,8 @@ func ParseProxyGroup(config map[string]any, proxyMap map[string]C.Proxy, provide
+ 		}
+ 		return NewSelector(groupOption, opt, emptyFallback, providers)
+ 	case "fallback":
+-		opt := FallbackOption{}
+-		err = decoder.Decode(config, &opt)
+-		if err != nil {
+-			return nil, err
+-		}
+-		return NewFallback(groupOption, opt, emptyFallback, providers)
++		// CUSTOM #185: picks like url-test (stay until the node fails), shown as fallback
++		return NewURLTest(groupOption, URLTestOption{asFallback: true}, emptyFallback, providers)
+ 	case "load-balance":
+ 		opt := LoadBalanceOption{}
+ 		err = decoder.Decode(config, &opt)
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index e2323cf..c0f6ba3 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -11,12 +11,14 @@ import (
+ 	"github.com/metacubex/mihomo/common/singledo"
+ 	"github.com/metacubex/mihomo/common/utils"
+ 	"github.com/metacubex/mihomo/component/profile/cachefile" // CUSTOM #185
++	"github.com/metacubex/mihomo/component/testingstate"      // CUSTOM #185
+ 	C "github.com/metacubex/mihomo/constant"
+ 	P "github.com/metacubex/mihomo/constant/provider"
+ )
+ 
+ type URLTestOption struct {
+-	Tolerance uint16 `group:"tolerance,omitempty"`
++	Tolerance  uint16 `group:"tolerance,omitempty"`
++	asFallback bool   // CUSTOM #185: a fallback group picks the same way, it only keeps its type
+ }
+ 
+ type URLTest struct {
+@@ -31,6 +33,7 @@ type URLTest struct {
+ 	savedFast      string // CUSTOM #185: the name last read from or written to the cache file
+ 	holdSave       bool   // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
+ 	lastFastScope  string // CUSTOM #185: the profile this group was built from
++	forceFastest   bool   // CUSTOM #185: the next pick drops the current node and takes the fastest
+ }
+ 
+ func (u *URLTest) Now() string {
+@@ -48,7 +51,16 @@ func (u *URLTest) Set(name string) error {
+ 	if p == nil {
+ 		return errors.New("proxy not exist")
+ 	}
++	// CUSTOM #185: a tapped node that failed its last test is tested again, otherwise the pick would drop it
++	if !p.AliveForTestUrl(u.testUrl) {
++		defer testingstate.Begin(u.Name())()
++		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
++		defer cancel()
++		status, _ := utils.NewUnsignedRanges[uint16](u.expectedStatus)
++		_, _ = p.URLTest(ctx, u.testUrl, status)
++	}
+ 	u.ForceSet(name)
++	u.fast(false) // CUSTOM #185: remembered right away
+ 	return nil
+ }
+ 
+@@ -107,61 +119,58 @@ func (u *URLTest) healthCheck() {
+ func (u *URLTest) fast(touch bool) C.Proxy {
+ 	elm, _, shared := u.fastSingle.Do(func() (C.Proxy, error) {
+ 		proxies := u.GetProxies(touch)
++		// CUSTOM #185: the current node is kept until it fails; order and speed of the others do not matter
++		force := u.forceFastest
++		u.forceFastest = false
++
+ 		if u.selected != "" {
+ 			for _, proxy := range proxies {
+-				if !proxy.AliveForTestUrl(u.testUrl) {
++				if proxy.Name() != u.selected {
+ 					continue
+ 				}
+-				if proxy.Name() == u.selected {
++				if proxy.AliveForTestUrl(u.testUrl) {
+ 					u.fastNode = proxy
+-					u.writeFast() // CUSTOM #185: a tapped node is remembered too
++					u.remember() // a tapped node is remembered even before its first result
+ 					return proxy, nil
+ 				}
++				u.selected = "" // it failed: pick another one and do not come back to it
++				break
+ 			}
+ 		}
+ 
+-		if u.savedFast == "" { // CUSTOM #185: retried, the first call may come before the providers are loaded
+-			u.restoreFast(proxies) // CUSTOM #185
++		if u.savedFast == "" { // retried, the first call may come before the providers are loaded
++			u.restoreFast(proxies)
+ 		}
+ 
+-		fast := proxies[0]
+-		minDelay := fast.LastDelayForTestUrl(u.testUrl)
+-		fastNotExist := true
+-
+-		for _, proxy := range proxies[1:] {
++		// the current node is looked up by name: a provider update replaces the objects and their results
++		var current, fastest C.Proxy
++		minDelay := uint16(0xffff)
++		for _, proxy := range proxies {
+ 			if u.fastNode != nil && proxy.Name() == u.fastNode.Name() {
+-				fastNotExist = false
++				current = proxy
+ 			}
+-
+ 			if !proxy.AliveForTestUrl(u.testUrl) {
+ 				continue
+ 			}
+-
+-			delay := proxy.LastDelayForTestUrl(u.testUrl)
+-			if delay < minDelay {
+-				fast = proxy
++			if delay := proxy.LastDelayForTestUrl(u.testUrl); delay < minDelay {
++				fastest = proxy
+ 				minDelay = delay
+ 			}
+-
+-		}
+-		// CUSTOM #185: the first node is a member like the others (the loop above starts at the second one). And
+-		// without a real result to switch to, stay on the current node instead of falling back to the first card.
+-		if u.fastNode != nil && proxies[0].Name() == u.fastNode.Name() {
+-			fastNotExist = false
+-		}
+-		if u.fastNode != nil && !fastNotExist && (!fast.AliveForTestUrl(u.testUrl) || fast.LastDelayForTestUrl(u.testUrl) == 0xffff) {
+-			return u.fastNode, nil
+ 		}
+-		// CUSTOM #185: keep the restored node until its own first result (a failed test makes it not alive)
+-		if u.fastNode != nil && u.fastNode.Name() == u.savedFast && (!fastNotExist || proxies[0].Name() == u.savedFast) &&
+-			u.fastNode.AliveForTestUrl(u.testUrl) && u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
+-			return u.fastNode, nil
+-		}
+-		// tolerance
+-		if u.fastNode == nil || fastNotExist || !u.fastNode.AliveForTestUrl(u.testUrl) || u.fastNode.LastDelayForTestUrl(u.testUrl) > fast.LastDelayForTestUrl(u.testUrl)+u.tolerance {
+-			u.fastNode = fast
++
++		// savedFast: a node that was only a placeholder (no record, nothing tested) is not kept
++		keep := !force && current != nil && current.Name() == u.savedFast && current.AliveForTestUrl(u.testUrl)
++		switch {
++		case keep:
++			u.fastNode = current
++		case fastest != nil:
++			u.fastNode = fastest
++		case current != nil: // nothing better is known: stay
++			u.fastNode = current
++		default:
++			u.fastNode = proxies[0]
+ 		}
+-		u.saveFast() // CUSTOM #185
++		u.saveFast()
+ 		return u.fastNode, nil
+ 	})
+ 	if shared && touch { // a shared fastSingle.Do() may cause providers untouched, so we touch them again
+@@ -171,15 +180,15 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 	return elm
+ }
+ 
+-// CUSTOM #185: pick again right after a latency test instead of serving the cached pick for up to 10 s
++// CUSTOM #185: take the fastest node right after a manual test, or the test that followed a failure
+ func (u *URLTest) Repick() {
+ 	u.holdSave = false
++	u.forceFastest = true
+ 	u.fastSingle.Reset()
+ 	u.fast(false)
+ }
+ 
+-// CUSTOM #185: start from the node picked before the restart, if the group still has it. Not a pin (selected
+-// stays empty), so the next test results switch away from it as usual.
++// CUSTOM #185: start from the node used before the restart, if the group still has it.
+ func (u *URLTest) restoreFast(proxies []C.Proxy) {
+ 	name := cachefile.Cache().LastFast(u.lastFastScope, u.Name())
+ 	if name == "" {
+@@ -194,7 +203,7 @@ func (u *URLTest) restoreFast(proxies []C.Proxy) {
+ 	}
+ }
+ 
+-// CUSTOM #185: written only when the pick changes and has a real delay; off the dialing goroutine.
++// CUSTOM #185: an automatic pick is written only when it changes and has a real delay.
+ func (u *URLTest) saveFast() {
+ 	if u.holdSave {
+ 		return
+@@ -202,10 +211,17 @@ func (u *URLTest) saveFast() {
+ 	u.writeFast()
+ }
+ 
+-// CUSTOM #185: a tapped node comes here directly, it does not depend on a test that is running or was dropped.
+ func (u *URLTest) writeFast() {
++	if u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
++		return
++	}
++	u.remember()
++}
++
++// CUSTOM #185: written only when the name changes; off the dialing goroutine.
++func (u *URLTest) remember() {
+ 	name := u.fastNode.Name()
+-	if name == u.savedFast || u.fastNode.LastDelayForTestUrl(u.testUrl) == 0xffff {
++	if name == u.savedFast {
+ 		return
+ 	}
+ 	u.savedFast = name
+@@ -260,10 +276,14 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ 	if emptyFallback == nil {
+ 		return nil, errors.New("empty fallback proxy not exist")
+ 	}
++	groupType := C.URLTest
++	if urlTestOption.asFallback { // CUSTOM #185
++		groupType = C.Fallback
++	}
+ 	urlTest := &URLTest{
+ 		GroupBase: NewGroupBase(GroupBaseOption{
+ 			Name:           option.Name,
+-			Type:           C.URLTest,
++			Type:           groupType,
+ 			Hidden:         option.Hidden,
+ 			Icon:           option.Icon,
+ 			Filter:         option.Filter,
