@@ -38,7 +38,13 @@ func TestRuleTargets() {
 				url = testURLOf(node)
 			}
 
-			_, _ = node.URLTest(ctx, url, nil)
+			users := groupsUsing(node.Name()) // read before the test: a failed node is left at the next pick
+
+			if _, err := node.URLTest(ctx, url, nil); err != nil {
+				for _, user := range users {
+					go user.RecoverAll()
+				}
+			}
 		}(target.node, target.url, target.group)
 	}
 }

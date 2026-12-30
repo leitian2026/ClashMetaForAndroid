@@ -118,6 +118,10 @@ func probeReach(node string) {
 		notifyNow()
 	}
 
+	if ms < 0 {
+		checkUsedNode(node) // CUSTOM #24
+	}
+
 	// A probe that was already running when the screen turned on may have delayed this pending probe.
 	processPendingScreenWork()
 }

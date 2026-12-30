@@ -1,0 +1,304 @@
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+index 1fde7d3..0ccbced 100644
+--- a/adapter/outboundgroup/custom_recover.go
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -33,7 +33,25 @@ func (gb *GroupBase) anyAlive(url string) bool {
+ 	return false
+ }
+ 
+-// afterFailure builds the function onDialFailed calls. switched (may be nil) drops a cached pick after the
++// answers tests the node that failed on its own.
++func (gb *GroupBase) answers(proxy C.Proxy, url, expected string, switched func()) bool {
++	status, err := utils.NewUnsignedRanges[uint16](expected)
++	if err != nil {
++		status = nil
++	}
++
++	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(gb.testTimeout)*time.Millisecond)
++	defer cancel()
++
++	_, err = proxy.URLTest(ctx, url, status)
++	if switched != nil {
++		switched()
++	}
++
++	return err == nil && proxy.AliveForTestUrl(url)
++}
++
++// afterFailure builds the function onDialFailed calls; proxy nil: the node is already known to fail. switched (may be nil) drops a cached pick after the
+ // node's new result; full tests the whole group.
+ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched, full func()) func() {
+ 	return func() {
+@@ -50,20 +68,7 @@ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched,
+ 
+ 		defer testingstate.Begin(gb.Name())() // CUSTOM #185: the node, then the whole group
+ 
+-		status, err := utils.NewUnsignedRanges[uint16](expected)
+-		if err != nil {
+-			status = nil
+-		}
+-
+-		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(gb.testTimeout)*time.Millisecond)
+-		defer cancel()
+-
+-		_, err = proxy.URLTest(ctx, url, status)
+-		if switched != nil {
+-			switched()
+-		}
+-
+-		if err == nil && proxy.AliveForTestUrl(url) {
++		if proxy != nil && gb.answers(proxy, url, expected, switched) {
+ 			return
+ 		}
+ 
+diff --git a/adapter/outboundgroup/custom_reply.go b/adapter/outboundgroup/custom_reply.go
+new file mode 100644
+index 0000000..3f7105f
+--- /dev/null
++++ b/adapter/outboundgroup/custom_reply.go
+@@ -0,0 +1,165 @@
++package outboundgroup
++
++// CUSTOM #24: a connection that sent data and got nothing back also checks the node. No timer: the time is noted
++// when the data is sent and looked at when the connection fails or closes, or when the next one is dialed.
++
++import (
++	"container/list"
++	"context"
++	"errors"
++	"net"
++	"os"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/metacubex/mihomo/common/buf"
++	N "github.com/metacubex/mihomo/common/net"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++const replyTimeout = 10 * time.Second
++
++// replyQueue holds the connections of a group still waiting for their first byte, oldest first, so that only the
++// front has to be looked at.
++type replyQueue struct {
++	mux     sync.Mutex
++	waiting list.List
++}
++
++type replyConn struct {
++	C.Conn
++	queue *replyQueue
++	check func() // tests the node, then the group when it does not answer
++
++	written  atomic.Bool
++	got      atomic.Bool
++	closed   atomic.Bool
++	reported atomic.Bool
++
++	element *list.Element // guarded by queue.mux
++	since   int64         // guarded by queue.mux, unix nanoseconds: wall clock, it goes on while the phone sleeps
++}
++
++func (q *replyQueue) watch(c C.Conn, proxy C.Proxy, check func(C.Proxy) func()) C.Conn {
++	switch proxy.Type() {
++	case C.Direct, C.Compatible, C.Reject, C.Pass, C.RejectDrop:
++		return c
++	}
++	return &replyConn{Conn: c, queue: q, check: func() { check(proxy)() }}
++}
++
++// checkOverdue is called before a new connection is dialed.
++func (q *replyQueue) checkOverdue() {
++	q.mux.Lock()
++	defer q.mux.Unlock()
++
++	limit := time.Now().UnixNano() - int64(replyTimeout)
++	for front := q.waiting.Front(); front != nil; front = q.waiting.Front() {
++		c := front.Value.(*replyConn)
++		if c.since > limit {
++			return
++		}
++		q.waiting.Remove(front)
++		c.element = nil
++		c.report()
++	}
++}
++
++func (c *replyConn) wait() {
++	c.queue.mux.Lock()
++	defer c.queue.mux.Unlock()
++
++	if c.element == nil && c.since == 0 && !c.got.Load() && !c.closed.Load() {
++		c.since = time.Now().UnixNano()
++		c.element = c.queue.waiting.PushBack(c)
++	}
++}
++
++// done takes the connection out of the queue and tells whether it had waited too long.
++func (c *replyConn) done() (overdue bool) {
++	c.queue.mux.Lock()
++	defer c.queue.mux.Unlock()
++
++	if c.element != nil {
++		c.queue.waiting.Remove(c.element)
++		c.element = nil
++	}
++	return c.since != 0 && time.Now().UnixNano()-c.since >= int64(replyTimeout)
++}
++
++// report checks at most once per connection; the check runs on its own goroutine.
++func (c *replyConn) report() {
++	if !c.reported.Swap(true) {
++		go c.check()
++	}
++}
++
++func (c *replyConn) afterRead(n int, err error) {
++	if c.got.Load() {
++		return
++	}
++	if n > 0 {
++		c.got.Store(true)
++		c.done()
++		return
++	}
++	// our own Close and deadlines are not the node's fault
++	if err == nil || !c.written.Load() || c.closed.Load() || errors.Is(err, os.ErrDeadlineExceeded) ||
++		errors.Is(err, net.ErrClosed) || errors.Is(err, context.Canceled) {
++		return
++	}
++	c.done()
++	c.report()
++}
++
++func (c *replyConn) Read(b []byte) (int, error) {
++	n, err := c.Conn.Read(b)
++	c.afterRead(n, err)
++	return n, err
++}
++
++func (c *replyConn) ReadBuffer(buffer *buf.Buffer) error {
++	err := c.Conn.ReadBuffer(buffer)
++	c.afterRead(buffer.Len(), err)
++	return err
++}
++
++// beforeWrite starts the wait with the first real data; an empty write only opens the connection.
++func (c *replyConn) beforeWrite(size int) {
++	if !c.written.Load() {
++		c.written.Store(true)
++	}
++	if size > 0 && !c.got.Load() {
++		c.wait()
++	}
++}
++
++func (c *replyConn) Write(b []byte) (int, error) {
++	c.beforeWrite(len(b))
++	return c.Conn.Write(b)
++}
++
++func (c *replyConn) WriteBuffer(buffer *buf.Buffer) error {
++	c.beforeWrite(buffer.Len())
++	return c.Conn.WriteBuffer(buffer)
++}
++
++func (c *replyConn) Close() error {
++	if !c.closed.Swap(true) && c.done() && !c.got.Load() {
++		c.report()
++	}
++	return c.Conn.Close()
++}
++
++func (c *replyConn) Upstream() any {
++	return c.Conn
++}
++
++// Once data went both ways the relay may step around this wrapper.
++func (c *replyConn) ReaderReplaceable() bool         { return c.got.Load() }
++func (c *replyConn) ReaderPossiblyReplaceable() bool { return !c.got.Load() }
++func (c *replyConn) WriterReplaceable() bool         { return c.got.Load() }
++func (c *replyConn) WriterPossiblyReplaceable() bool { return !c.got.Load() }
++
++var _ N.ExtendedConn = (*replyConn)(nil)
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index 81b9c32..f41f2db 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -30,10 +30,11 @@ type URLTest struct {
+ 	disableUDP     bool
+ 	fastNode       C.Proxy
+ 	fastSingle     *singledo.Single[C.Proxy]
+-	savedFast      string // CUSTOM #185: the name last read from or written to the cache file
+-	holdSave       bool   // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
+-	lastFastScope  string // CUSTOM #185: the profile this group was built from
+-	forceFastest   bool   // CUSTOM #185: the next pick drops the current node and takes the fastest
++	savedFast      string     // CUSTOM #185: the name last read from or written to the cache file
++	holdSave       bool       // CUSTOM #185: a stoppable test is running or was dropped, its partial results are not saved
++	lastFastScope  string     // CUSTOM #185: the profile this group was built from
++	forceFastest   bool       // CUSTOM #185: the next pick drops the current node and takes the fastest
++	replies        replyQueue // CUSTOM #24
+ }
+ 
+ func (u *URLTest) Now() string {
+@@ -61,6 +62,9 @@ func (u *URLTest) Set(name string) error {
+ 	}
+ 	u.ForceSet(name)
+ 	u.fast(false) // CUSTOM #185: remembered right away
++	if !p.AliveForTestUrl(u.testUrl) {
++		go u.RecoverAll() // CUSTOM #24: the tapped node does not answer
++	}
+ 	return nil
+ }
+ 
+@@ -71,6 +75,7 @@ func (u *URLTest) ForceSet(name string) {
+ 
+ // DialContext implements C.ProxyAdapter
+ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Conn, err error) {
++	u.replies.checkOverdue() // CUSTOM #24
+ 	proxy := u.fast(true)
+ 	c, err = proxy.DialContext(ctx, metadata)
+ 	if err == nil {
+@@ -89,6 +94,10 @@ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Co
+ 		})
+ 	}
+ 
++	if err == nil { // CUSTOM #24: nothing coming back checks the node too
++		c = u.replies.watch(c, proxy, u.checkAfterFailure)
++	}
++
+ 	return c, err
+ }
+ 
+@@ -308,10 +317,7 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ // CUSTOM #24 #185: after a failed connection test the node that failed; when it does not answer test the whole
+ // group and pick the fastest right away.
+ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+-	check := u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, func() {
+-		u.healthCheck()
+-		u.Repick()
+-	})
++	check := u.afterFailure(proxy, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.testAndRepick)
+ 	return func() {
+ 		// a late failure of a node the group has already left starts nothing
+ 		if u.fast(false).Name() == proxy.Name() {
+@@ -320,7 +326,17 @@ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+ 	}
+ }
+ 
+-// CheckNode CUSTOM #24: a card test of this node failed; nothing happens unless the group is using it.
++func (u *URLTest) testAndRepick() {
++	u.healthCheck()
++	u.Repick()
++}
++
++// RecoverAll CUSTOM #24: the node in use has just failed a test of its own: test the whole group.
++func (u *URLTest) RecoverAll() {
++	u.afterFailure(nil, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.testAndRepick)()
++}
++
++// CheckNode CUSTOM #24: a card test or the home page probe of this node failed; nothing happens unless the group is using it.
+ func (u *URLTest) CheckNode(name string) {
+ 	if proxy := u.fast(false); proxy.Name() == name {
+ 		u.checkAfterFailure(proxy)()

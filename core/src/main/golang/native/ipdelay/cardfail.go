@@ -1,11 +1,35 @@
 package ipdelay
 
-// CUSTOM (CUSTOM.md #24, not upstream): a card test without one answering address hands the node to the groups that
-// are using it; each tests it the way its own test does and only then the whole group.
+// CUSTOM (CUSTOM.md #24, not upstream): a test outside the groups found a node not answering: the groups that are
+// using it take over (a card test, the home page probe, the test after a network change).
 
-type nodeChecker interface{ CheckNode(string) }
+type nodeChecker interface {
+	Now() string
+	CheckNode(string) // tests the node again, then the group
+	RecoverAll()      // tests the group
+}
 
-// CheckFailedCard is called after TestNode. It returns at once; the group tests run on.
+// groupsUsing are the auto groups the rules go through whose node in use is this one.
+func groupsUsing(name string) []nodeChecker {
+	var out []nodeChecker
+
+	for _, group := range autoGroupsInUse() {
+		if checker, ok := group.autoPicker.(nodeChecker); ok && checker.Now() == name {
+			out = append(out, checker)
+		}
+	}
+
+	return out
+}
+
+// checkUsedNode returns at once; the tests run on.
+func checkUsedNode(name string) {
+	for _, group := range groupsUsing(name) {
+		go group.CheckNode(name)
+	}
+}
+
+// CheckFailedCard is called after TestNode.
 func CheckFailedCard(name string) {
 	lock.RLock()
 	list := results[name]
@@ -17,9 +41,5 @@ func CheckFailedCard(name string) {
 		}
 	}
 
-	for _, group := range autoGroupsInUse() {
-		if checker, ok := group.autoPicker.(nodeChecker); ok {
-			go checker.CheckNode(name)
-		}
-	}
+	checkUsedNode(name)
 }
