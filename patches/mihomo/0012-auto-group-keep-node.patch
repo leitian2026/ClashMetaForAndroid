@@ -33,7 +33,7 @@ index e2323cf..c0f6ba3 100644
  type URLTestOption struct {
 -	Tolerance uint16 `group:"tolerance,omitempty"`
 +	Tolerance  uint16 `group:"tolerance,omitempty"`
-+	asFallback bool   // CUSTOM #185: a fallback group picks the same way, it only keeps its type
++	asFallback bool   `group:"-"` // CUSTOM #185: a fallback group picks the same way, it only keeps its type
  }
  
  type URLTest struct {
