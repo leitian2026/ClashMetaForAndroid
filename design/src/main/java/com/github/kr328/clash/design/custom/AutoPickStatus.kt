@@ -10,6 +10,9 @@ data class AutoPickStatus(val items: List<Item>) {
         fun seconds(): Int = ((System.currentTimeMillis() - since) / 1000).coerceAtLeast(0).toInt()
 
         fun text(context: Context): String = context.getString(R.string.custom_auto_pick_testing, group, seconds())
+
+        /** The group's own tab: its place says which group, so the name is left out. */
+        fun tabText(context: Context): String = context.getString(R.string.custom_auto_pick_testing_tab, seconds())
     }
 
     val groups: Set<String> = items.mapTo(HashSet()) { it.group }

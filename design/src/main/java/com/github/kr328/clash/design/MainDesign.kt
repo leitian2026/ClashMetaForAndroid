@@ -59,7 +59,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setAutoPick(status: com.github.kr328.clash.design.custom.AutoPickStatus?) { // CUSTOM #185
         withContext(Dispatchers.Main) {
-            binding.customIp = customAutoPick.status(status)
+            binding.customTesting = customAutoPick.status(status)
         }
     }
 
@@ -72,7 +72,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun tickUptime() { // CUSTOM: changes.md #174 (called by the existing 1 s ticker; rebuilds the text once a minute)
         customIssuesFeed.tickAge() // CUSTOM: changes.md #180 (once-a-minute age text of the country-IP line)
-        customAutoPick.tick()?.let { withContext(Dispatchers.Main) { binding.customIp = it } } // CUSTOM #185
+        customAutoPick.tick()?.let { withContext(Dispatchers.Main) { binding.customTesting = it } } // CUSTOM #185
         if (!customUptime.changed()) return
         withContext(Dispatchers.Main) {
             binding.uptime = customUptime.text()
@@ -81,7 +81,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setCustomCards(running: Boolean, state: TunnelState) {
         withContext(Dispatchers.Main) {
-            binding.customIp = customAutoPick.usual(customCards.update(running, state)) // CUSTOM #185
+            binding.customIp = customCards.update(running, state)
         }
     }
 

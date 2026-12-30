@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="custom_auto_pick_testing">%1$s testing %2$ds</string>
-    <string name="custom_auto_pick_testing_more">%1$s and others (%2$d) testing %3$ds</string>
+    <string name="custom_auto_pick_testing">testing %2$ds · %1$s</string>
+    <string name="custom_auto_pick_testing_more">testing %3$ds · %1$s and others (%2$d)</string>
+    <string name="custom_auto_pick_testing_tab">testing %1$ds</string>
 </resources>

@@ -30,6 +30,14 @@ class LargeActionCard @JvmOverloads constructor(
             binding.subtextView.text = com.github.kr328.clash.design.custom.CheckMark.paint(context, value) // CUSTOM (CUSTOM.md #57): ✓ green, ✗ red
         }
 
+    /** CUSTOM #185: keeps a subtext that changes every second on one line, so the card's height stays. */
+    fun setSubtextSingleLine(value: Boolean) {
+        if ((binding.subtextView.maxLines == 1) == value) return
+
+        binding.subtextView.isSingleLine = value
+        binding.subtextView.ellipsize = if (value) android.text.TextUtils.TruncateAt.END else null
+    }
+
     var icon: Drawable?
         get() = binding.iconView.background
         set(value) {

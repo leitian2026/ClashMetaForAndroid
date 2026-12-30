@@ -30,6 +30,9 @@
             name="customIp"
             type="String" /> <!-- CUSTOM (CUSTOM.md #7): " · flag ip", appended to the proxy card subtext -->
         <variable
+            name="customTesting"
+            type="String" /> <!-- CUSTOM: changes.md #185: one line replacing the proxy card subtext while a test runs -->
+        <variable
             name="uptime"
             type="String" /> <!-- CUSTOM: changes.md #174: "1h 23m" after the running text; null = plain running text -->
 
@@ -153,7 +156,8 @@
                     android:layout_marginVertical="@dimen/main_card_margin_vertical"
                     android:onClick="@{() -> self.request(Request.OpenProxy)}"
                     app:icon="@drawable/ic_baseline_apps"
-                    app:subtext="@{customIp == null ? mode : mode + customIp}"
+                    app:subtext="@{customTesting != null ? customTesting : (customIp == null ? mode : mode + customIp)}"
+                    app:subtextSingleLine="@{customTesting != null}"
                     app:text="@string/proxy" />
 
                 <com.github.kr328.clash.design.view.LargeActionCard

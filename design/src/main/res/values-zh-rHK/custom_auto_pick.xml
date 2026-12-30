@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="custom_auto_pick_testing">%1$s 測速中 %2$d秒</string>
-    <string name="custom_auto_pick_testing_more">%1$s 等%2$d組 測速中 %3$d秒</string>
+    <string name="custom_auto_pick_testing">測速中 %2$d秒 · %1$s</string>
+    <string name="custom_auto_pick_testing_more">測速中 %3$d秒 · %1$s 等%2$d組</string>
+    <string name="custom_auto_pick_testing_tab">測速中 %1$d秒</string>
 </resources>
