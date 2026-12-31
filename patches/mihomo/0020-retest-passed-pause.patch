@@ -1,6 +1,6 @@
 diff --git a/adapter/outboundgroup/custom_passed.go b/adapter/outboundgroup/custom_passed.go
 new file mode 100644
-index 0000000..f431932
+index 0000000..94a6d2d
 --- /dev/null
 +++ b/adapter/outboundgroup/custom_passed.go
 @@ -0,0 +1,33 @@
@@ -38,9 +38,18 @@ index 0000000..f431932
 +	return left > 0 && left <= passedPause // more than the pause: the clock was set back
 +}
 diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
-index ce62f71..76522a7 100644
+index ce62f71..c200fb7 100644
 --- a/adapter/outboundgroup/custom_recover.go
 +++ b/adapter/outboundgroup/custom_recover.go
+@@ -16,7 +16,7 @@ import (
+ 
+ const (
+ 	deadPause    = 5 * time.Minute
+-	retries      = 3               // tests of the failed node before the whole group is tested
++	retries      = 4               // tests of the failed node before the whole group is tested
+ 	retryGap     = 2 * time.Second // between two of them
+ 	retryTimeout = 3 * time.Second // of each, when there is more than one
+ )
 @@ -83,11 +83,13 @@ func (gb *GroupBase) retest(proxy C.Proxy, url, expected string, tries int, wait
  			return retestAborted
  		}
