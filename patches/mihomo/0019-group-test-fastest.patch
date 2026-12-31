@@ -1,0 +1,27 @@
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+index e398013..bdf41d7 100644
+--- a/adapter/outboundgroup/custom_retest.go
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -2,7 +2,8 @@ package outboundgroup
+ 
+ // CUSTOM #24: the round of a url-test (or fallback) group after its node in use failed. The node is held while
+ // it is retested. When all tests fail the whole group is tested; meanwhile new connections may leave the node,
+-// but nothing is saved, and the group goes back to it when it answers. A tap or a manual test ends the round.
++// but nothing is saved. Without a stop value the group goes back to it when it answers; with one, the first node
++// below it is used, else the fastest. A tap or a manual test ends the round.
+ 
+ import (
+ 	"github.com/metacubex/mihomo/component/testingstate"
+@@ -93,7 +94,11 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	alive := old.AliveForTestUrl(u.testUrl)
+ 	u.held.Store(nil)
+ 
+-	if !alive && best != nil {
++	// with a stop value and no node below it, the fastest one wins, the old node included
++	if best != nil && (!alive || stopBelow.Load() > 0) {
++		if round.pinned && best.Name() == name {
++			u.selected = name
++		}
+ 		u.take(best)
+ 		return
+ 	}
