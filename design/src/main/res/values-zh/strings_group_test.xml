@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CUSTOM (CUSTOM.md #185) -->
+<resources>
+    <string name="custom_group_test_stop">整组测速：低于此值即停 (ms)</string>
+    <string name="custom_group_test_warn">整组测速：超过此值提示 (ms)</string>
+    <string name="custom_group_test_hint">毫秒，留空为不启用</string>
+    <string name="custom_group_test_ms">%1$d ms</string>
+    <string name="custom_group_test_over">最快节点超过 %1$d ms</string>
+    <string name="custom_group_test_reset">重置</string>
+</resources>

@@ -1,0 +1,328 @@
+diff --git a/adapter/outboundgroup/custom_grouptest.go b/adapter/outboundgroup/custom_grouptest.go
+new file mode 100644
+index 0000000..03e370e
+--- /dev/null
++++ b/adapter/outboundgroup/custom_grouptest.go
+@@ -0,0 +1,214 @@
++package outboundgroup
++
++// CUSTOM #185: the group test of a url-test (or fallback) group. Nodes are tested in the order of their last
++// results, 10 side by side; once one answers below the stop value no new test starts. The results are kept in a
++// file for the next order. Power: nothing runs by itself; the file is written once per group test, on change.
++
++import (
++	"context"
++	"encoding/json"
++	"os"
++	"sort"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/metacubex/mihomo/adapter/provider"
++	"github.com/metacubex/mihomo/common/utils"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++const (
++	rankUnknown = 0xfffe // never tested: after the ones that answered
++	rankFailed  = 0xffff
++)
++
++var stopBelow, warnAbove, overLimit atomic.Int32 // milliseconds, 0 = not set
++
++// SetGroupTestLimits takes the two values of the override page.
++func SetGroupTestLimits(stop, warn int) {
++	if stop < 0 {
++		stop = 0
++	}
++	if warn < 0 {
++		warn = 0
++	}
++	stopBelow.Store(int32(stop))
++	warnAbove.Store(int32(warn))
++	if warn <= 0 {
++		overLimit.Store(0)
++	}
++}
++
++// OverLimit is the warning value when even the fastest node of the last group test was above it, else 0.
++func OverLimit() int { return int(overLimit.Load()) }
++
++// ClearOverLimit drops the warning; nothing is tested.
++func ClearOverLimit() { overLimit.Store(0) }
++
++var testOrder struct {
++	sync.Mutex
++	groups map[string]map[string]uint16 // group -> node -> last delay
++}
++
++func testOrderPath() string { return C.Path.Resolve("custom_group_test_order.json") }
++
++// loadTestOrder is called with the lock held.
++func loadTestOrder() {
++	if testOrder.groups != nil {
++		return
++	}
++	if data, err := os.ReadFile(testOrderPath()); err == nil {
++		_ = json.Unmarshal(data, &testOrder.groups)
++	}
++	if testOrder.groups == nil {
++		testOrder.groups = map[string]map[string]uint16{}
++	}
++}
++
++func (u *URLTest) orderKey() string { return u.lastFastScope + "/" + u.Name() }
++
++// ordered: first, then the nodes that answered (fastest first), then new ones, then the failed ones.
++func (u *URLTest) ordered(first string) []C.Proxy {
++	proxies := append([]C.Proxy(nil), u.GetProxies(false)...)
++
++	testOrder.Lock()
++	defer testOrder.Unlock()
++	loadTestOrder()
++	last := testOrder.groups[u.orderKey()]
++
++	rank := func(p C.Proxy) int {
++		if p.Name() == first {
++			return -1
++		}
++		if delay, ok := last[p.Name()]; ok {
++			return int(delay)
++		}
++		return rankUnknown
++	}
++	sort.SliceStable(proxies, func(i, j int) bool { return rank(proxies[i]) < rank(proxies[j]) })
++
++	return proxies
++}
++
++// record keeps the results of the tested nodes and judges the warning value by the fastest of them.
++func (u *URLTest) record(tested []C.Proxy) (best C.Proxy) {
++	results := map[string]uint16{}
++	fastest := uint16(rankFailed)
++	for _, p := range tested {
++		delay := p.LastDelayForTestUrl(u.testUrl)
++		switch {
++		case !p.AliveForTestUrl(u.testUrl):
++			results[p.Name()] = rankFailed
++		case delay != rankFailed:
++			results[p.Name()] = delay
++			if delay < fastest {
++				best, fastest = p, delay
++			}
++		}
++	}
++
++	if warn := warnAbove.Load(); warn > 0 && best != nil {
++		if int32(fastest) > warn {
++			overLimit.Store(warn)
++		} else {
++			overLimit.Store(0)
++		}
++	}
++
++	testOrder.Lock()
++	defer testOrder.Unlock()
++	loadTestOrder()
++
++	// nodes not tested this time keep their value; nodes that left the group are dropped
++	next := map[string]uint16{}
++	old := testOrder.groups[u.orderKey()]
++	for _, p := range u.GetProxies(false) {
++		if delay, ok := results[p.Name()]; ok {
++			next[p.Name()] = delay
++		} else if delay, ok := old[p.Name()]; ok {
++			next[p.Name()] = delay
++		}
++	}
++	if sameResults(old, next) {
++		return best
++	}
++	testOrder.groups[u.orderKey()] = next
++
++	if data, err := json.Marshal(testOrder.groups); err == nil {
++		tmp := testOrderPath() + ".tmp"
++		if os.WriteFile(tmp, data, 0o600) == nil {
++			_ = os.Rename(tmp, testOrderPath())
++		}
++	}
++
++	return best
++}
++
++// groupTest tests the members (first one first) and returns the fastest that answered, nil when none did. Once
++// stopped no new test starts; those already sent are left to finish, so that they are not recorded as timeouts.
++func (u *URLTest) groupTest(first string, stopped func() bool) C.Proxy {
++	status, _ := utils.NewUnsignedRanges[uint16](u.expectedStatus)
++	timeout := time.Duration(u.testTimeout) * time.Millisecond
++	stop := stopBelow.Load()
++	slots := make(chan struct{}, 10)
++	var found atomic.Bool
++	var tested []C.Proxy
++
++	for _, proxy := range u.ordered(first) {
++		slots <- struct{}{}
++
++		if found.Load() || stopped() {
++			<-slots
++			break
++		}
++		tested = append(tested, proxy)
++
++		go func(p C.Proxy) {
++			defer func() { <-slots }()
++
++			provider.TestOnce(p, u.testUrl, status, func() {
++				one, cancel := context.WithTimeout(context.Background(), timeout)
++				defer cancel()
++
++				_, _ = p.URLTest(one, u.testUrl, status)
++			})
++
++			if stop > 0 && p.AliveForTestUrl(u.testUrl) && int32(p.LastDelayForTestUrl(u.testUrl)) < stop {
++				found.Store(true)
++			}
++		}(proxy)
++	}
++
++	for i := 0; i < cap(slots); i++ { // wait for the ones already sent
++		slots <- struct{}{}
++	}
++
++	if stopped() {
++		return nil
++	}
++
++	return u.record(tested)
++}
++
++// take makes the node found by a group test the current one; an untested node may have a lower old delay.
++func (u *URLTest) take(best C.Proxy) {
++	u.holdSave = false
++	u.forceFastest = false
++	u.fastNode = best
++	u.writeFast()
++	u.fastSingle.Reset()
++	u.fast(false)
++}
++
++func sameResults(a, b map[string]uint16) bool {
++	if len(a) != len(b) {
++		return false
++	}
++	for name, delay := range a {
++		if other, ok := b[name]; !ok || other != delay {
++			return false
++		}
++	}
++	return true
++}
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+index 41325ef..0f76093 100644
+--- a/adapter/outboundgroup/custom_retest.go
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -70,7 +70,7 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	}
+ 
+ 	u.held.Store(&heldNode{name: name})
+-	u.healthCheck()
++	best := u.groupTest(name, stopped)
+ 	defer u.pauseIfDead(u.testUrl, round.epoch)
+ 
+ 	if stopped() {
+@@ -85,8 +85,8 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	alive := old.AliveForTestUrl(u.testUrl)
+ 	u.held.Store(nil)
+ 
+-	if !alive && u.anyAlive(u.testUrl) {
+-		u.Repick()
++	if !alive && best != nil {
++		u.take(best)
+ 		return
+ 	}
+ 
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index 12a47cf..6d6fd41 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -207,6 +207,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 
+ // CUSTOM #185: take the fastest node right after a manual test, or the test that followed a failure
+ func (u *URLTest) Repick() {
++	u.record(u.GetProxies(false)) // CUSTOM #185: the order and the warning after a manual test
+ 	u.holdSave = false
+ 	u.forceFastest = true
+ 	u.fastSingle.Reset()
+@@ -337,8 +338,11 @@ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+ }
+ 
+ func (u *URLTest) testAndRepick() {
+-	u.healthCheck()
+-	u.Repick()
++	touched := u.touched.Load()
++	stopped := func() bool { return u.touched.Load() != touched }
++	if best := u.groupTest("", stopped); best != nil {
++		u.take(best)
++	}
+ }
+ 
+ // RecoverAll CUSTOM #24: the node in use has just failed a test of its own: test the whole group.
+@@ -366,50 +370,17 @@ func (u *URLTest) NeedsPick() bool {
+ 	return true
+ }
+ 
+-// PickStoppable CUSTOM #185: tests the members like the core's health check (10 side by side, a timeout each, none
+-// for the group) and picks. Once ctx is done no new test starts; those already sent are left to finish, so that
+-// they are not recorded as timeouts, and nothing is picked.
++// PickStoppable CUSTOM #185: tests the group and picks. Once ctx is done no new test starts and nothing is picked.
+ func (u *URLTest) PickStoppable(ctx context.Context) {
+ 	u.holdSave = true
+-	status, _ := utils.NewUnsignedRanges[uint16](u.expectedStatus)
+-	timeout := time.Duration(u.testTimeout) * time.Millisecond
+-	slots := make(chan struct{}, 10)
+-
+-	for _, proxy := range u.GetProxies(false) {
+-		slots <- struct{}{}
++	best := u.groupTest("", func() bool { return ctx.Err() != nil })
+ 
+-		if ctx.Err() != nil {
+-			<-slots
+-			break
+-		}
+-
+-		go func(p C.Proxy) {
+-			defer func() { <-slots }()
+-
+-			provider.TestOnce(p, u.testUrl, status, func() {
+-				one, cancel := context.WithTimeout(context.Background(), timeout)
+-				defer cancel()
+-
+-				_, _ = p.URLTest(one, u.testUrl, status)
+-			})
+-		}(proxy)
+-	}
+-
+-	for i := 0; i < cap(slots); i++ { // wait for the ones already sent
+-		slots <- struct{}{}
++	if ctx.Err() != nil {
++		return
+ 	}
+-
+-	if ctx.Err() == nil {
++	if best != nil {
++		u.take(best)
++	} else {
+ 		u.Repick()
+ 	}
+ }
+-
+-// Unpin CUSTOM #185: a manual test of the group drops the node tapped earlier.
+-func (u *URLTest) Unpin() {
+-	u.ForceSet("")
+-}
+-
+-// TestURL CUSTOM #24: the URL whose results this group picks by
+-func (u *URLTest) TestURL() string {
+-	return u.testUrl
+-}

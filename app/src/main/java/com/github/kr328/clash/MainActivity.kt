@@ -23,6 +23,7 @@ import com.github.kr328.clash.custom.ProxyIpSourceRemote // CUSTOM: changes.md #
 import com.github.kr328.clash.custom.customNodeIpEvents
 import com.github.kr328.clash.custom.refreshCustom
 import com.github.kr328.clash.custom.refreshIssues
+import com.github.kr328.clash.custom.resetGroupTestWarning
 import com.github.kr328.clash.custom.retryFailedNetworkIdentity // CUSTOM: changes.md #168
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
@@ -99,6 +100,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                                 design.setProxyIpEnabled(confirmed ?: !enabled)
                             }
                         }
+                        MainDesign.Request.ResetGroupTestWarning -> // CUSTOM: changes.md #185
+                            design.resetGroupTestWarning()
                         MainDesign.Request.OpenSettings ->
                             startActivity(SettingsActivity::class.intent)
                         MainDesign.Request.OpenHelp ->

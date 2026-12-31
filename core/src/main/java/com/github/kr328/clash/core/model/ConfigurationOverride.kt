@@ -83,6 +83,14 @@ data class ConfigurationOverride(
     // CUSTOM (CUSTOM.md #184): auto test interval in seconds; null = keep the profile, 0 = off
     @SerialName("custom-auto-test-interval")
     var autoTestInterval: Int? = null,
+
+    // CUSTOM (CUSTOM.md #185): group test, ms; stop testing below this; null = test every node
+    @SerialName("custom-group-test-stop")
+    var groupTestStop: Int? = null,
+
+    // CUSTOM (CUSTOM.md #185): warn on the home page when even the fastest node is above this; null = never
+    @SerialName("custom-group-test-warn")
+    var groupTestWarn: Int? = null,
 ) : Parcelable {
     @Serializable
     data class Dns(

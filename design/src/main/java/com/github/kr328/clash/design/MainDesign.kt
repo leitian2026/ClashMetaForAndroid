@@ -28,6 +28,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenErrors, // CUSTOM: CUSTOM.md #21
         OpenConfigCheck, // CUSTOM: CUSTOM.md #22
         SetProxyIpEnabled, // CUSTOM: changes.md #180
+        ResetGroupTestWarning, // CUSTOM: changes.md #185
         OpenSettings,
         OpenHelp,
         OpenAbout,
@@ -60,6 +61,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setAutoPick(status: com.github.kr328.clash.design.custom.AutoPickStatus?) { // CUSTOM #185
         withContext(Dispatchers.Main) {
             binding.customTesting = customAutoPick.status(status)
+        }
+    }
+
+    suspend fun setGroupTestOver(limit: Int) { // CUSTOM #185: 0 = no warning
+        withContext(Dispatchers.Main) {
+            binding.groupTestOver =
+                if (limit > 0) context.getString(com.github.kr328.clash.design.R.string.custom_group_test_over, limit) else null
         }
     }
 

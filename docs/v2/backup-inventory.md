@@ -31,5 +31,5 @@
 | prefs:custom_saved_ips | SharedPreferences custom_saved_ips（已保存的 IP；导出为 manifest 的 savedIps） | 备份 |
 | prefs:custom_geosite | SharedPreferences custom_geosite（只导出下载地址 geoUrls） | 备份 |
 | dir:imported | filesDir/imported 订阅配置文件；导出为 ZIP 内 profiles/<uuid>/，恢复时写入 pending | 备份 |
-| dir:clash | filesDir/clash 内核 home（geo 数据库、provider 缓存、cache.db；含 #185 自动组当前节点（含点选），可由测速重新选出）；来源：订阅与 geo 下载地址；override.json 由 manifest 的 override 另行导出 | 不备份：可重新下载，来源注明 |
+| dir:clash | filesDir/clash 内核 home（geo 数据库、provider 缓存、cache.db；含 #185 自动组当前节点（含点选）和整组测速顺序，可由测速重新得出）；来源：订阅与 geo 下载地址；override.json 由 manifest 的 override 另行导出 | 不备份：可重新下载，来源注明 |
 | dir:custom/geo | filesDir/custom/geo 地理库保留副本；来源：geo 下载地址（geoUrls 已备份） | 不备份：可重新下载，来源注明 |

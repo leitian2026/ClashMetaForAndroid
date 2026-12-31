@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CUSTOM (CUSTOM.md #185) -->
+<resources>
+    <string name="custom_group_test_stop">Group test: stop below (ms)</string>
+    <string name="custom_group_test_warn">Group test: warn above (ms)</string>
+    <string name="custom_group_test_hint">Milliseconds, empty = off</string>
+    <string name="custom_group_test_ms">%1$d ms</string>
+    <string name="custom_group_test_over">Fastest node over %1$d ms</string>
+    <string name="custom_group_test_reset">Reset</string>
+</resources>

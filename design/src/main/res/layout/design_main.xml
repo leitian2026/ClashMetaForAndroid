@@ -24,6 +24,9 @@
             name="colorClashStopped"
             type="int" />
         <variable
+            name="groupTestOver"
+            type="String" />
+        <variable
             name="hasProviders"
             type="boolean" />
         <variable
@@ -159,6 +162,28 @@
                     app:subtext="@{customTesting != null ? customTesting : (customIp == null ? mode : mode + customIp)}"
                     app:subtextSingleLine="@{customTesting != null}"
                     app:text="@string/proxy" />
+
+                <!-- CUSTOM (CUSTOM.md #185): the group test warning and its reset button -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="@{groupTestOver != null ? View.VISIBLE : View.GONE}">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@{groupTestOver}" />
+
+                    <Button
+                        style="?android:attr/borderlessButtonStyle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:onClick="@{() -> self.request(Request.ResetGroupTestWarning)}"
+                        android:text="@string/custom_group_test_reset" />
+                </LinearLayout>
 
                 <com.github.kr328.clash.design.view.LargeActionCard
                     android:layout_width="match_parent"
