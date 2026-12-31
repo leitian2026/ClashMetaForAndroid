@@ -64,10 +64,10 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setGroupTestOver(limit: Int) { // CUSTOM #185: 0 = no warning
+    suspend fun setGroupTestOver(limit: Int, groups: String) { // CUSTOM #185: 0 = no warning
         withContext(Dispatchers.Main) {
             binding.groupTestOver =
-                if (limit > 0) context.getString(com.github.kr328.clash.design.R.string.custom_group_test_over, limit) else null
+                if (limit > 0) context.getString(com.github.kr328.clash.design.R.string.custom_group_test_over, groups, limit) else null
         }
     }
 

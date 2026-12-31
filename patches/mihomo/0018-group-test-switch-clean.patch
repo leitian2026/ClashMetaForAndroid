@@ -1,0 +1,375 @@
+diff --git a/adapter/outboundgroup/custom_grouptest.go b/adapter/outboundgroup/custom_grouptest.go
+index 03e370e..57785f2 100644
+--- a/adapter/outboundgroup/custom_grouptest.go
++++ b/adapter/outboundgroup/custom_grouptest.go
+@@ -8,13 +8,16 @@ import (
+ 	"context"
+ 	"encoding/json"
+ 	"os"
++	"path/filepath"
+ 	"sort"
++	"strings"
+ 	"sync"
+ 	"sync/atomic"
+ 	"time"
+ 
+ 	"github.com/metacubex/mihomo/adapter/provider"
+ 	"github.com/metacubex/mihomo/common/utils"
++	"github.com/metacubex/mihomo/component/profile/cachefile"
+ 	C "github.com/metacubex/mihomo/constant"
+ )
+ 
+@@ -23,7 +26,12 @@ const (
+ 	rankFailed  = 0xffff
+ )
+ 
+-var stopBelow, warnAbove, overLimit atomic.Int32 // milliseconds, 0 = not set
++var stopBelow, warnAbove atomic.Int32 // milliseconds, 0 = not set
++
++var warnings struct {
++	sync.Mutex
++	groups map[string]string // order key -> name of a group whose fastest node was above the warning value
++}
+ 
+ // SetGroupTestLimits takes the two values of the override page.
+ func SetGroupTestLimits(stop, warn int) {
+@@ -35,16 +43,48 @@ func SetGroupTestLimits(stop, warn int) {
+ 	}
+ 	stopBelow.Store(int32(stop))
+ 	warnAbove.Store(int32(warn))
+-	if warn <= 0 {
+-		overLimit.Store(0)
++	if warn == 0 {
++		ClearOverLimit()
+ 	}
+ }
+ 
+-// OverLimit is the warning value when even the fastest node of the last group test was above it, else 0.
+-func OverLimit() int { return int(overLimit.Load()) }
++// OverLimit is the warning value and the groups it applies to; 0 when there is none.
++func OverLimit() (int, string) {
++	warnings.Lock()
++	defer warnings.Unlock()
+ 
+-// ClearOverLimit drops the warning; nothing is tested.
+-func ClearOverLimit() { overLimit.Store(0) }
++	if len(warnings.groups) == 0 {
++		return 0, ""
++	}
++	names := make([]string, 0, len(warnings.groups))
++	for _, name := range warnings.groups {
++		names = append(names, name)
++	}
++	sort.Strings(names)
++
++	return int(warnAbove.Load()), strings.Join(names, ", ")
++}
++
++// ClearOverLimit drops the warnings (reset button, load, network change); nothing is tested.
++func ClearOverLimit() {
++	warnings.Lock()
++	defer warnings.Unlock()
++	warnings.groups = nil
++}
++
++func (u *URLTest) warn(over bool) {
++	warnings.Lock()
++	defer warnings.Unlock()
++
++	if !over {
++		delete(warnings.groups, u.orderKey())
++		return
++	}
++	if warnings.groups == nil {
++		warnings.groups = map[string]string{}
++	}
++	warnings.groups[u.orderKey()] = u.Name()
++}
+ 
+ var testOrder struct {
+ 	sync.Mutex
+@@ -108,12 +148,11 @@ func (u *URLTest) record(tested []C.Proxy) (best C.Proxy) {
+ 		}
+ 	}
+ 
+-	if warn := warnAbove.Load(); warn > 0 && best != nil {
+-		if int32(fastest) > warn {
+-			overLimit.Store(warn)
+-		} else {
+-			overLimit.Store(0)
+-		}
++	if best == nil {
++		return nil // nothing answered (no network?): keep the order and the warning as they are
++	}
++	if warn := warnAbove.Load(); warn > 0 {
++		u.warn(int32(fastest) > warn)
+ 	}
+ 
+ 	testOrder.Lock()
+@@ -134,31 +173,97 @@ func (u *URLTest) record(tested []C.Proxy) (best C.Proxy) {
+ 		return best
+ 	}
+ 	testOrder.groups[u.orderKey()] = next
++	saveTestOrder()
++
++	return best
++}
+ 
++// saveTestOrder is called with the lock held.
++func saveTestOrder() {
+ 	if data, err := json.Marshal(testOrder.groups); err == nil {
+ 		tmp := testOrderPath() + ".tmp"
+ 		if os.WriteFile(tmp, data, 0o600) == nil {
+ 			_ = os.Rename(tmp, testOrderPath())
+ 		}
+ 	}
++}
+ 
+-	return best
++// CleanGroupRecords drops what was kept for groups that the loaded profile no longer has, and for deleted
++// profiles (their folder, next to the loaded one, is gone). It runs once per load.
++func CleanGroupRecords(profilePath string, groups []string) {
++	ClearOverLimit() // a warning of the previous load says nothing about this one
++
++	current := filepath.Base(profilePath)
++	have := make(map[string]bool, len(groups))
++	for _, group := range groups {
++		have[group] = true
++	}
++
++	exists := map[string]bool{}
++	gone := func(scope, group string) bool {
++		if scope == current {
++			return !have[group]
++		}
++		found, checked := exists[scope]
++		if !checked {
++			_, err := os.Stat(filepath.Join(filepath.Dir(profilePath), scope))
++			found = !os.IsNotExist(err)
++			exists[scope] = found
++		}
++		return !found
++	}
++
++	testOrder.Lock()
++	loadTestOrder()
++	changed := false
++	for key := range testOrder.groups {
++		if scope, group, ok := strings.Cut(key, "/"); ok && gone(scope, group) {
++			delete(testOrder.groups, key)
++			changed = true
++		}
++	}
++	if changed {
++		saveTestOrder()
++	}
++	testOrder.Unlock()
++
++	cachefile.Cache().DeleteLastFast(gone)
+ }
+ 
+ // groupTest tests the members (first one first) and returns the fastest that answered, nil when none did. Once
+ // stopped no new test starts; those already sent are left to finish, so that they are not recorded as timeouts.
+-func (u *URLTest) groupTest(first string, stopped func() bool) C.Proxy {
++// found (may be nil) is called at once with the first node below the stop value. With a stop value only 3 are
++// sent at first, 10 once one of them does not reach it. Results across a network change are not kept.
++func (u *URLTest) groupTest(first string, stopped func() bool, found func(C.Proxy)) C.Proxy {
+ 	status, _ := utils.NewUnsignedRanges[uint16](u.expectedStatus)
+ 	timeout := time.Duration(u.testTimeout) * time.Millisecond
+ 	stop := stopBelow.Load()
+-	slots := make(chan struct{}, 10)
+-	var found atomic.Bool
++	epoch := revived.Load()
++
++	const all, start = 10, 3
++	slots := make(chan struct{}, all)
++	var once sync.Once
++	widen := func() {
++		once.Do(func() {
++			for i := 0; i < all-start; i++ {
++				<-slots
++			}
++		})
++	}
++	for i := 0; i < all-start; i++ {
++		slots <- struct{}{}
++	}
++	if stop <= 0 {
++		widen()
++	}
++
++	var reached atomic.Bool
+ 	var tested []C.Proxy
+ 
+ 	for _, proxy := range u.ordered(first) {
+ 		slots <- struct{}{}
+ 
+-		if found.Load() || stopped() {
++		if reached.Load() || stopped() {
+ 			<-slots
+ 			break
+ 		}
+@@ -174,23 +279,44 @@ func (u *URLTest) groupTest(first string, stopped func() bool) C.Proxy {
+ 				_, _ = p.URLTest(one, u.testUrl, status)
+ 			})
+ 
+-			if stop > 0 && p.AliveForTestUrl(u.testUrl) && int32(p.LastDelayForTestUrl(u.testUrl)) < stop {
+-				found.Store(true)
++			if stop <= 0 {
++				return
++			}
++			if p.AliveForTestUrl(u.testUrl) && int32(p.LastDelayForTestUrl(u.testUrl)) < stop {
++				if reached.CompareAndSwap(false, true) && found != nil && !stopped() {
++					found(p)
++				}
++			} else {
++				widen()
+ 			}
+ 		}(proxy)
+ 	}
+ 
+-	for i := 0; i < cap(slots); i++ { // wait for the ones already sent
++	widen()
++	for i := 0; i < all; i++ { // wait for the ones already sent
+ 		slots <- struct{}{}
+ 	}
+ 
+ 	if stopped() {
+ 		return nil
+ 	}
++	if revived.Load() != epoch {
++		return fastestOf(tested, u.testUrl)
++	}
+ 
+ 	return u.record(tested)
+ }
+ 
++func fastestOf(proxies []C.Proxy, url string) (best C.Proxy) {
++	fastest := uint16(rankFailed)
++	for _, p := range proxies {
++		if delay := p.LastDelayForTestUrl(url); p.AliveForTestUrl(url) && delay < fastest {
++			best, fastest = p, delay
++		}
++	}
++	return best
++}
++
+ // take makes the node found by a group test the current one; an untested node may have a lower old delay.
+ func (u *URLTest) take(best C.Proxy) {
+ 	u.holdSave = false
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+index 0f76093..e398013 100644
+--- a/adapter/outboundgroup/custom_retest.go
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -70,11 +70,19 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	}
+ 
+ 	u.held.Store(&heldNode{name: name})
+-	best := u.groupTest(name, stopped)
++	early := false
++	best := u.groupTest(name, stopped, func(p C.Proxy) {
++		early = true // the first node below the stop value is used at once
++		u.held.Store(nil)
++		if round.pinned && p.Name() == name {
++			u.selected = name
++		}
++		u.take(p)
++	})
+ 	defer u.pauseIfDead(u.testUrl, round.epoch)
+ 
+-	if stopped() {
+-		return // the user has chosen, or the node is gone
++	if early || stopped() {
++		return // switched already, or the user has chosen, or the node is gone
+ 	}
+ 
+ 	old := u.member(name)
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index 6d6fd41..cba9925 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -340,7 +340,12 @@ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+ func (u *URLTest) testAndRepick() {
+ 	touched := u.touched.Load()
+ 	stopped := func() bool { return u.touched.Load() != touched }
+-	if best := u.groupTest("", stopped); best != nil {
++	early := false
++	best := u.groupTest("", stopped, func(p C.Proxy) {
++		early = true
++		u.take(p)
++	})
++	if !early && best != nil {
+ 		u.take(best)
+ 	}
+ }
+@@ -373,9 +378,13 @@ func (u *URLTest) NeedsPick() bool {
+ // PickStoppable CUSTOM #185: tests the group and picks. Once ctx is done no new test starts and nothing is picked.
+ func (u *URLTest) PickStoppable(ctx context.Context) {
+ 	u.holdSave = true
+-	best := u.groupTest("", func() bool { return ctx.Err() != nil })
++	early := false
++	best := u.groupTest("", func() bool { return ctx.Err() != nil }, func(p C.Proxy) {
++		early = true
++		u.take(p)
++	})
+ 
+-	if ctx.Err() != nil {
++	if early || ctx.Err() != nil {
+ 		return
+ 	}
+ 	if best != nil {
+diff --git a/component/profile/cachefile/custom_lastfast_clean.go b/component/profile/cachefile/custom_lastfast_clean.go
+new file mode 100644
+index 0000000..f30fb0c
+--- /dev/null
++++ b/component/profile/cachefile/custom_lastfast_clean.go
+@@ -0,0 +1,49 @@
++package cachefile
++
++// CUSTOM #185: forget the saved node of groups and profiles that are gone.
++
++import (
++	"strings"
++
++	"github.com/metacubex/mihomo/log"
++
++	"github.com/metacubex/bbolt"
++)
++
++// DeleteLastFast drops the entries gone says are gone. Entries written before profiles were told apart (the group
++// name alone) are left: another profile may still start from them.
++func (c *CacheFile) DeleteLastFast(gone func(scope, group string) bool) {
++	if c.DB == nil {
++		return
++	}
++
++	var keys [][]byte
++	_ = c.DB.View(func(t *bbolt.Tx) error {
++		bucket := t.Bucket(bucketLastFast)
++		if bucket == nil {
++			return nil
++		}
++		return bucket.ForEach(func(k, _ []byte) error {
++			if scope, group, ok := strings.Cut(string(k), "\x00"); ok && gone(scope, group) {
++				keys = append(keys, append([]byte(nil), k...))
++			}
++			return nil
++		})
++	})
++	if len(keys) == 0 {
++		return // nothing to write
++	}
++
++	err := c.DB.Batch(func(t *bbolt.Tx) error {
++		bucket := t.Bucket(bucketLastFast)
++		for _, key := range keys {
++			if err := bucket.Delete(key); err != nil {
++				return err
++			}
++		}
++		return nil
++	})
++	if err != nil {
++		log.Warnln("[CacheFile] write cache to %s failed: %s", c.DB.Path(), err.Error())
++	}
++}

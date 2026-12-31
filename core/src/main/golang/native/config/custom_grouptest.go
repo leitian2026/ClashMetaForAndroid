@@ -25,3 +25,15 @@ func patchGroupTest(_ *config.RawConfig, _ string) error {
 
 	return nil
 }
+
+// cleanGroupRecords runs after a load: what was kept for deleted groups and profiles goes.
+func cleanGroupRecords(path string, cfg *config.RawConfig) {
+	names := make([]string, 0, len(cfg.ProxyGroup))
+	for _, group := range cfg.ProxyGroup {
+		if name, ok := group["name"].(string); ok {
+			names = append(names, name)
+		}
+	}
+
+	outboundgroup.CleanGroupRecords(path, names)
+}

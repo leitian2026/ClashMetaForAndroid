@@ -21,7 +21,8 @@ func retest(mode string) map[string]any {
 	switch mode {
 	case "changed":
 		ipdelay.MarkNetworkChanged()
-		outboundgroup.ReviveGroups() // the new network may reach what the old one did not
+		outboundgroup.ClearOverLimit() // CUSTOM #185: measured on the old network
+		outboundgroup.ReviveGroups()   // the new network may reach what the old one did not
 	case "clearover": // CUSTOM #185: the reset button of the home page
 		outboundgroup.ClearOverLimit()
 	case "run":

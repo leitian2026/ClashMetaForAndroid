@@ -41,13 +41,14 @@ private suspend fun MainDesign.refreshAutoPick(running: Boolean) {
 
     setAutoPick(raw?.let { AutoPickStatus.parse(it) })
     // CUSTOM.md #185: the same answer carries the group test warning
-    setGroupTestOver(raw?.let { runCatching { JSONObject(it).optInt("over") }.getOrNull() } ?: 0)
+    val json = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+    setGroupTestOver(json?.optInt("over") ?: 0, json?.optString("names").orEmpty())
 }
 
 // CUSTOM.md #185: only drops the warning, nothing is tested.
 suspend fun MainDesign.resetGroupTestWarning() {
     withClash { queryCustomConnections(CustomConnections.SORT_RETEST, "clearover") }
-    setGroupTestOver(0)
+    setGroupTestOver(0, "")
 }
 
 private suspend fun MainDesign.queryIssues(running: Boolean): IssuesDisplayState {
