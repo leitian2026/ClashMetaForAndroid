@@ -1,0 +1,141 @@
+diff --git a/adapter/outboundgroup/custom_passed.go b/adapter/outboundgroup/custom_passed.go
+new file mode 100644
+index 0000000..f431932
+--- /dev/null
++++ b/adapter/outboundgroup/custom_passed.go
+@@ -0,0 +1,33 @@
++package outboundgroup
++
++// CUSTOM #24: a node that has just passed a retest is not retested again for failed connections until passedPause
++// is over, so that a burst of failures gives one round. A network change or a manual test ends it early. No timer:
++// the time is compared when a connection fails.
++
++import "time"
++
++const passedPause = 15 * time.Second
++
++type passedNode struct {
++	until time.Time
++	epoch uint32 // revived when the test started
++}
++
++// markPassed is called with recoverMux locked.
++func (gb *GroupBase) markPassed(name string, epoch uint32) {
++	if gb.passed == nil {
++		gb.passed = map[string]passedNode{}
++	}
++	// Round(0): wall clock, the monotonic one stops while the phone sleeps
++	gb.passed[name] = passedNode{until: time.Now().Add(passedPause).Round(0), epoch: epoch}
++}
++
++// justPassed is called with recoverMux locked.
++func (gb *GroupBase) justPassed(name string) bool {
++	node, ok := gb.passed[name]
++	if !ok || node.epoch != revived.Load() {
++		return false
++	}
++	left := time.Until(node.until)
++	return left > 0 && left <= passedPause // more than the pause: the clock was set back
++}
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+index ce62f71..76522a7 100644
+--- a/adapter/outboundgroup/custom_recover.go
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -83,11 +83,13 @@ func (gb *GroupBase) retest(proxy C.Proxy, url, expected string, tries int, wait
+ 			return retestAborted
+ 		}
+ 
++		started := revived.Load()
+ 		ok := gb.answers(proxy, url, expected, timeout, switched)
+ 		if stopped() {
+ 			return retestAborted
+ 		}
+ 		if ok {
++			gb.markPassed(proxy.Name(), started)
+ 			return retestPassed
+ 		}
+ 
+@@ -136,6 +138,10 @@ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched,
+ 		}
+ 		defer gb.recoverMux.Unlock()
+ 
++		if proxy != nil && gb.justPassed(proxy.Name()) {
++			return
++		}
++
+ 		defer testingstate.Begin(gb.Name())() // CUSTOM #185: the node, then the whole group
+ 
+ 		never := func() bool { return false }
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+index bdf41d7..e8e2c28 100644
+--- a/adapter/outboundgroup/custom_retest.go
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -124,6 +124,20 @@ func (u *URLTest) recheck(name string, tries int) {
+ 	}
+ }
+ 
++// recheckConn is recheck for a failed or unanswered connection: nothing is done right after the node has passed.
++// Card tests and the home page probe use recheck and are not held back.
++func (u *URLTest) recheckConn(name string, tries int) {
++	round := u.hold(name)
++	if round == nil {
++		return
++	}
++	if u.justPassed(name) {
++		u.release()
++		return
++	}
++	u.run(round, tries, false)
++}
++
+ // HoldNode CUSTOM #24: the node in use is about to be tested from outside (after a network change). The caller
+ // must call the returned function once with the result; a failure counts as the first of the tests. nil: the
+ // group is not using the node, or a round is running.
+@@ -135,6 +149,7 @@ func (u *URLTest) HoldNode(name string) func(failed bool) {
+ 
+ 	return func(failed bool) {
+ 		if !failed {
++			u.markPassed(name, round.epoch)
+ 			u.release()
+ 			return
+ 		}
+diff --git a/adapter/outboundgroup/groupbase.go b/adapter/outboundgroup/groupbase.go
+index 2c5940b..3699d53 100644
+--- a/adapter/outboundgroup/groupbase.go
++++ b/adapter/outboundgroup/groupbase.go
+@@ -31,9 +31,10 @@ type GroupBase struct {
+ 	failedTimes       int
+ 	failedTime        time.Time
+ 	failedTesting     atomic.Bool
+-	recoverMux        sync.Mutex // CUSTOM #24
+-	deadUntil         time.Time  // CUSTOM #24: guarded by recoverMux, set when no member answered
+-	deadEpoch         uint32     // CUSTOM #24: guarded by recoverMux
++	recoverMux        sync.Mutex            // CUSTOM #24
++	deadUntil         time.Time             // CUSTOM #24: guarded by recoverMux, set when no member answered
++	deadEpoch         uint32                // CUSTOM #24: guarded by recoverMux
++	passed            map[string]passedNode // CUSTOM #24: guarded by recoverMux
+ 	testTimeout       int
+ 	maxFailedTimes    int
+ 	emptyFallback     C.Proxy
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index cba9925..b2c2b61 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -101,7 +101,7 @@ func (u *URLTest) DialContext(ctx context.Context, metadata *C.Metadata) (c C.Co
+ 	}
+ 
+ 	if err == nil { // CUSTOM #24: nothing coming back checks the node too
+-		c = u.replies.watch(c, proxy, u.recheck)
++		c = u.replies.watch(c, proxy, u.recheckConn)
+ 	}
+ 
+ 	return c, err
+@@ -334,7 +334,7 @@ func NewURLTest(option GroupCommonOption, urlTestOption URLTestOption, emptyFall
+ // CUSTOM #24 #185: a failed connection retests the node (custom_retest.go). A late failure of a node the group
+ // has already left starts nothing.
+ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+-	return func() { u.recheck(proxy.Name(), retries) }
++	return func() { u.recheckConn(proxy.Name(), retries) }
+ }
+ 
+ func (u *URLTest) testAndRepick() {
