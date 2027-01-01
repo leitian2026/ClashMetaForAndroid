@@ -1,0 +1,266 @@
+diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
+index c200fb7..ad4bcb7 100644
+--- a/adapter/outboundgroup/custom_recover.go
++++ b/adapter/outboundgroup/custom_recover.go
+@@ -68,7 +68,7 @@ func (gb *GroupBase) answers(proxy C.Proxy, url, expected string, timeout time.D
+ // before the first one. A network change during the round starts the count again, once. It sleeps only between
+ // two tests of one round.
+ func (gb *GroupBase) retest(proxy C.Proxy, url, expected string, tries int, waitFirst bool, epoch *uint32,
+-	switched func(), stopped func() bool) retestResult {
++	switched func(), stopped func() bool, slow *slowCheck) retestResult {
+ 	timeout := time.Duration(gb.testTimeout) * time.Millisecond
+ 	if (tries > 1 || waitFirst) && timeout > retryTimeout {
+ 		timeout = retryTimeout
+@@ -88,7 +88,7 @@ func (gb *GroupBase) retest(proxy C.Proxy, url, expected string, tries int, wait
+ 		if stopped() {
+ 			return retestAborted
+ 		}
+-		if ok {
++		if ok && !slow.over(proxy.LastDelayForTestUrl(url)) {
+ 			gb.markPassed(proxy.Name(), started)
+ 			return retestPassed
+ 		}
+@@ -96,6 +96,9 @@ func (gb *GroupBase) retest(proxy C.Proxy, url, expected string, tries int, wait
+ 		if now := revived.Load(); now != *epoch && !restarted {
+ 			restarted = true
+ 			*epoch = now
++			if slow != nil {
++				slow.answered = false
++			}
+ 			i = -1 // those failures were the old network's
+ 		}
+ 	}
+@@ -145,11 +148,20 @@ func (gb *GroupBase) afterFailure(proxy C.Proxy, url, expected string, switched,
+ 		defer testingstate.Begin(gb.Name())() // CUSTOM #185: the node, then the whole group
+ 
+ 		never := func() bool { return false }
+-		if proxy != nil && gb.retest(proxy, url, expected, retries, false, &epoch, switched, never) == retestPassed {
++		if proxy != nil && gb.retest(proxy, url, expected, retries, false, &epoch, switched, never, nil) == retestPassed {
++			gb.passedRetest(proxy, url)
+ 			return
+ 		}
+ 
++		// proxy nil: the user tapped a node, that is not held back
++		if proxy != nil && gb.givenUp() {
++			gb.pauseIfDead(url, epoch)
++			return
++		}
+ 		full()
++		if proxy != nil {
++			gb.countTest(epoch, gb.anyAlive(url))
++		}
+ 		gb.pauseIfDead(url, epoch)
+ 	}
+ }
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+index e8e2c28..ee66a7d 100644
+--- a/adapter/outboundgroup/custom_retest.go
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -3,7 +3,8 @@ package outboundgroup
+ // CUSTOM #24: the round of a url-test (or fallback) group after its node in use failed. The node is held while
+ // it is retested. When all tests fail the whole group is tested; meanwhile new connections may leave the node,
+ // but nothing is saved. Without a stop value the group goes back to it when it answers; with one, the first node
+-// below it is used, else the fastest. A tap or a manual test ends the round.
++// below it is used, else the fastest. A tap or a manual test ends the round. A node that answers only above the
++// warning value is treated like one that does not (custom_slow.go).
+ 
+ import (
+ 	"github.com/metacubex/mihomo/component/testingstate"
+@@ -65,22 +66,52 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	name := round.proxy.Name()
+ 	stopped := func() bool { return u.touched.Load() != round.touched || u.member(name) == nil }
+ 
+-	if u.retest(round.proxy, u.testUrl, u.expectedStatus, tries, waitFirst, &round.epoch, u.fastSingle.Reset,
+-		stopped) != retestFailed {
++	slow := u.newSlowCheck()
++	if result := u.retest(round.proxy, u.testUrl, u.expectedStatus, tries, waitFirst, &round.epoch,
++		u.fastSingle.Reset, stopped, slow); result != retestFailed {
++		if result == retestPassed {
++			u.passedRetest(round.proxy, u.testUrl)
++		}
++		return
++	}
++	if slow.answered {
++		u.markSlow(round.epoch)
++	}
++	if u.givenUp() { // no group test: a dead node is left for one that is known to answer
++		u.held.Store(nil)
++		u.fastSingle.Reset()
++		u.fast(false)
++		u.pauseIfDead(u.testUrl, round.epoch)
+ 		return
+ 	}
++	// like a node that fails, a slow node that was tapped is let go when another one is taken
++	unpin := func(p C.Proxy) {
++		if slow.answered && p.Name() != name {
++			u.selected = ""
++		}
++	}
+ 
+ 	u.held.Store(&heldNode{name: name})
+ 	early := false
++	var first C.Proxy
+ 	best := u.groupTest(name, stopped, func(p C.Proxy) {
+ 		early = true // the first node below the stop value is used at once
++		first = p
+ 		u.held.Store(nil)
+ 		if round.pinned && p.Name() == name {
+ 			u.selected = name
+ 		}
++		unpin(p)
+ 		u.take(p)
+ 	})
+ 	defer u.pauseIfDead(u.testUrl, round.epoch)
++	if !stopped() {
++		found := best
++		if early {
++			found = first
++		}
++		u.countTest(round.epoch, meets(found, u.testUrl))
++	}
+ 
+ 	if early || stopped() {
+ 		return // switched already, or the user has chosen, or the node is gone
+@@ -94,11 +125,12 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	alive := old.AliveForTestUrl(u.testUrl)
+ 	u.held.Store(nil)
+ 
+-	// with a stop value and no node below it, the fastest one wins, the old node included
+-	if best != nil && (!alive || stopBelow.Load() > 0) {
++	// with a stop value and no node below it, or a slow old node, the fastest one wins, the old node included
++	if best != nil && (!alive || slow.answered || stopBelow.Load() > 0) {
+ 		if round.pinned && best.Name() == name {
+ 			u.selected = name
+ 		}
++		unpin(best)
+ 		u.take(best)
+ 		return
+ 	}
+@@ -148,7 +180,13 @@ func (u *URLTest) HoldNode(name string) func(failed bool) {
+ 	}
+ 
+ 	return func(failed bool) {
++		// an answer above the warning value counts like a failure; no record under this URL says nothing
++		if !failed && round.proxy.AliveForTestUrl(u.testUrl) &&
++			u.newSlowCheck().over(round.proxy.LastDelayForTestUrl(u.testUrl)) {
++			failed = true
++		}
+ 		if !failed {
++			u.passedRetest(round.proxy, u.testUrl)
+ 			u.markPassed(name, round.epoch)
+ 			u.release()
+ 			return
+diff --git a/adapter/outboundgroup/custom_slow.go b/adapter/outboundgroup/custom_slow.go
+new file mode 100644
+index 0000000..0a4b418
+--- /dev/null
++++ b/adapter/outboundgroup/custom_slow.go
+@@ -0,0 +1,96 @@
++package outboundgroup
++
++// CUSTOM #24: a node in use that answers its retests only above the warning value counts as timed out, and the
++// group is tested. That happens at most once per slowPause; a node that does not answer is not held back. A
++// network change or a manual test ends the pause early. No timer: the time is compared when a round starts.
++//
++// After maxMisses group tests in a row without a node that answers (within the warning value), failures no
++// longer test the group until a network change, a manual test or a retest that passes.
++
++import (
++	"time"
++
++	C "github.com/metacubex/mihomo/constant"
++)
++
++const (
++	slowPause = 5 * time.Minute
++	maxMisses = 3
++)
++
++type slowState struct {
++	until     time.Time
++	epoch     uint32 // revived when the group was tested
++	misses    int    // group tests in a row that found no node good enough
++	missEpoch uint32 // revived when they were counted
++}
++
++type slowCheck struct {
++	limit    uint16 // milliseconds, 0 = any answer passes
++	answered bool   // the node has answered above the limit
++}
++
++// over tells whether an answer is too slow to pass; nil: no limit.
++func (s *slowCheck) over(delay uint16) bool {
++	if s == nil || s.limit == 0 || delay <= s.limit {
++		return false
++	}
++	s.answered = true
++	return true
++}
++
++// newSlowCheck is called with recoverMux locked.
++func (gb *GroupBase) newSlowCheck() *slowCheck {
++	warn := warnAbove.Load()
++	if warn <= 0 || warn >= 0xffff {
++		return &slowCheck{}
++	}
++	if gb.slow.epoch == revived.Load() {
++		// more than the pause left: the clock was set back
++		if left := time.Until(gb.slow.until); left > 0 && left <= slowPause {
++			return &slowCheck{}
++		}
++	}
++	return &slowCheck{limit: uint16(warn)}
++}
++
++// markSlow is called with recoverMux locked.
++func (gb *GroupBase) markSlow(epoch uint32) {
++	// Round(0): wall clock, the monotonic one stops while the phone sleeps
++	gb.slow.until, gb.slow.epoch = time.Now().Add(slowPause).Round(0), epoch
++}
++
++// meets tells whether the node answers, within the warning value when one is set.
++func meets(proxy C.Proxy, url string) bool {
++	if proxy == nil || !proxy.AliveForTestUrl(url) {
++		return false
++	}
++	warn := warnAbove.Load()
++	return warn <= 0 || int32(proxy.LastDelayForTestUrl(url)) <= warn
++}
++
++// The three below are called with recoverMux locked.
++
++func (gb *GroupBase) givenUp() bool {
++	return gb.slow.missEpoch == revived.Load() && gb.slow.misses >= maxMisses
++}
++
++// countTest counts a finished group test; one a network change or a manual test ran into says nothing.
++func (gb *GroupBase) countTest(epoch uint32, good bool) {
++	if epoch != revived.Load() {
++		return
++	}
++	if good || gb.slow.missEpoch != epoch {
++		gb.slow.misses = 0
++	}
++	gb.slow.missEpoch = epoch
++	if !good {
++		gb.slow.misses++
++	}
++}
++
++func (gb *GroupBase) passedRetest(proxy C.Proxy, url string) {
++	if meets(proxy, url) {
++		gb.slow.misses = 0
++	}
++}
+diff --git a/adapter/outboundgroup/groupbase.go b/adapter/outboundgroup/groupbase.go
+index 3699d53..2ee2504 100644
+--- a/adapter/outboundgroup/groupbase.go
++++ b/adapter/outboundgroup/groupbase.go
+@@ -35,6 +35,7 @@ type GroupBase struct {
+ 	deadUntil         time.Time             // CUSTOM #24: guarded by recoverMux, set when no member answered
+ 	deadEpoch         uint32                // CUSTOM #24: guarded by recoverMux
+ 	passed            map[string]passedNode // CUSTOM #24: guarded by recoverMux
++	slow              slowState             // CUSTOM #24: guarded by recoverMux
+ 	testTimeout       int
+ 	maxFailedTimes    int
+ 	emptyFallback     C.Proxy
