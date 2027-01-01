@@ -3,6 +3,8 @@ package ipdelay
 // CUSTOM (CUSTOM.md #24, not upstream): a test outside the groups found a node not answering: the groups that are
 // using it take over (a card test, the home page probe, the test after a network change).
 
+import "github.com/metacubex/mihomo/adapter/outboundgroup"
+
 type nodeChecker interface {
 	Now() string
 	CheckNode(string) // tests the node again, then the group
@@ -30,14 +32,14 @@ func checkUsedNode(name string) {
 	}
 }
 
-// CheckFailedCard is called after TestNode.
+// CheckFailedCard is called after TestNode: the node did not answer, or only above the limit.
 func CheckFailedCard(name string) {
 	lock.RLock()
 	list := results[name]
 	lock.RUnlock()
 
 	for _, item := range list {
-		if item.Delay > 0 {
+		if item.Delay > 0 && !outboundgroup.TooSlow(int(item.Delay)) {
 			return
 		}
 	}

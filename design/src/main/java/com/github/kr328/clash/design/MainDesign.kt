@@ -64,10 +64,14 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         }
     }
 
-    suspend fun setGroupTestOver(limit: Int, groups: String) { // CUSTOM #185: 0 = no warning
+    suspend fun setGroupTestOver(limit: Int, groups: String, stopped: String = "") { // CUSTOM #185: 0 = no warning
         withContext(Dispatchers.Main) {
-            binding.groupTestOver =
+            val over =
                 if (limit > 0) context.getString(com.github.kr328.clash.design.R.string.custom_group_test_over, groups, limit) else null
+            // CUSTOM #24: groups that no longer test after failures share the card
+            val gaveUp =
+                if (stopped.isNotEmpty()) context.getString(com.github.kr328.clash.design.R.string.custom_group_test_stopped, stopped) else null
+            binding.groupTestOver = listOfNotNull(over, gaveUp).joinToString("\n").ifEmpty { null }
         }
     }
 

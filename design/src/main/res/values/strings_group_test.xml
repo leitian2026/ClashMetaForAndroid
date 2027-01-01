@@ -6,5 +6,6 @@
     <string name="custom_group_test_hint">Milliseconds, empty = off</string>
     <string name="custom_group_test_ms">%1$d ms</string>
     <string name="custom_group_test_over">%1$s: fastest node over %2$d ms</string>
+    <string name="custom_group_test_stopped">%1$s: automatic testing stopped</string>
     <string name="custom_group_test_reset">Reset</string>
 </resources>

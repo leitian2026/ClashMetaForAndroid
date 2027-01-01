@@ -18,9 +18,10 @@ type TestingItem struct {
 }
 
 type PickState struct {
-	Items []TestingItem `json:"items"` // empty when nothing is being tested, oldest first
-	Over  int           `json:"over"`  // the warning value when a group's last test was above it, else 0
-	Names string        `json:"names"` // those groups
+	Items   []TestingItem `json:"items"`   // empty when nothing is being tested, oldest first
+	Over    int           `json:"over"`    // the warning value when a group's last test was above it, else 0
+	Names   string        `json:"names"`   // those groups
+	Stopped string        `json:"stopped"` // groups that no longer test after failures
 }
 
 func init() {
@@ -31,7 +32,7 @@ func init() {
 // a node tested outside a group keeps its own name.
 func Picking() PickState {
 	over, names := outboundgroup.OverLimit()
-	state := PickState{Items: []TestingItem{}, Over: over, Names: names}
+	state := PickState{Items: []TestingItem{}, Over: over, Names: names, Stopped: outboundgroup.Stopped()}
 
 	active := testingstate.Active()
 	if len(active) == 0 {

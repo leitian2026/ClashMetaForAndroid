@@ -1,3 +1,15 @@
+diff --git a/adapter/outboundgroup/custom_grouptest.go b/adapter/outboundgroup/custom_grouptest.go
+index 57785f2..dfd845e 100644
+--- a/adapter/outboundgroup/custom_grouptest.go
++++ b/adapter/outboundgroup/custom_grouptest.go
+@@ -70,6 +70,7 @@ func ClearOverLimit() {
+ 	warnings.Lock()
+ 	defer warnings.Unlock()
+ 	warnings.groups = nil
++	clearStopped()
+ }
+ 
+ func (u *URLTest) warn(over bool) {
 diff --git a/adapter/outboundgroup/custom_recover.go b/adapter/outboundgroup/custom_recover.go
 index c200fb7..ad4bcb7 100644
 --- a/adapter/outboundgroup/custom_recover.go
@@ -152,20 +164,23 @@ index e8e2c28..ee66a7d 100644
  			return
 diff --git a/adapter/outboundgroup/custom_slow.go b/adapter/outboundgroup/custom_slow.go
 new file mode 100644
-index 0000000..0a4b418
+index 0000000..ebc1e55
 --- /dev/null
 +++ b/adapter/outboundgroup/custom_slow.go
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,163 @@
 +package outboundgroup
 +
-+// CUSTOM #24: a node in use that answers its retests only above the warning value counts as timed out, and the
-+// group is tested. That happens at most once per slowPause; a node that does not answer is not held back. A
++// CUSTOM #24: a node in use that answers its retests only above the limit (the warning value, or the stop value
++// when that one is higher) counts as timed out, and the group is tested. That happens at most once per slowPause; a node that does not answer is not held back. A
 +// network change or a manual test ends the pause early. No timer: the time is compared when a round starts.
 +//
-+// After maxMisses group tests in a row without a node that answers (within the warning value), failures no
++// After maxMisses group tests in a row without a node that answers (within the limit), failures no
 +// longer test the group until a network change, a manual test or a retest that passes.
 +
 +import (
++	"sort"
++	"strings"
++	"sync"
 +	"time"
 +
 +	C "github.com/metacubex/mihomo/constant"
@@ -197,10 +212,29 @@ index 0000000..0a4b418
 +	return true
 +}
 +
++// passLimit is what a node must not exceed, 0 = any answer will do. A node the group test stops at must pass,
++// so the stop value counts when it is the higher one.
++func passLimit() int32 {
++	warn := warnAbove.Load()
++	if warn <= 0 {
++		return 0
++	}
++	if stop := stopBelow.Load(); stop > warn {
++		return stop
++	}
++	return warn
++}
++
++// TooSlow tells whether a measured delay (milliseconds) is above the limit.
++func TooSlow(delay int) bool {
++	limit := passLimit()
++	return limit > 0 && delay > int(limit)
++}
++
 +// newSlowCheck is called with recoverMux locked.
 +func (gb *GroupBase) newSlowCheck() *slowCheck {
-+	warn := warnAbove.Load()
-+	if warn <= 0 || warn >= 0xffff {
++	limit := passLimit()
++	if limit <= 0 || limit >= 0xffff {
 +		return &slowCheck{}
 +	}
 +	if gb.slow.epoch == revived.Load() {
@@ -209,7 +243,7 @@ index 0000000..0a4b418
 +			return &slowCheck{}
 +		}
 +	}
-+	return &slowCheck{limit: uint16(warn)}
++	return &slowCheck{limit: uint16(limit)}
 +}
 +
 +// markSlow is called with recoverMux locked.
@@ -218,13 +252,13 @@ index 0000000..0a4b418
 +	gb.slow.until, gb.slow.epoch = time.Now().Add(slowPause).Round(0), epoch
 +}
 +
-+// meets tells whether the node answers, within the warning value when one is set.
++// meets tells whether the node answers, within the limit when one is set.
 +func meets(proxy C.Proxy, url string) bool {
 +	if proxy == nil || !proxy.AliveForTestUrl(url) {
 +		return false
 +	}
-+	warn := warnAbove.Load()
-+	return warn <= 0 || int32(proxy.LastDelayForTestUrl(url)) <= warn
++	limit := passLimit()
++	return limit <= 0 || int32(proxy.LastDelayForTestUrl(url)) <= limit
 +}
 +
 +// The three below are called with recoverMux locked.
@@ -245,12 +279,57 @@ index 0000000..0a4b418
 +	if !good {
 +		gb.slow.misses++
 +	}
++	gb.showStopped()
 +}
 +
 +func (gb *GroupBase) passedRetest(proxy C.Proxy, url string) {
 +	if meets(proxy, url) {
 +		gb.slow.misses = 0
++		gb.showStopped()
 +	}
++}
++
++// stopped lists the groups that gave up, for the home page.
++var stopped struct {
++	sync.Mutex
++	groups map[string]uint32 // group name -> revived when it gave up
++}
++
++// showStopped is called with recoverMux locked.
++func (gb *GroupBase) showStopped() {
++	stopped.Lock()
++	defer stopped.Unlock()
++	if !gb.givenUp() {
++		delete(stopped.groups, gb.Name())
++		return
++	}
++	if stopped.groups == nil {
++		stopped.groups = map[string]uint32{}
++	}
++	stopped.groups[gb.Name()] = gb.slow.missEpoch
++}
++
++// Stopped is the names of the groups that no longer test after failures; "" when there is none.
++func Stopped() string {
++	stopped.Lock()
++	defer stopped.Unlock()
++
++	var names []string
++	for name, epoch := range stopped.groups {
++		if epoch == revived.Load() {
++			names = append(names, name)
++		}
++	}
++	sort.Strings(names)
++
++	return strings.Join(names, ", ")
++}
++
++// clearStopped drops the notices only; the groups stay as they are.
++func clearStopped() {
++	stopped.Lock()
++	defer stopped.Unlock()
++	stopped.groups = nil
 +}
 diff --git a/adapter/outboundgroup/groupbase.go b/adapter/outboundgroup/groupbase.go
 index 3699d53..2ee2504 100644

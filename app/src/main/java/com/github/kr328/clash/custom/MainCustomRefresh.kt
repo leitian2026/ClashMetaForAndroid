@@ -40,9 +40,9 @@ private suspend fun MainDesign.refreshAutoPick(running: Boolean) {
     val raw = if (running) withClash { queryCustomConnections(CustomConnections.SORT_AUTOPICK, "") } else null
 
     setAutoPick(raw?.let { AutoPickStatus.parse(it) })
-    // CUSTOM.md #185: the same answer carries the group test warning
+    // CUSTOM.md #185: the same answer carries the group test warning and the groups that stopped testing (#24)
     val json = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-    setGroupTestOver(json?.optInt("over") ?: 0, json?.optString("names").orEmpty())
+    setGroupTestOver(json?.optInt("over") ?: 0, json?.optString("names").orEmpty(), json?.optString("stopped").orEmpty())
 }
 
 // CUSTOM.md #185: only drops the warning, nothing is tested.
