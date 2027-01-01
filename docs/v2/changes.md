@@ -6,7 +6,7 @@
 #4｜固定签名（仅 build-debug）
 #5｜build-debug 只构建 arm64-v8a
 #6｜GeoSite 按地址下载并安装
-#7｜当前节点 IP + 国旗（首页代理卡片、状态栏通知；息屏时界面通知推迟到亮屏补一次）；含订阅节点，无连接时沿 MATCH 组逐层选中项找节点；新增：currentchain.go。测试：currentchain_test.go
+#7｜在用节点 IP + 国旗（首页代理卡片、通知；息屏不查国家，亮屏补一次），含订阅节点；无连接时沿 MATCH 组选中项找节点。新增：currentchain.go。测试：currentchain_test.go
 #8｜连接列表页（首页"连接"）详情弹窗见 details/8.md
 #9｜（已删除）首页配置卡片剩余流量和到期时间
 #10｜节点 IP 使用记录；息屏时使用记录照常记，界面通知推迟到亮屏补一次（测试：screen_test.go）

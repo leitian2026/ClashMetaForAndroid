@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cfa/native/screenstate"
+
 	"github.com/metacubex/mihomo/component/dialer"
 )
 
@@ -133,13 +135,14 @@ func countryValueLocked(key string) string {
 }
 
 // countryLocked returns the exit country known for node/ip; when unknown a single lookup is started in
-// the background (retried at most every retryAfter). The caller holds lock.
+// the background (retried at most every retryAfter), never while the screen is off: the notification held for
+// screen-on makes the app ask again. Provider nodes are looked up too. The caller holds lock.
 func countryLocked(node, ip string) string {
 	key := node + "|" + ip
 	country := countryValueLocked(key)
 
-	if country == "" && !probing[key] && time.Since(failedAt[key]) > retryAfter {
-		if raw := proxies[node]; raw != nil {
+	if country == "" && screenstate.Interactive() && !probing[key] && time.Since(failedAt[key]) > retryAfter {
+		if raw := rawNodeLocked(node); raw != nil {
 			probing[key] = true
 
 			go probeCountry(key, raw, ip)
@@ -147,6 +150,12 @@ func countryLocked(node, ip string) string {
 	}
 
 	return country
+}
+
+// SelectionChanged is called after a node was tapped: without new traffic nothing else tells the app, so the
+// country of the newly selected node would not be asked. Same delayed, merged notification as for a dial.
+func SelectionChanged() {
+	scheduleNotify()
 }
 
 // CurrentSet returns the node in use and the address its most recent request went through (a list of one;

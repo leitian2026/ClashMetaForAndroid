@@ -119,6 +119,8 @@ func patchSelector(selector, name C.c_string) C.int {
 	n := C.GoString(name)
 
 	if tunnel.PatchSelector(s, n) {
+		ipdelay.SelectionChanged() // CUSTOM #7
+
 		return 1
 	}
 

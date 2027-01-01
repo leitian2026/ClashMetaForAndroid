@@ -523,8 +523,9 @@ func probeCountry(key string, raw map[string]any, ip string) {
 	lock.Unlock()
 
 	if country != "" {
-		rememberCountries(map[string]string{key: country}) // CUSTOM.md #11
-		scheduleNotify()                                   // the flag can now be shown
+		setResultCountry(strings.TrimSuffix(key, "|"+ip), ip, country) // CUSTOM #7: a tested card gets the flag too
+		rememberCountries(map[string]string{key: country})             // CUSTOM.md #11
+		scheduleNotify()                                               // the flag can now be shown
 	}
 }
 
