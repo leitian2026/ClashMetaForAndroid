@@ -74,16 +74,7 @@ type ruleTarget struct {
 // ruleTargets is the distinct nodes (per test URL) in use. A chain ending in DIRECT, REJECT, ... or in a group with nothing
 // selected gives none.
 func ruleTargets() []ruleTarget {
-	var starts []string
-
-	switch tunnel.Mode() {
-	case tunnel.Global:
-		starts = []string{"GLOBAL"}
-	case tunnel.Rule:
-		for _, rule := range tunnel.Rules() {
-			starts = append(starts, rule.Adapter())
-		}
-	}
+	starts := ruleStarts()
 
 	all := tunnel.Proxies()
 	visited := map[string]bool{}
@@ -91,7 +82,8 @@ func ruleTargets() []ruleTarget {
 
 	var out []ruleTarget
 
-	for _, start := range starts {
+	for i := 0; i < len(starts); i++ { // grows: groups under a load-balance group
+		start := starts[i]
 		current := all[start]
 		if current == nil || visited[start] {
 			continue
@@ -113,6 +105,15 @@ func ruleTargets() []ruleTarget {
 			// url-test, fallback and load-balance groups (mihomo patch 0007)
 			if auto, ok := current.Adapter().(interface{ TestURL() string }); ok {
 				url = auto.TestURL()
+			}
+
+			// a load-balance group uses all of its members: the groups among them are followed too
+			if current.Type() == C.LoadBalance {
+				for _, member := range group.Proxies() {
+					if _, isGroup := member.Adapter().(outboundgroup.ProxyGroup); isGroup {
+						starts = append(starts, member.Name())
+					}
+				}
 			}
 
 			now := group.Now()

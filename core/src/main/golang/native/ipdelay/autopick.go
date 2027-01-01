@@ -89,16 +89,7 @@ func StopUnusedPick() {
 // autoGroupsInUse follows the selections from every rule, dialer-proxy included. A group comes after the
 // groups it goes through, so those pick first.
 func autoGroupsInUse() []namedPicker {
-	var starts []string
-
-	switch tunnel.Mode() {
-	case tunnel.Global:
-		starts = []string{"GLOBAL"}
-	case tunnel.Rule:
-		for _, rule := range tunnel.Rules() {
-			starts = append(starts, rule.Adapter())
-		}
-	}
+	starts := ruleStarts()
 
 	all := tunnel.Proxies()
 	seen := map[string]bool{}
@@ -124,11 +115,10 @@ func autoGroupsInUse() []namedPicker {
 
 		now := group.Now()
 
+		// a load-balance group uses all of its members
 		for _, member := range group.Proxies() {
-			if member.Name() == now {
+			if proxy.Type() == C.LoadBalance || member.Name() == now {
 				walk(member)
-
-				break
 			}
 		}
 
@@ -142,4 +132,25 @@ func autoGroupsInUse() []namedPicker {
 	}
 
 	return out
+}
+
+// ruleStarts are the names the rules point to, sub-rules included.
+func ruleStarts() []string {
+	var starts []string
+
+	switch tunnel.Mode() {
+	case tunnel.Global:
+		starts = []string{"GLOBAL"}
+	case tunnel.Rule:
+		for _, rule := range tunnel.Rules() {
+			starts = append(starts, rule.Adapter())
+		}
+		for _, rules := range tunnel.SubRules() {
+			for _, rule := range rules {
+				starts = append(starts, rule.Adapter())
+			}
+		}
+	}
+
+	return starts
 }

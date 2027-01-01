@@ -1,0 +1,250 @@
+diff --git a/adapter/outboundgroup/custom_retest.go b/adapter/outboundgroup/custom_retest.go
+index ee66a7d3..b238601a 100644
+--- a/adapter/outboundgroup/custom_retest.go
++++ b/adapter/outboundgroup/custom_retest.go
+@@ -58,12 +58,15 @@ func (u *URLTest) release() {
+ 	u.recoverMux.Unlock()
+ }
+ 
+-// run retests the held node, then the group when it does not answer, and releases the round.
++// run retests the held node, then the group when it does not answer, and releases the round. tries 0: a tapped
++// node that has just failed; the group is tested at once and stays on the node until there is a result.
+ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	defer u.release()
+ 	defer testingstate.Begin(u.Name())() // CUSTOM #185: the node, then the whole group
+ 
+ 	name := round.proxy.Name()
++	defer u.settle(name) // CUSTOM #185: runs before release
++	tapped := tries == 0
+ 	stopped := func() bool { return u.touched.Load() != round.touched || u.member(name) == nil }
+ 
+ 	slow := u.newSlowCheck()
+@@ -74,10 +77,13 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 		}
+ 		return
+ 	}
++	if !tapped {
++		u.markDead(name) // CUSTOM #185: confirmed, the group may leave it now
++	}
+ 	if slow.answered {
+ 		u.markSlow(round.epoch)
+ 	}
+-	if u.givenUp() { // no group test: a dead node is left for one that is known to answer
++	if !tapped && u.givenUp() { // no group test: a dead node is left for one that is known to answer
+ 		u.held.Store(nil)
+ 		u.fastSingle.Reset()
+ 		u.fast(false)
+@@ -86,12 +92,12 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 	}
+ 	// like a node that fails, a slow node that was tapped is let go when another one is taken
+ 	unpin := func(p C.Proxy) {
+-		if slow.answered && p.Name() != name {
++		if (slow.answered || tapped) && p.Name() != name {
+ 			u.selected = ""
+ 		}
+ 	}
+ 
+-	u.held.Store(&heldNode{name: name})
++	u.held.Store(&heldNode{name: name, retesting: tapped})
+ 	early := false
+ 	var first C.Proxy
+ 	best := u.groupTest(name, stopped, func(p C.Proxy) {
+@@ -105,7 +111,7 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 		u.take(p)
+ 	})
+ 	defer u.pauseIfDead(u.testUrl, round.epoch)
+-	if !stopped() {
++	if !tapped && !stopped() {
+ 		found := best
+ 		if early {
+ 			found = first
+@@ -124,9 +130,12 @@ func (u *URLTest) run(round *heldRound, tries int, waitFirst bool) {
+ 
+ 	alive := old.AliveForTestUrl(u.testUrl)
+ 	u.held.Store(nil)
++	if !alive {
++		u.markDead(name) // CUSTOM #185
++	}
+ 
+ 	// with a stop value and no node below it, or a slow old node, the fastest one wins, the old node included
+-	if best != nil && (!alive || slow.answered || stopBelow.Load() > 0) {
++	if best != nil && (!alive || slow.answered || !tapped && stopBelow.Load() > 0) {
+ 		if round.pinned && best.Name() == name {
+ 			u.selected = name
+ 		}
+diff --git a/adapter/outboundgroup/custom_verify.go b/adapter/outboundgroup/custom_verify.go
+new file mode 100644
+index 00000000..e4b7ec01
+--- /dev/null
++++ b/adapter/outboundgroup/custom_verify.go
+@@ -0,0 +1,79 @@
++package outboundgroup
++
++// CUSTOM #185: a url-test (or fallback) group does not leave its node because of one failed result, whoever
++// recorded it (timed test, test after an update, another group's test). The failure starts the retests of
++// custom_retest.go; only a round that confirms it lets the group pick another node. One failed result starts
++// at most one round. No timer: this is looked at when the group picks.
++
++import (
++	"time"
++
++	"github.com/metacubex/mihomo/adapter/provider"
++	C "github.com/metacubex/mihomo/constant"
++)
++
++type deadMark struct {
++	name  string
++	epoch uint32 // revived when it was confirmed
++}
++
++type failMark struct {
++	name string
++	at   time.Time
++}
++
++// failedAt is the time of the node's last result under the group's test URL.
++func (u *URLTest) failedAt(proxy C.Proxy) failMark {
++	history := proxy.ExtraDelayHistories()[u.testUrl].History
++	if len(history) == 0 {
++		history = proxy.DelayHistory()
++	}
++	mark := failMark{name: proxy.Name()}
++	if len(history) > 0 {
++		mark.at = history[len(history)-1].Time
++	}
++	return mark
++}
++
++// leaves tells whether the group may drop this node now. It is called while picking, so the round is started
++// on its own goroutine.
++func (u *URLTest) leaves(proxy C.Proxy) bool {
++	name := proxy.Name()
++	if proxy.AliveForTestUrl(u.testUrl) {
++		if mark := u.dead.Load(); mark != nil && mark.name == name {
++			u.dead.Store(nil)
++		}
++		return false
++	}
++	if mark := u.dead.Load(); mark != nil && mark.name == name && mark.epoch == revived.Load() {
++		return true
++	}
++	failed := u.failedAt(proxy)
++	if seen := u.seen.Load(); seen == nil || *seen != failed {
++		u.seen.Store(&failed)
++		go u.verify(name)
++	}
++	return false
++}
++
++// verify retests a node that a test has just found not answering; that result counts as the first of the tests.
++func (u *URLTest) verify(name string) {
++	if !provider.GroupInUse(u.Name()) {
++		return // a later failed connection checks it
++	}
++	if round := u.hold(name); round != nil {
++		u.run(round, retries-1, true)
++	}
++}
++
++func (u *URLTest) markDead(name string) {
++	u.dead.Store(&deadMark{name: name, epoch: revived.Load()})
++}
++
++// settle is called at the end of a round: the failures recorded by the round itself do not start another one.
++func (u *URLTest) settle(name string) {
++	if proxy := u.member(name); proxy != nil && !proxy.AliveForTestUrl(u.testUrl) {
++		failed := u.failedAt(proxy)
++		u.seen.Store(&failed)
++	}
++}
+diff --git a/adapter/outboundgroup/urltest.go b/adapter/outboundgroup/urltest.go
+index b2c2b618..c6135152 100644
+--- a/adapter/outboundgroup/urltest.go
++++ b/adapter/outboundgroup/urltest.go
+@@ -39,6 +39,8 @@ type URLTest struct {
+ 	replies        replyQueue               // CUSTOM #24
+ 	held           atomic.Pointer[heldNode] // CUSTOM #24: the node of the running round
+ 	touched        atomic.Uint32            // CUSTOM #24: taps and manual tests, they end a round
++	dead           atomic.Pointer[deadMark] // CUSTOM #185: a round has confirmed that this node does not answer
++	seen           atomic.Pointer[failMark] // CUSTOM #185: the failed result that has already started a round
+ }
+ 
+ func (u *URLTest) Now() string {
+@@ -65,16 +67,21 @@ func (u *URLTest) Set(name string) error {
+ 		_, _ = p.URLTest(ctx, u.testUrl, status)
+ 	}
+ 	u.ForceSet(name)
+-	u.fast(false)                                                       // CUSTOM #185: remembered right away
+-	if !p.AliveForTestUrl(u.testUrl) && provider.GroupInUse(u.Name()) { // CUSTOM #185: in use only
+-		go u.RecoverAll() // CUSTOM #24: the tapped node does not answer
++	// CUSTOM #185: the tapped node does not answer: stay on it while the group is tested (in use only)
++	if !p.AliveForTestUrl(u.testUrl) && provider.GroupInUse(u.Name()) {
++		if round := u.hold(name); round != nil {
++			go u.run(round, 0, false)
++			return nil
++		}
+ 	}
++	u.fast(false) // CUSTOM #185: remembered right away
+ 	return nil
+ }
+ 
+ func (u *URLTest) ForceSet(name string) {
+ 	u.touched.Add(1) // CUSTOM #24
+ 	u.held.Store(nil)
++	u.dead.Store(nil) // CUSTOM #185
+ 	u.selected = name
+ 	u.fastSingle.Reset()
+ }
+@@ -153,7 +160,8 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 				if proxy.Name() != u.selected {
+ 					continue
+ 				}
+-				if proxy.AliveForTestUrl(u.testUrl) {
++				// CUSTOM #185: one failed result only starts the retests; a manual test decides at once
++				if !u.leaves(proxy) && (!force || proxy.AliveForTestUrl(u.testUrl)) {
+ 					u.fastNode = proxy
+ 					u.remember() // a tapped node is remembered even before its first result
+ 					return proxy, nil
+@@ -184,7 +192,7 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ 		}
+ 
+ 		// savedFast: a node that was only a placeholder (no record, nothing tested) is not kept
+-		keep := !force && current != nil && current.Name() == u.savedFast && current.AliveForTestUrl(u.testUrl)
++		keep := !force && current != nil && current.Name() == u.savedFast && !u.leaves(current)
+ 		switch {
+ 		case keep:
+ 			u.fastNode = current
+@@ -209,6 +217,8 @@ func (u *URLTest) fast(touch bool) C.Proxy {
+ func (u *URLTest) Repick() {
+ 	u.record(u.GetProxies(false)) // CUSTOM #185: the order and the warning after a manual test
+ 	u.holdSave = false
++	u.touched.Add(1) // CUSTOM #185: its results end a round started while it was running
++	u.held.Store(nil)
+ 	u.forceFastest = true
+ 	u.fastSingle.Reset()
+ 	u.fast(false)
+@@ -337,24 +347,6 @@ func (u *URLTest) checkAfterFailure(proxy C.Proxy) func() {
+ 	return func() { u.recheckConn(proxy.Name(), retries) }
+ }
+ 
+-func (u *URLTest) testAndRepick() {
+-	touched := u.touched.Load()
+-	stopped := func() bool { return u.touched.Load() != touched }
+-	early := false
+-	best := u.groupTest("", stopped, func(p C.Proxy) {
+-		early = true
+-		u.take(p)
+-	})
+-	if !early && best != nil {
+-		u.take(best)
+-	}
+-}
+-
+-// RecoverAll CUSTOM #24: the node in use has just failed a test of its own: test the whole group.
+-func (u *URLTest) RecoverAll() {
+-	u.afterFailure(nil, u.testUrl, u.expectedStatus, u.fastSingle.Reset, u.testAndRepick)()
+-}
+-
+ // CheckNode CUSTOM #24: a card test or the home page probe of this node failed; nothing happens unless the group is using it.
+ func (u *URLTest) CheckNode(name string) {
+ 	u.recheck(name, retries)
