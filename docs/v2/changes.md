@@ -20,7 +20,7 @@
 #18｜构建时的下载：缓存和重试（仅 build-debug）
 #19｜自检脚本 scripts/check-custom.sh：检查文档引用、大小限制与备份登记；告警超大 Kotlin 文件（默认 2500 行，可用 BIG_FILE_LINES 调整）；检查测试源文件列表与 test-custom.yaml 触发路径双向一致。
 #20｜底层连接页：每个节点的底层连接数（多路复用有没有生效）（r16，r27 加每个 IP 的开始时间，r156 完善说明与截断提示，r211 改成分组布局并限宽，r3…；数据未变化时跳过解析）
-#21｜错误与诊断页（r18，r23 加折叠，r24 修折叠和清除）；各条错误带时间（custom_delayat.go）。测试：CarrierSwitchMatcherTests.kt
+#21｜错误与诊断页；各条错误带时间（custom_delayat.go）；超时须有测速记录。测试：CarrierSwitchMatcherTests.kt、TimeoutRecordTests.kt
 #22｜配置检查页（r20，r22 改为同配置只测一次）
 #23｜没有 IPv6 的网络里，IPv6 节点的测速超时不算错误（r25）
 #24｜换网络、载入配置后只测在用节点；连接失败、读错误复测 4 次（10 秒无回应 1 次），不通测整组；复测通过 15 秒内不重测（用户选定）；全组不通停 5 分钟，换网络或手动测速解除（用户选定，#185）。不更新整体测速时间。见 details/24.md。测试：screen_test.go

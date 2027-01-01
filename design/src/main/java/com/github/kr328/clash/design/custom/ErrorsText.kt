@@ -133,6 +133,10 @@ object ErrorsText {
             )
         }
 
+        if (report.untested > 0) {
+            foldedLines += context.getString(R.string.errors_fold_untested, report.untested)
+        }
+
         folded.mapTo(foldedLines) {
             val label = if (it.kind == "noipv6") R.string.errors_fold_noipv6 else R.string.errors_fold_closed
             context.getString(label, it.count, time.format(Date(it.time)))

@@ -162,6 +162,8 @@ fi
   "$ROOT/tests/custom/NetworkFailureReasonTests.kt" \
   "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/TestTime.kt" \
   "$ROOT/tests/custom/TestTimeTests.kt" \
+  "$ROOT/design/src/main/java/com/github/kr328/clash/design/custom/TimeoutRecord.kt" \
+  "$ROOT/tests/custom/TimeoutRecordTests.kt" \
   -include-runtime -d "$OUT_DIR/custom-logic-tests.jar"
 
 java -jar "$OUT_DIR/custom-logic-tests.jar"

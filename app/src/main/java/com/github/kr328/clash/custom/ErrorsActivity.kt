@@ -15,6 +15,7 @@ import com.github.kr328.clash.core.model.ProxySort
 import com.github.kr328.clash.design.custom.CrashRecorder
 import com.github.kr328.clash.design.custom.ErrorsDesign
 import com.github.kr328.clash.design.custom.ErrorsReport
+import com.github.kr328.clash.design.custom.TimeoutRecord
 import com.github.kr328.clash.design.custom.SubscriptionUpdateDiff
 import com.github.kr328.clash.design.custom.ConfigDiff
 import com.github.kr328.clash.service.custom.ConfigUpdateSnapshot
@@ -118,6 +119,7 @@ class ErrorsActivity : BaseActivity<ErrorsDesign>() {
         val timeoutAt = HashMap<String, Long>() // CUSTOM #21
         var skipped: List<String> = emptyList() // CUSTOM.md #23
         var info: NodeInfo? = null // CUSTOM.md #23 #24
+        val untested = HashSet<String>() // CUSTOM.md #21
         var issues: IssuesSnapshot? = null // CUSTOM.md #53
 
         if (running) {
@@ -145,10 +147,15 @@ class ErrorsActivity : BaseActivity<ErrorsDesign>() {
 
                     for (group in queryProxyGroupNames(false)) {
                         for (p in queryProxyGroup(group, ProxySort.Default).proxies) {
-                            // 0 = never tested; a value above Short.MAX_VALUE is how the core reports a timeout
+                            // a value above Short.MAX_VALUE is how the core reports both a timeout and a never tested node
                             if (!p.isGroup && p.delay > Short.MAX_VALUE) {
-                                names += p.name
-                                timeoutAt[p.name] = maxOf(p.delayAt, timeoutAt[p.name] ?: 0L)
+                                // never tested looks the same: only a recorded timeout is listed
+                                val at = TimeoutRecord.of(p.delayAt, p.ipDelays.map { it.delay to it.at })
+                                if (at == TimeoutRecord.UNTESTED) untested += p.name
+                                if (at > 0) {
+                                    names += p.name
+                                    timeoutAt[p.name] = maxOf(at, timeoutAt[p.name] ?: 0L)
+                                }
                             }
                         }
                     }
@@ -195,6 +202,7 @@ class ErrorsActivity : BaseActivity<ErrorsDesign>() {
                 running, snapshot, timeouts, crashes, exits,
                 ipv6Skipped = skipped,
                 timeoutAt = timeoutAt,
+                untested = untested.size,
                 testedAt = info?.testedAt ?: 0,
                 networkChangedAt = info?.networkChangedAt ?: 0,
                 issues = issues,

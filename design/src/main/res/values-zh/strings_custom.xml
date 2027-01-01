@@ -194,6 +194,7 @@
     <string name="errors_timeout_age">（%1$s）</string>
     <string name="errors_timeout_stale">这次测速早于最近一次网络切换，结果可能已经不准。点右上角刷新，或到代理页重新测速。</string>
     <string name="errors_fold_ipv6_nodes">当前网络没有 IPv6：%1$d 个只能走 IPv6 的节点测速超时，属于预期现象，没有计入超时：%2$s</string>
+    <string name="errors_fold_untested">%1$d 个节点没有测速记录，没有计入超时</string>
     <string name="check_dns_start">检查 DNS</string>
     <string name="check_dns_need_domain">请先填一个要查询的域名（任何域名都行，比如上面用的那个被封域名）</string>
     <string name="check_dns_section">DNS（域名 %1$s）</string>

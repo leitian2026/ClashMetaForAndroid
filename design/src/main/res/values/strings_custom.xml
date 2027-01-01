@@ -194,6 +194,7 @@ This device is saved first; \"Undo last cloud restore\" in the menu goes back.</
     <string name="errors_timeout_age">(%1$s)</string>
     <string name="errors_timeout_stale">This speed test is older than the last network change, so the result may be out of date. Tap refresh, or test again on the proxy page.</string>
     <string name="errors_fold_ipv6_nodes">This network has no IPv6: %1$d IPv6-only node(s) timed out in the speed test, which is expected and not counted as a timeout: %2$s</string>
+    <string name="errors_fold_untested">%1$d node(s) have no speed test record and are not counted as timeouts</string>
     <string name="check_dns_start">Check DNS</string>
     <string name="check_dns_need_domain">Enter a domain to look up (any domain, e.g. the blocked one you use above)</string>
     <string name="check_dns_section">DNS (domain %1$s)</string>

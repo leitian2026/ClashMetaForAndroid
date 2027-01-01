@@ -28,4 +28,5 @@ data class ErrorsReport(
     val networkIdentity: NetworkIdentitySnapshot? = null, // CUSTOM.md #168
     val subscriptionUpdate: SubscriptionUpdateDiff? = null, // CUSTOM.md #170
     val timeoutAt: Map<String, Long> = emptyMap(), // CUSTOM.md #21: node name to the time of its timed out test
+    val untested: Int = 0, // CUSTOM.md #21: nodes without any speed test record
 )
