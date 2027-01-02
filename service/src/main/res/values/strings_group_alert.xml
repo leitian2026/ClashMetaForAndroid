@@ -3,7 +3,6 @@
 <resources>
     <string name="custom_group_alert_channel">Group test notices</string>
     <string name="custom_group_alert_title">Group test</string>
-    <string name="custom_group_test_missed">No node below %1$d ms, fastest: %2$s</string>
     <string name="custom_group_test_over">%1$s: fastest node above %2$d ms</string>
     <string name="custom_group_test_stopped">%1$s: automatic testing stopped</string>
 </resources>

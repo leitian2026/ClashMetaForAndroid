@@ -167,7 +167,7 @@ new file mode 100644
 index 0000000..ebc1e55
 --- /dev/null
 +++ b/adapter/outboundgroup/custom_slow.go
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,156 @@
 +package outboundgroup
 +
 +// CUSTOM #24: a node in use that answers its retests only above the limit (the warning value, or the stop value
@@ -212,17 +212,10 @@ index 0000000..ebc1e55
 +	return true
 +}
 +
-+// passLimit is what a node must not exceed, 0 = any answer will do. A node the group test stops at must pass,
-+// so the stop value counts when it is the higher one.
++// passLimit is what a node must not exceed, 0 = any answer will do: the stop value. The warning value only
++// decides the notice (user's choice).
 +func passLimit() int32 {
-+	warn := warnAbove.Load()
-+	if warn <= 0 {
-+		return 0
-+	}
-+	if stop := stopBelow.Load(); stop > warn {
-+		return stop
-+	}
-+	return warn
++	return stopBelow.Load()
 +}
 +
 +// TooSlow tells whether a measured delay (milliseconds) is above the limit.

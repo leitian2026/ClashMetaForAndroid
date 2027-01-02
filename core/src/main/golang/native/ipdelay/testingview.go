@@ -22,8 +22,6 @@ type PickState struct {
 	Over    int           `json:"over"`    // the warning value when a group's last test was above it, else 0
 	Names   string        `json:"names"`   // those groups
 	Stopped string        `json:"stopped"` // groups that no longer test after failures
-	Stop    int           `json:"stop"`    // the stop value when a group's last test had no node below it, else 0
-	Missed  string        `json:"missed"`  // those groups, each with its fastest delay
 }
 
 func init() {
@@ -41,8 +39,6 @@ func AlertsChanged() {
 func Picking() PickState {
 	over, names := outboundgroup.OverLimit()
 	state := PickState{Items: []TestingItem{}, Over: over, Names: names, Stopped: outboundgroup.Stopped()}
-
-	state.Stop, state.Missed = outboundgroup.StopMissed() // mihomo patch 0023
 
 	active := testingstate.Active()
 	if len(active) == 0 {

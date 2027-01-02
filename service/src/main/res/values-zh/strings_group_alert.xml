@@ -3,7 +3,6 @@
 <resources>
     <string name="custom_group_alert_channel">整组测速提示</string>
     <string name="custom_group_alert_title">整组测速提示</string>
-    <string name="custom_group_test_missed">没有节点低于 %1$d ms，最快：%2$s</string>
     <string name="custom_group_test_over">%1$s：最快节点超过 %2$d ms</string>
     <string name="custom_group_test_stopped">%1$s：已停止自动测速</string>
 </resources>
