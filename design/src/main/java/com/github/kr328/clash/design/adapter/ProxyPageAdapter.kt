@@ -17,7 +17,7 @@ import kotlinx.coroutines.withContext
 class ProxyPageAdapter(
     private val surface: Surface,
     private val config: ProxyViewConfig,
-    private val adapters: List<ProxyAdapter>,
+    val adapters: List<ProxyAdapter>, // CUSTOM #186: read by ProxySelectedScroll
     private val stateChanged: (Int) -> Unit,
 ) : RecyclerView.Adapter<ProxyPageFactory.Holder>() {
     private val factory = ProxyPageFactory(config)
@@ -55,6 +55,19 @@ class ProxyPageAdapter(
             .recyclerView.invalidateChildren()
     }
 
+    // CUSTOM #186: after a jump made in code
+    fun syncBottom(view: RecyclerView, position: Int) {
+        if (view.position != position) return
+
+        val bottom = view.isBottom
+
+        if (states[position].bottom != bottom) {
+            states[position].bottom = bottom
+
+            stateChanged(position)
+        }
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ProxyPageFactory.Holder {
         val holder = factory.newInstance()
 
@@ -80,6 +93,7 @@ class ProxyPageAdapter(
         val adapter = adapters[position]
 
         states[position].bottom = false
+        states[position].located = false // CUSTOM #186
 
         holder.recyclerView.apply {
             this.position = position

@@ -20,6 +20,7 @@ import com.github.kr328.clash.design.util.applyFrom
 import com.github.kr328.clash.design.util.layoutInflater
 import com.github.kr328.clash.design.util.resolveThemedColor
 import com.github.kr328.clash.design.util.root
+import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayoutMediator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,6 +77,10 @@ class ProxyDesign(
 
     private val autoPickTab = com.github.kr328.clash.design.custom.ProxyAutoPickTab(groupNames) // CUSTOM #185
 
+    private val selectedScroll by lazy { // CUSTOM #186
+        com.github.kr328.clash.design.custom.ProxySelectedScroll(binding.pagesView, adapter)
+    }
+
     fun isUrlTesting(position: Int): Boolean = adapter.states[position].urlTesting // CUSTOM #185
 
     val currentPage: Int get() = binding.pagesView.currentItem // CUSTOM #1
@@ -100,6 +105,8 @@ class ProxyDesign(
         adapter.states[position].urlTesting = false
 
         updateUrlTestButtonStatus()
+
+        withContext(Dispatchers.Main) { selectedScroll.locate(position) } // CUSTOM #186
     }
 
     // CUSTOM #1: refresh only the card whose IPs were just tested (whole group if the list no longer lines up)
@@ -192,11 +199,14 @@ class ProxyDesign(
                         horizontalScrolling = state != ViewPager2.SCROLL_STATE_IDLE
 
                         updateUrlTestButtonStatus()
+
+                        if (!horizontalScrolling) selectedScroll.locate(currentItem) // CUSTOM #186
                     }
 
                     override fun onPageSelected(position: Int) {
                         uiStore.proxyLastGroup = groupNames[position]
                         requests.trySend(Request.ShowCountry(position)) // CUSTOM #1
+                        post { selectedScroll.locate(position) } // CUSTOM #186: page changed without animation
                     }
                 })
             }
@@ -204,6 +214,13 @@ class ProxyDesign(
             TabLayoutMediator(binding.tabLayoutView, binding.pagesView) { tab, index ->
                 tab.text = groupNames[index]
             }.attach()
+
+            // CUSTOM #186: tapping the shown group's tab
+            binding.tabLayoutView.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: TabLayout.Tab) = Unit
+                override fun onTabUnselected(tab: TabLayout.Tab) = Unit
+                override fun onTabReselected(tab: TabLayout.Tab) = selectedScroll.reselect(tab.position)
+            })
 
             val initialPosition = groupNames.indexOf(uiStore.proxyLastGroup)
 

@@ -35,6 +35,8 @@ class ProxyViewState(
 
     private var lastFrameTime = System.currentTimeMillis()
 
+    val isSelected: Boolean get() = proxy.name == parent.now // CUSTOM #186
+
     fun update(snap: Boolean): Boolean {
         val frameTime = System.currentTimeMillis()
         var invalidate = false
