@@ -35,4 +35,5 @@ interface IClashManager {
     fun closeCustomConnection(id: String): Boolean
     // CUSTOM #188: pin or unpin a WARP node of the running profile.
     fun toggleCustomPin(name: String): String
+    fun queryCustomPins(): String
 }

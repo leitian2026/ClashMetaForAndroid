@@ -21,6 +21,12 @@ class ProxyAdapter(
     val ipTesting = HashSet<String>()
 
     var pinClicked: ((String) -> Unit)? = null // CUSTOM #188: long press on a card
+    var pins: Set<String> = emptySet() // CUSTOM #188
+
+    fun refresh(names: Set<String>) { // CUSTOM #188
+        if (names.isEmpty()) return
+        states.forEachIndexed { index, item -> if (item.proxy.name in names) notifyItemChanged(index) }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         return Holder(ProxyView(config.context, config))
@@ -31,6 +37,7 @@ class ProxyAdapter(
 
         holder.view.apply {
             state = current
+            current.pinned = current.proxy.name in pins // CUSTOM #188
 
             setOnClickListener {
                 clicked(current.proxy.name)

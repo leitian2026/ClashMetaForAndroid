@@ -86,7 +86,8 @@ func Load(path string) error {
 
 	cleanGroupRecords(path, rawCfg) // CUSTOM #185
 
-	pinned.Capture(PinnedFile(path), rawCfg.Proxy) // CUSTOM #188
+	pinned.Capture(PinnedFile(path), rawCfg.Proxy, pinned.Sources(rawCfg.ProxyProvider)) // CUSTOM #188
+	pinned.Prune()                                                                        // CUSTOM #188
 
 	ipdelay.CaptureConfig(rawCfg.Proxy, rawCfg.Hosts) // CUSTOM
 	ipdelay.CaptureProviders(rawCfg.ProxyProvider)    // CUSTOM (CUSTOM.md #1, #55): provider files, read later

@@ -385,6 +385,16 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeToggleCustomPin(JNIEnv *env
     return new_string(response);
 }
 
+// CUSTOM #188
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryCustomPins(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    scoped_string response = queryCustomPins();
+
+    return new_string(response);
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConfiguration(JNIEnv *env, jobject thiz) {
     TRACE_METHOD();

@@ -134,6 +134,11 @@ object Clash {
         return Bridge.nativeToggleCustomPin(name)
     }
 
+    // CUSTOM #188: pinned proxy names, one per line
+    fun queryCustomPins(): String {
+        return Bridge.nativeQueryCustomPins()
+    }
+
     fun patchSelector(selector: String, name: String): Boolean {
         return Bridge.nativePatchSelector(selector, name)
     }

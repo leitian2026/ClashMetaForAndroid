@@ -1,6 +1,9 @@
 package pinned
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func awg(name, server string) map[string]any {
 	return map[string]any{"name": name, "type": "wireguard", "server": server, "port": 2408,
@@ -9,7 +12,7 @@ func awg(name, server string) map[string]any {
 
 func TestToggleAndApply(t *testing.T) {
 	file := File(t.TempDir()+"/sub", "p")
-	Capture(file, []map[string]any{awg("a", "1.1.1.1"), {"name": "v", "type": "vless"}})
+	Capture(file, []map[string]any{awg("a", "1.1.1.1"), {"name": "v", "type": "vless"}}, nil)
 
 	if r := Toggle("v"); r != Unsupported {
 		t.Fatal(r)
@@ -35,7 +38,7 @@ func TestToggleAndApply(t *testing.T) {
 		t.Fatal("unrelated group changed")
 	}
 
-	Capture(file, proxies)
+	Capture(file, proxies, nil)
 	if r := Toggle(want); r != Removed {
 		t.Fatal(r)
 	}
@@ -83,5 +86,34 @@ func TestPeers(t *testing.T) {
 	}
 	if old, _ := Of(template); old.Server != "2.2.2.2" {
 		t.Fatal("template changed")
+	}
+}
+
+func TestProviderNodes(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/sub.yaml"
+	text := "proxies:\n  - {name: MASQUE_H3-1, type: masque, server: 1.1.1.1, port: 443}\n"
+	if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	sources := Sources(map[string]map[string]any{"warp": {"path": path, "exclude-filter": "住宅"}})
+	file := File(dir, "p")
+	Capture(file, nil, sources)
+
+	if r := Toggle("MASQUE_H3-1"); r != Added {
+		t.Fatal(r)
+	}
+	if names := Names(); len(names) != 1 || names[0] != "MASQUE_H3-1" {
+		t.Fatal(names)
+	}
+	if got := Apply(nil, nil, Read(file), sources...); len(got) != 0 {
+		t.Fatal("node still exists, no copy wanted")
+	}
+
+	groups := []map[string]any{{"use": []any{"warp"}}}
+	gone := []Node{{Kind: "MASQUE_H3", Server: "9.9.9.9", Port: 500}}
+	if got := Apply(nil, groups, gone, sources...); len(got) != 1 || len(groups[0]["proxies"].([]any)) != 1 {
+		t.Fatal(got, groups)
 	}
 }

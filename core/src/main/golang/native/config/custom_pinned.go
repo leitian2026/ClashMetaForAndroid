@@ -27,7 +27,8 @@ func PinnedFile(profileDir string) string {
 }
 
 func patchPinned(cfg *config.RawConfig, profileDir string) error {
-	cfg.Proxy = pinned.Apply(cfg.Proxy, cfg.ProxyGroup, pinned.Read(PinnedFile(profileDir)))
+	cfg.Proxy = pinned.Apply(cfg.Proxy, cfg.ProxyGroup, pinned.Read(PinnedFile(profileDir)),
+		pinned.Sources(cfg.ProxyProvider)...)
 
 	return nil
 }

@@ -137,6 +137,22 @@ class ProxyDesign(
         }
     }
 
+    // CUSTOM #188: pinned names shared by all pages; only cards that change are bound again
+    private val pins = HashSet<String>()
+    private val pinCards = ArrayList<ProxyAdapter>()
+
+    suspend fun setPins(names: Set<String>) = withContext(Dispatchers.Main) {
+        val changed = (pins - names) + (names - pins)
+        pins.clear()
+        pins.addAll(names)
+        pinCards.forEach { it.refresh(changed) }
+    }
+
+    suspend fun setPinned(name: String, pinned: Boolean) = withContext(Dispatchers.Main) {
+        if (pinned) pins.add(name) else pins.remove(name)
+        pinCards.forEach { it.refresh(setOf(name)) }
+    }
+
     suspend fun showModeSwitchTips() {
         withContext(Dispatchers.Main) {
             Toast.makeText(context, R.string.mode_switch_tips, Toast.LENGTH_LONG).show()
@@ -190,6 +206,8 @@ class ProxyDesign(
                             requests.trySend(Request.Select(index, name))
                         }).also { card -> // CUSTOM #188
                             card.pinClicked = { name -> requests.trySend(Request.TogglePin(name)) }
+                            card.pins = pins
+                            pinCards.add(card)
                         }
                     }
                 ) {

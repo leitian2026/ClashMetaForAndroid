@@ -147,6 +147,7 @@ class ProfileManager(private val context: Context) : IProfileManager,
         }
 
         ProfileProcessor.delete(context, uuid)
+        context.filesDir.resolve("custom/pinned_nodes/$uuid.json").delete() // CUSTOM #188
     }
 
     override suspend fun queryByUUID(uuid: UUID): Profile? {

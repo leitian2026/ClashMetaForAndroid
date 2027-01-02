@@ -7,7 +7,13 @@ import com.github.kr328.clash.util.withClash
 
 // CUSTOM (CUSTOM.md #188): pin or unpin the long pressed node and say what happened.
 internal suspend fun toggleProxyPin(design: ProxyDesign, name: String) {
-    val message = when (withClash { toggleCustomPin(name) }) {
+    val result = withClash { toggleCustomPin(name) }
+
+    if (result == "pinned" || result == "unpinned") {
+        design.setPinned(name, result == "pinned")
+    }
+
+    val message = when (result) {
         "pinned" -> R.string.custom_pin_added
         "unpinned" -> R.string.custom_pin_removed
         "unsupported" -> R.string.custom_pin_unsupported
@@ -15,4 +21,9 @@ internal suspend fun toggleProxyPin(design: ProxyDesign, name: String) {
     }
 
     design.showToast(message, ToastDuration.Long)
+}
+
+// CUSTOM (CUSTOM.md #188): read once when the proxy page starts.
+internal suspend fun loadProxyPins(design: ProxyDesign) {
+    design.setPins(withClash { queryCustomPins() }.split('\n').filter { it.isNotEmpty() }.toSet())
 }

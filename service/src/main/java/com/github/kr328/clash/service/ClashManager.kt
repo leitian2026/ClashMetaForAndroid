@@ -79,6 +79,11 @@ class ClashManager(private val context: Context) : IClashManager,
         return Clash.toggleCustomPin(name)
     }
 
+    // CUSTOM #188
+    override fun queryCustomPins(): String {
+        return Clash.queryCustomPins()
+    }
+
     override fun queryTrafficTotal(): Long {
         return Clash.queryTrafficTotal()
     }

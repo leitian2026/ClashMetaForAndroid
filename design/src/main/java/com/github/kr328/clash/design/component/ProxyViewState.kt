@@ -23,6 +23,7 @@ class ProxyViewState(
     var title: String = ""
     var subtitle: String = ""
     var delayText: String = ""
+    var pinned = false // CUSTOM #188
     // CUSTOM #12: when this node was last tested by any speed test
     val testedAt: Long = TestTime.latest(proxy.testedAt, proxy.ipDelays.map { it.at })
     var background: Int = config.unselectedBackground
@@ -57,7 +58,8 @@ class ProxyViewState(
                 }
             }
         } else {
-            title = proxy.title
+            // CUSTOM #188: a rebuilt node already has the mark in its name
+            title = if (pinned && !proxy.title.startsWith("📌")) "📌 ${proxy.title}" else proxy.title
             subtitle = proxy.subtitle
         }
 

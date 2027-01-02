@@ -4,6 +4,7 @@ import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.custom.customNodeIpEvents // CUSTOM #185
+import com.github.kr328.clash.custom.loadProxyPins // CUSTOM #188
 import com.github.kr328.clash.custom.toggleProxyPin // CUSTOM #188
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
@@ -60,6 +61,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                         }
                         Event.ActivityStart -> {
                             autoPick.refresh() // CUSTOM #185
+                            launch { loadProxyPins(design) } // CUSTOM #188
                             design.requests.trySend(ProxyDesign.Request.ShowCountry(design.currentPage)) // CUSTOM #1
                         }
                         else -> Unit
