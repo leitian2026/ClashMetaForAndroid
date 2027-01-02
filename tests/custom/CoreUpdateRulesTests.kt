@@ -19,5 +19,10 @@ object CoreUpdateRulesTests {
         check(CoreUpdateRules.newer(list, "ccc3333")?.isEmpty() == true, "core: up to date")
         check(CoreUpdateRules.newer(list, "ddd4444") == null, "core: current missing")
         check(CoreUpdateRules.lines(list.take(2)) == "2027-01-02  three\n\n2027-01-01  two", "core: lines")
+        check(
+            CoreUpdateRules.lines(list.take(2)) { if (it == "two") "二" else null } ==
+                "2027-01-02  three\n\n2027-01-01  二",
+            "core: translated lines",
+        )
     }
 }

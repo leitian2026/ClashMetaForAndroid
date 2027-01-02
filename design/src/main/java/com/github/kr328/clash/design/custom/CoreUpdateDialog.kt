@@ -52,19 +52,38 @@ object CoreUpdateDialog {
         val recent = fetch(context, current, RECENT)
         val newer = CoreUpdateRules.newer(latest, current)
 
-        val status = when {
-            newer == null -> context.getString(R.string.core_update_not_found, LATEST) +
-                "\n\n" + CoreUpdateRules.lines(latest)
-            newer.isEmpty() -> context.getString(R.string.core_update_latest)
-            else -> context.getString(R.string.core_update_newer, newer.size) +
-                "\n\n" + CoreUpdateRules.lines(newer)
+        // Chinese system: translate the titles about to be shown; a failure leaves the original text
+        val language = CoreUpdateTranslator.targetLanguage()
+        var failed = false
+
+        if (language != null) {
+            try {
+                val titles = ((newer ?: latest) + recent).map { CoreUpdateRules.title(it) }
+
+                CoreUpdateTranslator.translate(titles, language)
+            } catch (e: Exception) {
+                failed = true
+            }
         }
 
-        return listOf(
+        fun lines(commits: List<CoreCommit>) = CoreUpdateRules.lines(commits) { title ->
+            language?.let { CoreUpdateTranslator.cached(title, it) }
+        }
+
+        val status = when {
+            newer == null -> context.getString(R.string.core_update_not_found, LATEST) +
+                "\n\n" + lines(latest)
+            newer.isEmpty() -> context.getString(R.string.core_update_latest)
+            else -> context.getString(R.string.core_update_newer, newer.size) +
+                "\n\n" + lines(newer)
+        }
+
+        return listOfNotNull(
+            if (failed) context.getString(R.string.core_update_translate_failed) else null,
             context.getString(R.string.core_update_current, current),
             status,
             context.getString(R.string.core_update_recent, recent.size) +
-                "\n\n" + CoreUpdateRules.lines(recent),
+                "\n\n" + lines(recent),
         ).joinToString("\n\n———\n\n")
     }
 

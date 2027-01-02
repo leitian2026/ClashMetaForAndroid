@@ -13,4 +13,5 @@
     <string name="core_update_failed">Check failed: %1$s</string>
     <string name="core_update_limited">GitHub rate limit reached, try again later</string>
     <string name="core_update_no_version">Cannot read the core version</string>
+    <string name="core_update_translate_failed">Translation failed, showing the original text</string>
 </resources>

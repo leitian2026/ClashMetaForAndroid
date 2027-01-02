@@ -16,10 +16,15 @@ object CoreUpdateRules {
         return if (index < 0) null else latest.take(index)
     }
 
-    // one line per commit: date and the first line of the message
-    fun lines(commits: List<CoreCommit>): String {
+    // the first line of the message
+    fun title(commit: CoreCommit): String = commit.message.lineSequence().first().trim()
+
+    // one line per commit: date and title, translated when there is a translation
+    fun lines(commits: List<CoreCommit>, translation: (String) -> String? = { null }): String {
         return commits.joinToString("\n\n") {
-            "${it.date.take(10)}  ${it.message.lineSequence().first().trim()}"
+            val title = title(it)
+
+            "${it.date.take(10)}  ${translation(title) ?: title}"
         }
     }
 }

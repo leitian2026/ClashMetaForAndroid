@@ -13,4 +13,5 @@
     <string name="core_update_failed">检查失败：%1$s</string>
     <string name="core_update_limited">GitHub 访问次数超限，请稍后再试</string>
     <string name="core_update_no_version">读不到内核版本号</string>
+    <string name="core_update_translate_failed">翻译失败，以下显示英文原文</string>
 </resources>
