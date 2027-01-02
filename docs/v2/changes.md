@@ -178,7 +178,7 @@
 #175｜拆分已保存 IP 页及配置检查长函数：IpTestView、IpTestDialog.ask、SavedIpDesign、批量保存对话框拆为独立组件；新增函数长度检查（scripts/check-function-length.py、scripts/size-limits.txt）；Kotlin daemon 仅保留 `-Xmx3g`。拆分出的文件清单见 docs/v2/details/175.md。
 #176｜通知栏拆分为独立流量行与 IP 行：原“显示流量”开关控制实时速度与累计流量，新增默认开启的“显示 IP”开关并按内核事件更新；收起通知时将实时速度与 IP/节点合并显示在同一正文行，展开时分行显示；仅流量开启时亮屏每 5 秒刷新、息屏暂停，旧备份缺少 showIp 时恢复为开启。测试：NotificationDisplayPolicyTests.kt
 #177｜编辑器问题一键修复：后台算 Tab、缩进、引用名候选，逐项经 YamlLint 验证，整段替换为单次撤销。逻辑 YamlFix*.kt，UI 为 EditorProblemsDialog、EditorFixDialog、EditorFixController，EditorDesign 仅转发。改名只改一半的联动标记与修复见 details/177.md。测试：YamlFixTests.kt、YamlLinkTests.kt。
-#178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选地址族。详见 `docs/v2/details/178.md`。测试：代理卡片按 `ip-version` 选地址族，IPv6 独立最多显示 4 个且不测速；域名并发查 A / AAAA，共用 10 秒总超时，IPv4 / IPv6 分别最多 8 / 4 个并过滤 fake-ip；无 IPv6 网络时仅直连测试跳过 IPv6。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
+#178｜IPv6 地址显示与测试：代理卡片按 `ip-version` 选地址族。详见 `docs/v2/details/178.md`。测试：display_v6_test.go、iptest_config_test.go、iptest_resolve_test.go、IpTextFitTests.kt、IpTestIpv6Tests.kt；Go 测试未纳入 CI。
 #179｜配置列表在文件/URL旁显示 config.yaml 大小，间距 14dp、两位小数，按 1024 进位；仅读取 pending/imported 对应文件，不扫描目录、不请求网络。
 #180｜国家 IP 自动应用：按 Hosts/Server 解析候选并写入目标配置；目标选择、预览、轮换、备用国家、历史和节点自愈见 `docs/v2/details/180.md`。Hosts 模式只跟随选中节点，国家按节点名选，没选的节点沿用同 server 节点的选择。缓存：节点指纹变化或满 12 小时作废；失败域名退避 5/15/60 分钟，成功、事件及网络变化清除；无网络不请求核心，恢复后补应用；自动分批解析，切节点 2 秒合并。reachCheck 默认关闭，失败缓存 5 分钟，网络变化或手动应用清除。lastAppliedAt 仅成功写入时更新；每次自动/手动应用及订阅更新失败（含静默重试）均记录结果。首页国家 IP 卡片内提供总开关和“清除”（到下次新结果前隐藏结果行），当前使用的配置有规则时首页只显示它（ProxyIpResultTextTests.kt），显示失败结果时标出目标配置名，编辑器保存历史 / 应用时删除全部来源标记行（EditorIpSourceMarkers.kt、拆出的 EditorInUseBadge.kt；测试：ProxyIpTextRewriteTests.kt），设置页不再重复显示；卡片状态、国家中文名、hosts 键见详情。同一订阅仅最近显式保存的目标规则参与所有自动应用（订阅更新、切节点、核心/网络/亮屏/目标释放补应用）；旧规则保留但不自动执行。测试：ProxyIpSourceRuleSelectionTests.kt（及既有 #180 纯逻辑测试）。
 #181｜访问控制应用列表加入分身（双开、工作资料）应用：显示“(分身)”后缀，选择键为“包名:使用者ID”（本空间仍是原包名），交给 VpnService 前还原成包名；应用列表缓存补进分身 uid，PROCESS-NAME 规则对分身生效。枚举方式、触发和 CloneAppWatcher 见 details/181.md。
@@ -186,4 +186,4 @@
 #183｜配置页保存不获取订阅（已保存过的配置）；新建、尚无已保存记录的订阅配置保存时仍下载一次；callback 保持尾随兼容，旧位置调用改为命名参数。
 #184｜覆写页加“自动测速间隔”：点开选 不修改/关闭/自定义（填 N 秒），加载配置时生效；关闭会让测速分组变手动选择，见 details/184.md。测试：autotest_test.go（Go，未纳入 CI）。
 #185｜自动组（url-test、fallback）坏了才换、重启沿用、手动测速换最快并解锁、点选归内核、在用组补测、整组测速按上次延迟排序存盘、停止值与提示值（用户选定），见 details/185.md。custom_repick.go；补丁 0006、0008–0019、0022、0023；测试：GroupAlertKeysTests.kt
-#186｜代理页定位选中节点：进页或切组时选中卡片不在屏内就跳过去（测速等刷新不跳）；再点当前组标签跳到选中卡片，已可见则回顶部。见 ProxySelectedScroll.kt。
+#186｜代理页进页、切组时定位屏外的选中节点；点当前组标签跳到选中卡片或顶部。见 ProxySelectedScroll.kt。
