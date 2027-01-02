@@ -10,16 +10,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
 // CUSTOM #187: asks mihomo's repository for newer core commits; only on a tap, nothing is cached
 object CoreUpdateDialog {
-    private const val COMMITS = "https://api.github.com/repos/MetaCubeX/mihomo/commits"
+    private const val REPO = "https://api.github.com/repos/MetaCubeX/mihomo"
     private const val BRANCH = "Alpha" // the branch of the core submodule
     private const val LATEST = 100
-    private const val RECENT = 10
     private const val TIMEOUT = 10_000
 
     fun show(context: Context) {
@@ -44,51 +44,95 @@ object CoreUpdateDialog {
         }
     }
 
+    // the three versions first, then only what was fixed or added since the current one
     private fun report(context: Context): String {
         val current = CoreUpdateRules.hashOf(Bridge.nativeCoreVersion())
             ?: return context.getString(R.string.core_update_no_version)
 
         val latest = fetch(context, BRANCH, LATEST)
-        val recent = fetch(context, current, RECENT)
+        val own = fetch(context, current, 1).first()
         val newer = CoreUpdateRules.newer(latest, current)
 
-        // Chinese system: translate the titles about to be shown; a failure leaves the original text
+        val dev = "alpha-" + latest.first().sha.take(7)
+        val devLine = if (newer?.isEmpty() == true) R.string.core_update_dev_same else R.string.core_update_dev_newer
+        val header = listOf(
+            context.getString(R.string.core_update_current, "alpha-$current", CoreUpdateRules.day(own)),
+            context.getString(devLine, dev),
+            stable(context, current),
+        ).joinToString("\n")
+
+        if (newer?.isEmpty() == true) return header
+
+        return header + "\n\n" + changes(context, newer ?: latest, newer == null)
+    }
+
+    private fun stable(context: Context, current: String): String {
+        return try {
+            val tag = JSONObject(get(context, "$REPO/releases/latest")).getString("tag_name")
+            // seen from the current commit, a release it already contains is "behind"
+            val status = JSONObject(get(context, "$REPO/compare/$current...$tag?per_page=1")).getString("status")
+            val included = status == "behind" || status == "identical"
+
+            context.getString(
+                if (included) R.string.core_update_stable_included else R.string.core_update_stable_newer,
+                tag,
+            )
+        } catch (e: Exception) {
+            context.getString(R.string.core_update_stable_failed, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun changes(context: Context, commits: List<CoreCommit>, partial: Boolean): String {
+        val changes = commits.mapNotNull { CoreUpdateRules.change(it) }
+
+        // Chinese system: translate what is about to be shown; a failure leaves the original text
         val language = CoreUpdateTranslator.targetLanguage()
         var failed = false
 
         if (language != null) {
             try {
-                val titles = ((newer ?: latest) + recent).map { CoreUpdateRules.title(it) }
-
-                CoreUpdateTranslator.translate(titles, language)
+                CoreUpdateTranslator.translate(changes.map { it.text }, language)
             } catch (e: Exception) {
                 failed = true
             }
         }
 
-        fun lines(commits: List<CoreCommit>) = CoreUpdateRules.lines(commits) { title ->
-            language?.let { CoreUpdateTranslator.cached(title, it) }
+        fun section(title: Int, fix: Boolean): String? {
+            val lines = changes.filter { it.fix == fix }.map { change ->
+                "· " + (language?.let { CoreUpdateTranslator.cached(change.text, it) } ?: change.text)
+            }
+
+            return if (lines.isEmpty()) null else context.getString(title) + "\n" + lines.joinToString("\n")
         }
 
-        val status = when {
-            newer == null -> context.getString(R.string.core_update_not_found, LATEST) +
-                "\n\n" + lines(latest)
-            newer.isEmpty() -> context.getString(R.string.core_update_latest)
-            else -> context.getString(R.string.core_update_newer, newer.size) +
-                "\n\n" + lines(newer)
-        }
+        val others = commits.size - changes.size
 
         return listOfNotNull(
+            if (partial) context.getString(R.string.core_update_partial, commits.size) else null,
             if (failed) context.getString(R.string.core_update_translate_failed) else null,
-            context.getString(R.string.core_update_current, current),
-            status,
-            context.getString(R.string.core_update_recent, recent.size) +
-                "\n\n" + lines(recent),
-        ).joinToString("\n\n———\n\n")
+            section(R.string.core_update_fixes, true),
+            section(R.string.core_update_features, false),
+            if (others > 0) context.getString(R.string.core_update_others, others) else null,
+        ).joinToString("\n\n")
     }
 
     private fun fetch(context: Context, from: String, count: Int): List<CoreCommit> {
-        val connection = URL("$COMMITS?sha=$from&per_page=$count").openConnection() as HttpURLConnection
+        val array = JSONArray(get(context, "$REPO/commits?sha=$from&per_page=$count"))
+
+        return (0 until array.length()).map {
+            val item = array.getJSONObject(it)
+            val commit = item.getJSONObject("commit")
+
+            CoreCommit(
+                item.getString("sha"),
+                commit.getJSONObject("committer").getString("date"),
+                commit.getString("message"),
+            )
+        }
+    }
+
+    private fun get(context: Context, address: String): String {
+        val connection = URL(address).openConnection() as HttpURLConnection
 
         try {
             connection.connectTimeout = TIMEOUT
@@ -102,18 +146,7 @@ object CoreUpdateDialog {
             if (code == 403 || code == 429) throw IOException(context.getString(R.string.core_update_limited))
             if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
 
-            val array = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-
-            return (0 until array.length()).map {
-                val item = array.getJSONObject(it)
-                val commit = item.getJSONObject("commit")
-
-                CoreCommit(
-                    item.getString("sha"),
-                    commit.getJSONObject("committer").getString("date"),
-                    commit.getString("message"),
-                )
-            }
+            return connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()
         }

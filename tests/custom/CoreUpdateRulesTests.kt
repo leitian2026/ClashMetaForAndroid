@@ -1,5 +1,6 @@
 package com.github.kr328.clash.design.custom.editor
 
+import com.github.kr328.clash.design.custom.CoreChange
 import com.github.kr328.clash.design.custom.CoreCommit
 import com.github.kr328.clash.design.custom.CoreUpdateRules
 
@@ -18,11 +19,13 @@ object CoreUpdateRulesTests {
         check(CoreUpdateRules.newer(list, "aaa1111")?.size == 2, "core: two newer")
         check(CoreUpdateRules.newer(list, "ccc3333")?.isEmpty() == true, "core: up to date")
         check(CoreUpdateRules.newer(list, "ddd4444") == null, "core: current missing")
-        check(CoreUpdateRules.lines(list.take(2)) == "2027-01-02  three\n\n2027-01-01  two", "core: lines")
-        check(
-            CoreUpdateRules.lines(list.take(2)) { if (it == "two") "二" else null } ==
-                "2027-01-02  three\n\n2027-01-01  二",
-            "core: translated lines",
-        )
+        fun change(message: String) = CoreUpdateRules.change(CoreCommit("a", "2026-12-26T08:00:00Z", message))
+
+        check(change("fix: a race (#3738)\n\nbody") == CoreChange(true, "a race"), "core: fix")
+        check(change("feat(dns): add DoQ") == CoreChange(false, "add DoQ"), "core: feature with scope")
+        check(change("Fix panic in tuic") == CoreChange(true, "panic in tuic"), "core: fix without colon")
+        check(change("chore: rewrite tests") == null, "core: internal change")
+        check(change("fixture update") == null, "core: not a fix")
+        check(CoreUpdateRules.day(list.first()) == "01-02", "core: day")
     }
 }

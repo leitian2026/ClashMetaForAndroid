@@ -5,13 +5,18 @@
     <string name="core_update_title">Core update</string>
     <string name="core_update_checking">Checking…</string>
     <string name="core_update_close">Close</string>
-    <string name="core_update_current">Current core: %1$s</string>
-    <string name="core_update_latest">Up to date</string>
-    <string name="core_update_newer">%1$d newer commits</string>
-    <string name="core_update_not_found">Current commit is not among the latest %1$d (far behind, or upstream history was rewritten). Latest commits:</string>
-    <string name="core_update_recent">Last %1$d commits of the current version</string>
     <string name="core_update_failed">Check failed: %1$s</string>
     <string name="core_update_limited">GitHub rate limit reached, try again later</string>
     <string name="core_update_no_version">Cannot read the core version</string>
     <string name="core_update_translate_failed">Translation failed, showing the original text</string>
+    <string name="core_update_current">Current core: %1$s (%2$s)</string>
+    <string name="core_update_dev_newer">Latest dev: %1$s  ← update available</string>
+    <string name="core_update_dev_same">Latest dev: %1$s (same as current)</string>
+    <string name="core_update_stable_included">Latest release: %1$s (already included)</string>
+    <string name="core_update_stable_newer">Latest release: %1$s (not in the current core)</string>
+    <string name="core_update_stable_failed">Latest release: check failed (%1$s)</string>
+    <string name="core_update_fixes">Fixed (dev)</string>
+    <string name="core_update_features">New (dev)</string>
+    <string name="core_update_others">%1$d other internal changes not listed</string>
+    <string name="core_update_partial">Current commit not found; showing the latest %1$d commits</string>
 </resources>
