@@ -8,6 +8,7 @@ import (
 
 	"cfa/native/app"
 	"cfa/native/ipdelay"
+	"cfa/native/pinned"
 
 	"github.com/metacubex/mihomo/common/yaml"
 	"github.com/metacubex/mihomo/component/profile/cachefile"
@@ -84,6 +85,8 @@ func Load(path string) error {
 	hub.ApplyConfig(cfg)
 
 	cleanGroupRecords(path, rawCfg) // CUSTOM #185
+
+	pinned.Capture(PinnedFile(path), rawCfg.Proxy) // CUSTOM #188
 
 	ipdelay.CaptureConfig(rawCfg.Proxy, rawCfg.Hosts) // CUSTOM
 	ipdelay.CaptureProviders(rawCfg.ProxyProvider)    // CUSTOM (CUSTOM.md #1, #55): provider files, read later

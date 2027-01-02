@@ -129,6 +129,11 @@ object Clash {
         Bridge.nativeHealthCheckAll()
     }
 
+    // CUSTOM #188: returns pinned / unpinned / unsupported / error
+    fun toggleCustomPin(name: String): String {
+        return Bridge.nativeToggleCustomPin(name)
+    }
+
     fun patchSelector(selector: String, name: String): Boolean {
         return Bridge.nativePatchSelector(selector, name)
     }

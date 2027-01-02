@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="custom_pin_added">Pinned. Kept after subscription updates from the next load on</string>
+    <string name="custom_pin_removed">Unpinned. Gone from the next load on</string>
+    <string name="custom_pin_unsupported">Only WARP nodes (WireGuard, MASQUE) can be pinned</string>
+    <string name="custom_pin_failed">Could not save the pin</string>
+</resources>

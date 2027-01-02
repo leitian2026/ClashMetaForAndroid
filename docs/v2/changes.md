@@ -188,3 +188,4 @@
 #185｜自动组（url-test、fallback）坏了才换、重启沿用、手动测速换最快并解锁、点选归内核、在用组补测、整组测速按上次延迟排序存盘、停止值与提示值（用户选定），见 details/185.md。custom_repick.go；补丁 0006、0008–0019、0022、0023；测试：GroupAlertKeysTests.kt
 #186｜代理页进页、切组时定位屏外的选中节点；点当前组标签跳到选中卡片或顶部。见 ProxySelectedScroll.kt。
 #187｜“关于”弹窗查内核更新：当前/开发/正式版号，只列修复和新功能并译中文。缓存：查询不缓存（用户选定），译文存内存。见 CoreUpdateDialog.kt。测试：CoreUpdateRulesTests.kt
+#188｜固定节点：代理页长按 WARP 节点固定或取消，订阅更新后仍保留，详见 `docs/v2/details/188.md`。缓存：无。测试：pinned_test.go（Go，未纳入 CI）。

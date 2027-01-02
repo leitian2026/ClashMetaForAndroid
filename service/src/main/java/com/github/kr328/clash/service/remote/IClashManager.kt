@@ -33,4 +33,6 @@ interface IClashManager {
     // CUSTOM #158: stream download progress through the existing native logcat event interface.
     fun queryCustomConnectionsWithProgress(sort: Int, filter: String, observer: ILogObserver): String
     fun closeCustomConnection(id: String): Boolean
+    // CUSTOM #188: pin or unpin a WARP node of the running profile.
+    fun toggleCustomPin(name: String): String
 }

@@ -34,6 +34,7 @@ internal object BackupExtrasRestore {
         restoreSelections(backup, manifest, uuidMap, failed)
         restorePendingMetadata(manifest, failed)
         restoreExtraFiles(context, backup, manifest, failed)
+        PinnedNodesRestore.remap(context, backup, uuidMap, failed) // CUSTOM #188
         ProxyIpSourceStore.remapRestored(context, uuidMap).forEach { failed.add("国家 IP 规则：$it") }
         return settings
     }

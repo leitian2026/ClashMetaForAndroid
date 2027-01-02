@@ -4,6 +4,7 @@ import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.custom.customNodeIpEvents // CUSTOM #185
+import com.github.kr328.clash.custom.toggleProxyPin // CUSTOM #188
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
 import com.github.kr328.clash.util.withClash
@@ -151,6 +152,7 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 }
                             }
                         }
+                        is ProxyDesign.Request.TogglePin -> launch { toggleProxyPin(design, it.name) } // CUSTOM #188
                         is ProxyDesign.Request.PatchMode -> {
                             design.showModeSwitchTips()
 

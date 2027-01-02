@@ -41,6 +41,7 @@ class ProxyDesign(
         data class UrlTest(val index: Int) : Request()
         data class IpTest(val index: Int, val name: String) : Request() // CUSTOM #1: one card's lightning button
         data class ShowCountry(val index: Int) : Request() // CUSTOM #1: a group's page is shown
+        data class TogglePin(val name: String) : Request() // CUSTOM #188
     }
 
     private val binding = DesignProxyBinding
@@ -187,7 +188,9 @@ class ProxyDesign(
                     List(groupNames.size) { index ->
                         ipTest.add(ProxyAdapter(config) { name ->
                             requests.trySend(Request.Select(index, name))
-                        })
+                        }).also { card -> // CUSTOM #188
+                            card.pinClicked = { name -> requests.trySend(Request.TogglePin(name)) }
+                        }
                     }
                 ) {
                     if (it == currentItem)

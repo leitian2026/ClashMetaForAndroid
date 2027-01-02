@@ -20,6 +20,8 @@ class ProxyAdapter(
     var ipTestClicked: ((String) -> Unit)? = null
     val ipTesting = HashSet<String>()
 
+    var pinClicked: ((String) -> Unit)? = null // CUSTOM #188: long press on a card
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         return Holder(ProxyView(config.context, config))
     }
@@ -32,6 +34,11 @@ class ProxyAdapter(
 
             setOnClickListener {
                 clicked(current.proxy.name)
+            }
+
+            setOnLongClickListener { // CUSTOM #188
+                pinClicked?.invoke(current.proxy.name)
+                pinClicked != null
             }
 
             bindIpTest(current.proxy.name, ipTestClicked, ipTesting.contains(current.proxy.name)) // CUSTOM #1

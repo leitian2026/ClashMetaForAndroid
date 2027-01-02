@@ -372,6 +372,19 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeClearOverride(JNIEnv *env, 
     clearOverride(slot);
 }
 
+// CUSTOM #188
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeToggleCustomPin(JNIEnv *env, jobject thiz,
+                                                                    jstring name) {
+    TRACE_METHOD();
+
+    scoped_string _name = get_string(name);
+
+    scoped_string response = toggleCustomPin(_name);
+
+    return new_string(response);
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConfiguration(JNIEnv *env, jobject thiz) {
     TRACE_METHOD();

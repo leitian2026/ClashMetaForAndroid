@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="custom_pin_added">已固定，下次載入設定起單獨保留（📌）</string>
+    <string name="custom_pin_removed">已取消固定，下次載入設定時移除</string>
+    <string name="custom_pin_unsupported">只能固定 WARP 節點（WireGuard、MASQUE）</string>
+    <string name="custom_pin_failed">固定節點儲存失敗</string>
+</resources>

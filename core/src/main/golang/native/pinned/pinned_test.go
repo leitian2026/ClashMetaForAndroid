@@ -1,0 +1,56 @@
+package pinned
+
+import "testing"
+
+func awg(name, server string) map[string]any {
+	return map[string]any{"name": name, "type": "wireguard", "server": server, "port": 2408,
+		"private-key": "new", "amnezia-wg-option": map[string]any{}}
+}
+
+func TestToggleAndApply(t *testing.T) {
+	file := File(t.TempDir()+"/sub", "p")
+	Capture(file, []map[string]any{awg("a", "1.1.1.1"), {"name": "v", "type": "vless"}})
+
+	if r := Toggle("v"); r != Unsupported {
+		t.Fatal(r)
+	}
+	if r := Toggle("a"); r != Added {
+		t.Fatal(r)
+	}
+
+	groups := []map[string]any{{"proxies": []any{"b", "DIRECT"}}, {"proxies": []any{"DIRECT"}}}
+	proxies := Apply([]map[string]any{awg("b", "2.2.2.2")}, groups, Read(file))
+
+	want := "📌 AmneziaWG 1.1.1.1:2408"
+	if len(proxies) != 2 || proxies[1]["name"] != want || proxies[1]["server"] != "1.1.1.1" || proxies[1]["private-key"] != "new" {
+		t.Fatal(proxies)
+	}
+	if proxies[0]["server"] != "2.2.2.2" {
+		t.Fatal("template changed")
+	}
+	if list := groups[0]["proxies"].([]any); len(list) != 3 || list[2] != want {
+		t.Fatal(list)
+	}
+	if len(groups[1]["proxies"].([]any)) != 1 {
+		t.Fatal("unrelated group changed")
+	}
+
+	Capture(file, proxies)
+	if r := Toggle(want); r != Removed {
+		t.Fatal(r)
+	}
+	if len(Read(file)) != 0 {
+		t.Fatal("not removed")
+	}
+}
+
+func TestKinds(t *testing.T) {
+	h2, _ := Of(map[string]any{"type": "masque", "network": "h2", "server": "a", "port": "443"})
+	h3, _ := Of(map[string]any{"type": "masque", "server": "a", "port": 443})
+	if h2.Kind != "MASQUE_H2" || h3.Kind != "MASQUE_H3" || h2.Port != 443 {
+		t.Fatal(h2, h3)
+	}
+	if got := Apply(nil, nil, []Node{h3}); len(got) != 0 {
+		t.Fatal("no template, no node")
+	}
+}

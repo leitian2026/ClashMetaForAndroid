@@ -148,6 +148,8 @@ internal object BackupExtras {
         add(context.filesDir.resolve("custom/config_update_snapshot"))
         // BACKUP-EXPORT dir:custom/crash/*
         add(context.filesDir.resolve("custom/crash"))
+        // BACKUP-EXPORT dir:custom/pinned_nodes/*
+        add(context.filesDir.resolve("custom/pinned_nodes"))
         // BACKUP-EXPORT dir:custom/config_history/*
         add(context.filesDir.resolve("custom/config_history"))
         // BACKUP-EXPORT file:custom_network_identity.json

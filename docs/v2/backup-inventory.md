@@ -16,6 +16,7 @@
 | room:selections | profiles Room Selection | 备份 |
 | dir:pending | filesDir/pending pending files | 备份 |
 | dir:processing | processingDir | 备份 |
+| dir:custom/pinned_nodes | filesDir/custom/pinned_nodes/<uuid>.json 固定节点（类型、server、端口）；恢复时按订阅 UUID 改名 | 备份 |
 | file:custom/ip_history.json | filesDir/custom/ip_history.json | 备份 |
 | dir:custom/update_guard | filesDir/custom/update_guard | 备份 |
 | dir:custom_backups | filesDir/custom_backups pre-restore safety ZIP archives | 不备份：备份文件自身 |
