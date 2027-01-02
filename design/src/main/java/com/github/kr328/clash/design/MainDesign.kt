@@ -155,6 +155,9 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
             val binding = DesignAboutBinding.inflate(context.layoutInflater).apply {
                 this.versionName = versionName
             }
+            binding.checkCoreView.setOnClickListener { // CUSTOM #187
+                com.github.kr328.clash.design.custom.CoreUpdateDialog.show(context)
+            }
 
             AlertDialog.Builder(context)
                 .setView(binding.root)

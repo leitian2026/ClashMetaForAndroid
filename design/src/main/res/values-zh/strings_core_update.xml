@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CUSTOM #187 -->
+<resources>
+    <string name="core_update_check">检查内核更新</string>
+    <string name="core_update_title">内核更新</string>
+    <string name="core_update_checking">正在检查…</string>
+    <string name="core_update_close">关闭</string>
+    <string name="core_update_current">当前内核：%1$s</string>
+    <string name="core_update_latest">已是最新</string>
+    <string name="core_update_newer">有 %1$d 个新提交</string>
+    <string name="core_update_not_found">最新 %1$d 条提交里没有当前版本（落后太多，或官方改写过历史）。最新提交：</string>
+    <string name="core_update_recent">当前版本最近 %1$d 条更新</string>
+    <string name="core_update_failed">检查失败：%1$s</string>
+    <string name="core_update_limited">GitHub 访问次数超限，请稍后再试</string>
+    <string name="core_update_no_version">读不到内核版本号</string>
+</resources>

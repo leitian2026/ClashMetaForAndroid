@@ -39,6 +39,14 @@
                 android:layout_marginTop="@dimen/item_text_margin"
                 android:text="@{versionName}"
                 android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
+
+            <!-- CUSTOM #187 -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/check_core_view"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/core_update_check" />
         </LinearLayout>
     </LinearLayout>
 </layout>

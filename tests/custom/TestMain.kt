@@ -78,6 +78,7 @@ fun main() {
     EditorWrapStyleTests.run()
     ProviderFileNameTests.run()
     NetworkFailureReasonTests.run()
+    CoreUpdateRulesTests.run()
     println("Custom logic tests: $testPassed passed, $testFailed failed")
     if (testFailed > 0) kotlin.system.exitProcess(1)
 }
