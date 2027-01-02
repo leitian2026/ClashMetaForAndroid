@@ -40,16 +40,52 @@ func (n Node) Name() string {
 	return Prefix + n.Kind + " " + net.JoinHostPort(n.Server, strconv.Itoa(n.Port))
 }
 
+// firstPeer returns the first entry of a WireGuard "peers" list, which then holds the endpoint instead of the
+// proxy itself.
+func firstPeer(proxy map[string]any) (map[string]any, bool) {
+	if proxy["type"] != "wireguard" {
+		return nil, false
+	}
+
+	list, ok := proxy["peers"].([]any)
+	if !ok || len(list) == 0 {
+		return nil, false
+	}
+
+	peer, ok := list[0].(map[string]any)
+
+	return peer, ok
+}
+
+// setEndpoint points a copied proxy at the pinned address, leaving the template untouched.
+func setEndpoint(proxy map[string]any, node Node) {
+	peer, ok := firstPeer(proxy)
+	if !ok {
+		proxy["server"] = node.Server
+		proxy["port"] = node.Port
+
+		return
+	}
+
+	copied := make(map[string]any, len(peer))
+	for key, value := range peer {
+		copied[key] = value
+	}
+
+	copied["server"] = node.Server
+	copied["port"] = node.Port
+
+	list := append([]any(nil), proxy["peers"].([]any)...)
+	list[0] = copied
+	proxy["peers"] = list
+}
+
 // Of reads the pin of a raw proxy; only WARP style protocols (WireGuard, MASQUE) can be pinned.
 func Of(proxy map[string]any) (Node, bool) {
 	kind := ""
 
 	switch proxy["type"] {
 	case "wireguard":
-		if _, peers := proxy["peers"]; peers {
-			return Node{}, false
-		}
-
 		kind = "WireGuard"
 
 		if _, ok := proxy["amnezia-wg-option"]; ok {
@@ -65,8 +101,13 @@ func Of(proxy map[string]any) (Node, bool) {
 		return Node{}, false
 	}
 
-	server, _ := proxy["server"].(string)
-	port := toPort(proxy["port"])
+	endpoint := proxy
+	if peer, ok := firstPeer(proxy); ok {
+		endpoint = peer
+	}
+
+	server, _ := endpoint["server"].(string)
+	port := toPort(endpoint["port"])
 
 	if server == "" || port <= 0 || port > 65535 {
 		return Node{}, false
@@ -131,8 +172,7 @@ func Apply(proxies []map[string]any, groups []map[string]any, nodes []Node) []ma
 		}
 
 		proxy["name"] = name
-		proxy["server"] = node.Server
-		proxy["port"] = node.Port
+		setEndpoint(proxy, node)
 
 		proxies = append(proxies, proxy)
 		names[name] = true

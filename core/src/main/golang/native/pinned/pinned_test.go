@@ -54,3 +54,34 @@ func TestKinds(t *testing.T) {
 		t.Fatal("no template, no node")
 	}
 }
+
+// The subscription in use puts the endpoint of its WireGuard nodes under "peers".
+func TestPeers(t *testing.T) {
+	peer := func(name, server string) map[string]any {
+		return map[string]any{"name": name, "type": "wireguard", "private-key": "k",
+			"amnezia-wg-option": map[string]any{},
+			"peers":             []any{map[string]any{"server": server, "port": 500, "public-key": "pub"}}}
+	}
+
+	node, ok := Of(peer("a", "8.39.204.78"))
+	if !ok || node != (Node{Kind: "AmneziaWG", Server: "8.39.204.78", Port: 500}) {
+		t.Fatal(node, ok)
+	}
+
+	template := peer("b", "2.2.2.2")
+	proxies := Apply([]map[string]any{template}, nil, []Node{node})
+	if len(proxies) != 2 {
+		t.Fatal(proxies)
+	}
+
+	got, _ := Of(proxies[1])
+	if got != node || proxies[1]["peers"].([]any)[0].(map[string]any)["public-key"] != "pub" {
+		t.Fatal(got)
+	}
+	if _, top := proxies[1]["server"]; top {
+		t.Fatal("top level server added")
+	}
+	if old, _ := Of(template); old.Server != "2.2.2.2" {
+		t.Fatal("template changed")
+	}
+}
