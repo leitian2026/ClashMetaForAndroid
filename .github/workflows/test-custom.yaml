@@ -133,6 +133,8 @@ on:
       - 'tests/custom/TimeoutRecordTests.kt'
       - 'app/src/main/java/com/github/kr328/clash/custom/SelectedCountryRule.kt'
       - 'tests/custom/SelectedCountryRuleTests.kt'
+      - 'service/src/main/java/com/github/kr328/clash/service/custom/GroupAlertKeys.kt'
+      - 'tests/custom/GroupAlertKeysTests.kt'
       - 'design/src/main/java/com/github/kr328/clash/design/custom/ConnectionFormat.kt'
       - 'tests/custom/ConnectionFormatTests.kt'
       - 'tests/custom/StampedCacheTests.kt'

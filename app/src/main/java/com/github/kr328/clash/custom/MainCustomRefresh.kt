@@ -4,7 +4,7 @@ import com.github.kr328.clash.core.custom.CustomConnections
 import com.github.kr328.clash.design.custom.AutoPickStatus
 import com.github.kr328.clash.design.custom.IssuesDisplayState
 import com.github.kr328.clash.design.MainDesign
-import org.json.JSONObject
+import com.github.kr328.clash.service.custom.GroupAlert
 import kotlinx.coroutines.CancellationException
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
@@ -40,15 +40,14 @@ private suspend fun MainDesign.refreshAutoPick(running: Boolean) {
     val raw = if (running) withClash { queryCustomConnections(CustomConnections.SORT_AUTOPICK, "") } else null
 
     setAutoPick(raw?.let { AutoPickStatus.parse(it) })
-    // CUSTOM.md #185: the same answer carries the group test warning and the groups that stopped testing (#24)
-    val json = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-    setGroupTestOver(json?.optInt("over") ?: 0, json?.optString("names").orEmpty(), json?.optString("stopped").orEmpty())
+    // CUSTOM.md #185: the same answer carries the group test notices (#24)
+    setGroupTestAlert(GroupAlert.parse(raw))
 }
 
 // CUSTOM.md #185: only drops the warning, nothing is tested.
 suspend fun MainDesign.resetGroupTestWarning() {
     withClash { queryCustomConnections(CustomConnections.SORT_RETEST, "clearover") }
-    setGroupTestOver(0, "")
+    setGroupTestAlert(GroupAlert())
 }
 
 private suspend fun MainDesign.queryIssues(running: Boolean): IssuesDisplayState {

@@ -6,6 +6,8 @@ package config
 import (
 	"encoding/json"
 
+	"cfa/native/ipdelay"
+
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/config"
 )
@@ -36,4 +38,5 @@ func cleanGroupRecords(path string, cfg *config.RawConfig) {
 	}
 
 	outboundgroup.CleanGroupRecords(path, names)
+	ipdelay.AlertsChanged() // the notices of the previous load are gone
 }

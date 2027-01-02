@@ -38,6 +38,8 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
             addAction(Intents.ACTION_PROFILE_LOADED)
         }
 
+        com.github.kr328.clash.service.custom.NodeIpNotifier.start(service) // CUSTOM.md #185: group test notices
+
         while (true) {
             loaded.receive()
 

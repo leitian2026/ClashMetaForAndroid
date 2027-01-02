@@ -18,6 +18,8 @@ object NodeIpNotifier {
             NodeIpText.invalidate()
 
             app.sendBroadcastSelf(Intent(CustomIntents.ACTION_NODE_IP_CHANGED))
+
+            GroupAlertNotifier.update(app) // CUSTOM.md #185: group test notices
         }
     }
 }

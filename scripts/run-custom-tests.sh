@@ -166,6 +166,8 @@ fi
   "$ROOT/tests/custom/TimeoutRecordTests.kt" \
   "$ROOT/app/src/main/java/com/github/kr328/clash/custom/SelectedCountryRule.kt" \
   "$ROOT/tests/custom/SelectedCountryRuleTests.kt" \
+  "$ROOT/service/src/main/java/com/github/kr328/clash/service/custom/GroupAlertKeys.kt" \
+  "$ROOT/tests/custom/GroupAlertKeysTests.kt" \
   -include-runtime -d "$OUT_DIR/custom-logic-tests.jar"
 
 java -jar "$OUT_DIR/custom-logic-tests.jar"

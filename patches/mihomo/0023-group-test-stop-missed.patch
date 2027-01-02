@@ -1,0 +1,92 @@
+diff --git a/adapter/outboundgroup/custom_grouptest.go b/adapter/outboundgroup/custom_grouptest.go
+index dfd845e..3047103 100644
+--- a/adapter/outboundgroup/custom_grouptest.go
++++ b/adapter/outboundgroup/custom_grouptest.go
+@@ -10,6 +10,7 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"sort"
++	"strconv"
+ 	"strings"
+ 	"sync"
+ 	"sync/atomic"
+@@ -30,7 +31,13 @@ var stopBelow, warnAbove atomic.Int32 // milliseconds, 0 = not set
+ 
+ var warnings struct {
+ 	sync.Mutex
+-	groups map[string]string // order key -> name of a group whose fastest node was above the warning value
++	groups map[string]string     // order key -> name of a group whose fastest node was above the warning value
++	missed map[string]stopMissed // order key -> a group in whose last test no node was below the stop value
++}
++
++type stopMissed struct {
++	name    string
++	fastest uint16
+ }
+ 
+ // SetGroupTestLimits takes the two values of the override page.
+@@ -46,6 +53,11 @@ func SetGroupTestLimits(stop, warn int) {
+ 	if warn == 0 {
+ 		ClearOverLimit()
+ 	}
++	if stop == 0 {
++		warnings.Lock()
++		warnings.missed = nil
++		warnings.Unlock()
++	}
+ }
+ 
+ // OverLimit is the warning value and the groups it applies to; 0 when there is none.
+@@ -70,9 +82,42 @@ func ClearOverLimit() {
+ 	warnings.Lock()
+ 	defer warnings.Unlock()
+ 	warnings.groups = nil
++	warnings.missed = nil
+ 	clearStopped()
+ }
+ 
++// StopMissed is the stop value and, as "name 420ms", the groups without a node below it; 0 when there is none.
++func StopMissed() (int, string) {
++	warnings.Lock()
++	defer warnings.Unlock()
++
++	if len(warnings.missed) == 0 {
++		return 0, ""
++	}
++	list := make([]string, 0, len(warnings.missed))
++	for _, m := range warnings.missed {
++		list = append(list, m.name+" "+strconv.Itoa(int(m.fastest))+"ms")
++	}
++	sort.Strings(list)
++
++	return int(stopBelow.Load()), strings.Join(list, ", ")
++}
++
++// miss keeps or drops the notice that the fastest node of a test did not get below the stop value.
++func (u *URLTest) miss(missed bool, fastest uint16) {
++	warnings.Lock()
++	defer warnings.Unlock()
++
++	if !missed {
++		delete(warnings.missed, u.orderKey())
++		return
++	}
++	if warnings.missed == nil {
++		warnings.missed = map[string]stopMissed{}
++	}
++	warnings.missed[u.orderKey()] = stopMissed{u.Name(), fastest}
++}
++
+ func (u *URLTest) warn(over bool) {
+ 	warnings.Lock()
+ 	defer warnings.Unlock()
+@@ -155,6 +200,9 @@ func (u *URLTest) record(tested []C.Proxy) (best C.Proxy) {
+ 	if warn := warnAbove.Load(); warn > 0 {
+ 		u.warn(int32(fastest) > warn)
+ 	}
++	if stop := stopBelow.Load(); stop > 0 {
++		u.miss(int32(fastest) >= stop, fastest)
++	}
+ 
+ 	testOrder.Lock()
+ 	defer testOrder.Unlock()

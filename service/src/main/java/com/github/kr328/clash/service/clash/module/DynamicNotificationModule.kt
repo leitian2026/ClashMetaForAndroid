@@ -125,7 +125,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
             null
         }
 
-        if (showIp) NodeIpNotifier.start(service) // CUSTOM: CUSTOM.md #7
+        NodeIpNotifier.start(service) // CUSTOM: CUSTOM.md #7, #185 (also carries the group test notices)
 
         // CUSTOM #35: traffic refreshes every 5 seconds only while enabled and interactive.
         val trafficTicker = if (showTraffic) ticker(TimeUnit.SECONDS.toMillis(5)) else null

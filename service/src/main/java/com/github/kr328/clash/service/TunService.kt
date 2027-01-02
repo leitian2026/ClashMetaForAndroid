@@ -112,6 +112,8 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
 
         cancelAndJoinBlocking()
 
+        com.github.kr328.clash.service.custom.GroupAlertNotifier.clear(this) // CUSTOM.md #185
+
         Log.i("TunService destroyed: ${reason ?: "successfully"}")
 
         super.onDestroy()

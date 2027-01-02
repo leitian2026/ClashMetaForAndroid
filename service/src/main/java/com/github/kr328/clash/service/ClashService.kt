@@ -99,6 +99,8 @@ class ClashService : BaseService() {
 
         cancelAndJoinBlocking()
 
+        com.github.kr328.clash.service.custom.GroupAlertNotifier.clear(this) // CUSTOM.md #185
+
         Log.i("ClashService destroyed: ${reason ?: "successfully"}")
 
         super.onDestroy()
