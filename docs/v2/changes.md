@@ -187,4 +187,4 @@
 #184｜覆写页加“自动测速间隔”：点开选 不修改/关闭/自定义（填 N 秒），加载配置时生效；关闭会让测速分组变手动选择，见 details/184.md。测试：autotest_test.go（Go，未纳入 CI）。
 #185｜自动组（url-test、fallback）坏了才换、重启沿用、手动测速换最快并解锁、点选归内核、在用组补测、整组测速按上次延迟排序存盘、停止值与提示值（用户选定），见 details/185.md。custom_repick.go；补丁 0006、0008–0019、0022、0023；测试：GroupAlertKeysTests.kt
 #186｜代理页进页、切组时定位屏外的选中节点；点当前组标签跳到选中卡片或顶部。见 ProxySelectedScroll.kt。
-#187｜“关于”弹窗检查内核更新（mihomo Alpha），中文系统经 Edge 接口译标题。缓存：提交列表不缓存（用户选定），译文存内存。见 CoreUpdateDialog.kt。测试：CoreUpdateRulesTests.kt
+#187｜“关于”弹窗查内核更新：当前/开发/正式版号，只列修复和新功能并译中文。缓存：查询不缓存（用户选定），译文存内存。见 CoreUpdateDialog.kt。测试：CoreUpdateRulesTests.kt
