@@ -136,6 +136,9 @@ func measureReach(node string) (ms int, reason string) {
 
 	px := tunnel.Proxies()[node]
 	if px == nil {
+		px = providerProxy(node) // CUSTOM #37: nodes of a proxy provider are not in tunnel.Proxies()
+	}
+	if px == nil {
 		return 0, ""
 	}
 

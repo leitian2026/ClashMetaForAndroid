@@ -1,6 +1,6 @@
 # 功能变更索引
 
-#1｜代理页 IPv4 测速、订阅节点 IP 显示与端口适配；整组闪电只为测完后实际选中的节点查落地国家（复用 24 小时缓存），卡片闪电重查该卡片，不为显示发起请求。详见 `docs/v2/details/1.md`。
+#1｜代理页 IPv4 测速、订阅节点 IP 与端口适配；落地国家查整组测后选中节点、手动组点选或所在页打开时的选中节点、卡片闪电。详见 `docs/v2/details/1.md`。测试：SelectedCountryRuleTests.kt
 #2｜构建推送自动
 #3｜构建前预下载 Gradle（带重试）
 #4｜固定签名（仅 build-debug）
@@ -36,7 +36,7 @@
 #34｜推送 custom 分支时的快速检查（r39）
 #35｜省电：连接数据不变时跳过解析；息屏停可达性探测，亮屏补一次，IP 通知延后至亮屏，使用记录照常写。#53 首页问题卡片缓存四个小文件（文件名、修改时间、大小），变化才后台重读；内容及标记不变则跳过解析和重绘。见 MainIssuesFeed.kt、StampedCache.kt；CarrierSwitchEnabledStore.kt、NetworkIdentityStore.kt 提供 stamp()；测试：screenstate_test.go、screen_test.go、StampedCacheTests.kt）
 #36｜云端备份：删除入口，恢复确认框里列出订阅名（r40）
-#37｜首页代理卡片显示"现在通不通"（r43；网络变化后的可达性重测，息屏时推迟到亮屏补一次；测试：screen_test.go）
+#37｜首页代理卡片显示"现在通不通"（含订阅节点；网络变化后重测，息屏推迟到亮屏补一次；测试：screen_test.go）
 #38｜配置历史里标出"节点能连通"（r43；首页 fetch() 后只问一次激活配置，之后的事件刷新只看配置文件状态，不再每次进程间调用，见 ConfigVerified.kt、MainCustomRefresh.kt）
 #39｜连接页写明"为什么直连 / 被拒绝"（r43）
 #40｜构建产物名带版本号和时间（r43）

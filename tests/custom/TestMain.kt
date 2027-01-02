@@ -19,6 +19,7 @@ fun main() {
     TextSearchTests.run()
     TestTimeTests.run()
     TimeoutRecordTests.run()
+    SelectedCountryRuleTests.run()
     YamlLintTests.run()
     RestoreCarrierSwitchTests.run()
     BackupExtrasRestoreTests.run()

@@ -39,6 +39,7 @@ class ProxyDesign(
         data class Select(val index: Int, val name: String) : Request()
         data class UrlTest(val index: Int) : Request()
         data class IpTest(val index: Int, val name: String) : Request() // CUSTOM #1: one card's lightning button
+        data class ShowCountry(val index: Int) : Request() // CUSTOM #1: a group's page is shown
     }
 
     private val binding = DesignProxyBinding
@@ -76,6 +77,10 @@ class ProxyDesign(
     private val autoPickTab = com.github.kr328.clash.design.custom.ProxyAutoPickTab(groupNames) // CUSTOM #185
 
     fun isUrlTesting(position: Int): Boolean = adapter.states[position].urlTesting // CUSTOM #185
+
+    val currentPage: Int get() = binding.pagesView.currentItem // CUSTOM #1
+
+    fun isNodeTesting(position: Int, name: String): Boolean = ipTest.testing(position, name) // CUSTOM #1
 
     suspend fun showAutoPick(status: com.github.kr328.clash.design.custom.AutoPickStatus?) { // CUSTOM #185
         withContext(Dispatchers.Main) {
@@ -191,6 +196,7 @@ class ProxyDesign(
 
                     override fun onPageSelected(position: Int) {
                         uiStore.proxyLastGroup = groupNames[position]
+                        requests.trySend(Request.ShowCountry(position)) // CUSTOM #1
                     }
                 })
             }

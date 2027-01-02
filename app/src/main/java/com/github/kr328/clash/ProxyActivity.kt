@@ -32,6 +32,11 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
 
         design.requests.send(ProxyDesign.Request.ReloadAll)
 
+        // CUSTOM #1: country of a manual group's selected node
+        val selected = com.github.kr328.clash.custom.ProxySelectedCountry(
+            design, names, states, unorderedStates, reloadLock,
+        ) { uiStore.proxySort }
+
         // CUSTOM #185: show a running automatic test
         val autoPick = com.github.kr328.clash.custom.ProxyAutoPick(design, names, customNodeIpEvents())
         autoPick.refresh()
@@ -52,7 +57,10 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 finish()
                             }
                         }
-                        Event.ActivityStart -> autoPick.refresh() // CUSTOM #185
+                        Event.ActivityStart -> {
+                            autoPick.refresh() // CUSTOM #185
+                            design.requests.trySend(ProxyDesign.Request.ShowCountry(design.currentPage)) // CUSTOM #1
+                        }
                         else -> Unit
                     }
                 }
@@ -86,6 +94,8 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                     state,
                                     unorderedStates
                                 )
+
+                                selected.loaded(it.index, group) // CUSTOM #1
                             }
                         }
                         is ProxyDesign.Request.Select -> {
@@ -96,6 +106,11 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                             }
 
                             design.requestRedrawVisible()
+
+                            launch { selected.lookup(it.index, it.name) } // CUSTOM #1
+                        }
+                        is ProxyDesign.Request.ShowCountry -> { // CUSTOM #1
+                            if (activityStarted) launch { selected.lookup(it.index) }
                         }
                         is ProxyDesign.Request.UrlTest -> {
                             launch {

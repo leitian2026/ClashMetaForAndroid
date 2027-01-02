@@ -501,12 +501,8 @@ func probeCountry(key string, raw map[string]any, ip string) {
 	atomic.AddInt32(&selfDialing, 1)
 	defer atomic.AddInt32(&selfDialing, -1)
 
-	var country string
-
-	if px := newVariant(raw, ip); px != nil {
-		country, _ = lookupCountry(px)
-		closeProxy(px)
-	}
+	// CUSTOM #1: a node written with this IP is asked through the core's own proxy (OpenVPN needs that)
+	country := countryThrough(strings.TrimSuffix(key, "|"+ip), raw, ip)
 
 	lock.Lock()
 

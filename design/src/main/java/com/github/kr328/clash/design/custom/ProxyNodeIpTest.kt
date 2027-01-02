@@ -29,6 +29,8 @@ class ProxyNodeIpTest(
         return adapter
     }
 
+    fun testing(index: Int, name: String): Boolean = adapters.getOrNull(index)?.ipTesting?.contains(name) == true
+
     private fun begin(index: Int, name: String) {
         // the whole group is being tested by the big button: this card is covered by that test
         if (groupBusy(index)) return
