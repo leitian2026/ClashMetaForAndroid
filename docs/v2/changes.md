@@ -169,7 +169,7 @@
 #166｜测 IP 表与已保存 IP 表按综合指标标出前三名推荐 IP（橙色“推荐”标签
 #167｜配置检查页测 IP 表移除精简 / 完整显示列切换，始终显示完整列
 #168｜网络运营商识别（移动卡优先 MCC/MNC，否则在线接口取共识），失败时写明原因。缓存策略（用户选定）：成功结果按网络缓存；失败结果在回到首页时重查一次，运营商页有“重新识别”按钮。细节见 docs/v2/details/168.md。测试：CarrierOperatorConsensusTests.kt、NetworkFailureReasonTests.kt
-#169｜按运营商自动切换：识别、配置载入/恢复、保存或开关开启时按当前运营商套用；全局开关默认开且跨进程持久化，任务串行校验网络签名。手动换节点/载入清旧记录（节点不在组内也删），已选目标不重复写入，空组/空节点跳过；未配置的固定运营商仅提示、不计错。支持四大运营商及自定义关键词，映射页按需加载节点。运行前校验核心组和当前节点；目标不存在时首页、诊断页提示并计问题，映射页标红。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
+#169｜按运营商自动切换选择组节点。详见 `docs/v2/details/169.md`。测试：CarrierSwitchMatcherTests.kt、CarrierSwitchTargetCheckTests.kt。
 #170｜订阅更新后显示变更摘要：仅保留非 File 订阅上一份 config.yaml，打开错误与诊断页时按需比较并显示新增 / 删除行数
 #171｜纯逻辑 JVM 测试：YamlLint、YamlPairs、TextSearch、恢复映射策略、开关策略、运营商关键词匹配（含无效映射跳过及后续有效规则）；Kotlin 2.1.0 直接编译运行，独立于 Gradle / Build Debug。测试：YamlLintTests.kt、YamlPairsTests.kt、TextSearchTests.kt、RestoreCarrierSwitchTests.kt、CarrierSwitchMatcherTests.kt
 #172｜编辑器重命名：按 YAML 结构同步代理组 / 节点定义及 proxy / policy 引用；应用成功后更新运营商映射。renamedName、decodeYamlDoubleQuoted 拆至 EditorRenameNames.kt。测试：YamlRenameTests.kt、CarrierSwitchRenameTests.kt
@@ -187,3 +187,4 @@
 #184｜覆写页加“自动测速间隔”：点开选 不修改/关闭/自定义（填 N 秒），加载配置时生效；关闭会让测速分组变手动选择，见 details/184.md。测试：autotest_test.go（Go，未纳入 CI）。
 #185｜自动组（url-test、fallback）坏了才换、重启沿用、手动测速换最快并解锁、点选归内核、在用组补测、整组测速按上次延迟排序存盘、停止值与提示值（用户选定），见 details/185.md。custom_repick.go；补丁 0006、0008–0019、0022、0023；测试：GroupAlertKeysTests.kt
 #186｜代理页进页、切组时定位屏外的选中节点；点当前组标签跳到选中卡片或顶部。见 ProxySelectedScroll.kt。
+#187｜“关于”弹窗加“检查内核更新”：比对 mihomo Alpha，列出新提交和当前版本最近 10 条。缓存：不缓存（用户选定）。见 CoreUpdateDialog.kt。测试：CoreUpdateRulesTests.kt
